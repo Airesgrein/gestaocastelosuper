@@ -522,7 +522,15 @@ instBtns().forEach(b=>b.onclick=async()=>{
   dlg.innerHTML=`<div class="f"><h3>Instalar no iPhone</h3><ol><li>Abra este endereço no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Toque em <b>Adicionar à Tela de Início</b> e em <b>Adicionar</b>.</li></ol><div class="fa"><span></span><button class="btn pri" data-x>Entendi</button></div></div>`;
   dlg.showModal();dlg.querySelector("[data-x]").onclick=()=>dlg.close();
 });
-if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+if("serviceWorker" in navigator){
+  // Versão nova publicada: o app troca sozinho e recarrega, sem precisar limpar nada.
+  const had=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded){reloaded=true;location.reload()}});
+  addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(reg=>{
+    const check=()=>reg.update().catch(()=>{});setInterval(check,5*60*1000);
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")check()});
+  }).catch(()=>{}));
+}
 
 /* entrada */
 const gate=$("#gate"),appEl=$("#app");
