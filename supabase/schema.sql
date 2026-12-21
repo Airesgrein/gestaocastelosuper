@@ -47,14 +47,14 @@ drop policy if exists "membros gravam" on public.docs;
 drop policy if exists "membros alteram" on public.docs;
 drop policy if exists "membros apagam" on public.docs;
 create policy "membros leem" on public.docs for select to authenticated using (public.is_member());
--- A Equipe (col = 'people') só é alterada pela gerência; o resto, por qualquer membro.
+-- A Equipe (col = 'people') e as configurações (col = 'config') só são alteradas pela gerência; o resto, por qualquer membro.
 create policy "membros gravam" on public.docs for insert to authenticated
-  with check (public.is_member() and (col <> 'people' or public.is_manager()));
+  with check (public.is_member() and (col not in ('people', 'config') or public.is_manager()));
 create policy "membros alteram" on public.docs for update to authenticated
-  using (public.is_member() and (col <> 'people' or public.is_manager()))
-  with check (public.is_member() and (col <> 'people' or public.is_manager()));
+  using (public.is_member() and (col not in ('people', 'config') or public.is_manager()))
+  with check (public.is_member() and (col not in ('people', 'config') or public.is_manager()));
 create policy "membros apagam" on public.docs for delete to authenticated
-  using (public.is_member() and (col <> 'people' or public.is_manager()));
+  using (public.is_member() and (col not in ('people', 'config') or public.is_manager()));
 
 -- Atualização ao vivo entre os celulares.
 alter table public.docs replica identity full;
