@@ -302,7 +302,9 @@ function goalProg(g,upTo){
   const last=e[e.length-1][0],real=g.agg==="media"?v.reduce((a,b)=>a+b,0)/v.length:g.agg==="ultimo"?v[v.length-1]:v.reduce((a,b)=>a+b,0);
   let ratio=null;
   if(g.tipo==="quebra"&&g.pctVenda){if(fat){const fr=Object.entries(fat.real||{}).filter(([d])=>inP(d)).reduce((a,x)=>a+(+x[1]),0),lim=fr*g.pctVenda/100;ratio=real<=0?1:lim/real}}
-  else if(alvo){const exp=g.agg==="soma"&&g.inicio&&g.fim?alvo*Math.min(1,(dayDiff(g.inicio,last)+1)/(dayDiff(g.inicio,g.fim)+1)):alvo;ratio=g.dir==="<"?(real<=0?1:exp/real):real/exp}
+  else if(alvo){const dm=g.diaria&&Object.keys(g.diaria).length?Object.entries(g.diaria).filter(([d])=>inP(d)&&d<=last).reduce((a,x)=>a+(+x[1]||0),0):null;
+    // Com meta diária importada da planilha, o ritmo é a soma das metas dos dias até o último lançado.
+    const exp=g.agg==="soma"&&dm!==null&&dm>0?dm:g.agg==="soma"&&g.inicio&&g.fim?alvo*Math.min(1,(dayDiff(g.inicio,last)+1)/(dayDiff(g.inicio,g.fim)+1)):alvo;ratio=g.dir==="<"?(real<=0?1:exp/real):real/exp}
   const st=ratio===null?null:ratio>=1?"verde":ratio>=0.97?"amarelo":"vermelho";
   return{real,alvo,pct:alvo?Math.round(real/alvo*100):null,ritmo:ratio===null?null:Math.round(ratio*1000)/10,st,ok:st===null?null:st==="verde",n:v.length,bateu:g.dir!=="<"&&g.agg==="soma"&&!!alvo&&real>=alvo};
 }
@@ -342,7 +344,7 @@ function goalForm(id){
   if(g0){const p=goalProg(g0),u=g0.unidade||"",l=Object.entries(g0.real||{}).sort((a,b)=>b[0].localeCompare(a[0]));
     openForm(`<form class="f"><h3>${esc(goalName(g0))}</h3><p class="sub">${esc(GTN[g0.tipo]?.[1]||"")} · de ${esc(fmt(g0.inicio))} a ${esc(fmt(g0.fim))} · responsável ${esc(pName(g0.ownerId))}</p>
     <p><b>${g0.dir==="<"?"Limite":"Meta"}:</b> ${esc(fmtVal(p.alvo,u))} · <b>Realizado:</b> ${esc(fmtVal(p.real,u))}</p>
-    ${l.length?`<div class="scroll" style="max-height:260px;overflow:auto"><table class="lt"><thead><tr><th>Dia</th><th class="n">Lançado</th><th>Por</th></tr></thead><tbody>${l.map(([d,v])=>`<tr><td>${esc(fmt(d))}</td><td class="n">${esc(fmtVal(v,u))}</td><td>${esc(g0.realBy?.[d]?pName(g0.realBy[d]):"")}</td></tr>`).join("")}</tbody></table></div>`:`<p class="sub">Nenhum lançamento ainda.</p>`}
+    ${l.length?`<div class="scroll" style="max-height:260px;overflow:auto"><table class="lt"><thead><tr><th>Dia</th><th class="n">Lançado</th><th>Por</th></tr></thead><tbody>${l.map(([d,v])=>`<tr><td>${esc(fmt(d))}</td><td class="n">${esc(fmtVal(v,u))}${g0.diaria?.[d]!==undefined?`<div class="sub" style="font-size:12px">meta ${esc(fmtVal(g0.diaria[d],u))}</div>`:""}</td><td>${esc(g0.realBy?.[d]?pName(g0.realBy[d]):"")}</td></tr>`).join("")}</tbody></table></div>`:`<p class="sub">Nenhum lançamento ainda.</p>`}
     ${isDir()?`<p class="sub">A meta não é alterada. Para mudar, exclua e lance de novo. Para corrigir um dia, use "Lançar resultado do dia" com a mesma data.</p>`:""}
     <div class="fa">${isDir()?`<button type="button" class="btn del" data-del>Excluir meta</button>`:"<span></span>"}<div class="r"><button type="button" class="btn" data-x>Fechar</button></div></div></form>`,
     ()=>{},()=>{del("goals",id);toast("Meta excluída")});return}
@@ -389,6 +391,7 @@ function parseGoals(txt){
   const split=l=>{const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===sep&&!q){out.push(cur);cur=""}else cur+=c}out.push(cur);return out.map(x=>x.trim())};
   const head=split(lines[0]).map(nrm),idx={};
   for(const k in GCOLS)idx[k]=head.findIndex(h=>GCOLS[k].some(n=>h===nrm(n)));
+  const dayIdx={};head.forEach((h,i)=>{const m=h.match(/^dia\s*(\d{1,2})$/);if(m&&+m[1]>=1&&+m[1]<=31)dayIdx[+m[1]]=i});
   if(idx.tipo<0||idx.loja<0||idx.de<0||idx.ate<0)return{rows:[],err:"A primeira linha precisa ter as colunas Tipo, Loja, Valor, De e Até."};
   const g=(r,k)=>idx[k]>=0?(r[idx[k]]||""):"";
   const tipoOf=v=>{const t=nrm(v);if(!t)return"";const f=GT.find(x=>nrm(x[1])===t||x[0]===t||nrm(x[1]).startsWith(t)||t.startsWith(nrm(x[1]).split(" ")[0]));return f?f[0]:t.startsWith("lucr")?"lucratividade":t.startsWith("cliente")?"clientes":t.startsWith("ticket")?"ticket":t.startsWith("sacola")?"sacola":t.startsWith("despesa")?"despesa":""};
@@ -401,6 +404,7 @@ function parseGoals(txt){
     if(!o.de||!o.ate)e.push("datas De e Até (dd/mm/aaaa)");else if(o.ate<o.de)e.push("Até antes de De");
     if(o.tipo==="sacola"&&!o.setor)e.push("sacola precisa do setor");if(o.resp===null)e.push("responsável não encontrado");
     if(!o.resp&&o.loja){const gm=people().find(p=>p.role==="gerente"&&p.loja===o.loja);if(gm)o.resp=gm.id}
+    o.diaria={};if(o.de&&!e.length)for(const[dd,i]of Object.entries(dayIdx)){const v=parseNum(r[i]);const dt=o.de.slice(0,8)+pad(+dd);if(v!==null&&okDate(dt)&&pd(dt).getDate()===+dd&&dt>=o.de&&dt<=o.ate)o.diaria[dt]=v}
     o.e=e;return o});
   return{rows};
 }
@@ -408,19 +412,19 @@ function goalImportForm(){
   if(!isDir()){toast("Só a diretoria importa metas.");return}
   let parsed={rows:[]};
   dlg.innerHTML=`<form class="f"><h3>Importar metas</h3>
-  <p class="sub">Use a planilha <b>modelo-metas.xlsx</b>. No Excel, selecione o cabeçalho e as linhas, copie e cole abaixo (ou salve como CSV e escolha o arquivo). Copie da aba <b>Importar no app</b> (faturamento por categoria) ou <b>Outras metas</b>. Colunas: <b>Tipo, Loja, Setor, Categoria, Valor, % quebra, De, Até, Responsável, Nome</b>. Linhas com meta zero não entram. Sem responsável, fica o gerente da loja. Quebra usa o % (2% se vazio).</p>
+  <p class="sub">Use a planilha <b>modelo-metas.xlsx</b>. No Excel, selecione o cabeçalho e as linhas, copie e cole abaixo (ou salve como CSV e escolha o arquivo). Copie da aba <b>Importar no app</b> (faturamento por categoria) ou <b>Outras metas</b>. Colunas: <b>Tipo, Loja, Setor, Categoria, Valor, % quebra, De, Até, Responsável, Nome</b> e, se tiver, <b>Dia 1</b> a <b>Dia 31</b> com a meta de cada dia. Linhas com meta zero não entram. Sem responsável, fica o gerente da loja. Quebra usa o % (2% se vazio).</p>
   <textarea id="gImpTxt" rows="7" placeholder="Tipo&#9;Loja&#9;Setor&#9;Valor&#9;% quebra&#9;De&#9;Até&#9;Responsável&#9;Nome"></textarea>
   <input type="file" id="gImpFile" accept=".csv,.txt,text/csv,text/plain" aria-label="Arquivo CSV">
   <div id="gImpPrev"></div><p class="err" id="gImpErr" role="alert" style="color:var(--red);font-weight:600;margin:0"></p>
   <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri" id="gImpGo" disabled>Importar</button></div></div></form>`;
   dlg.showModal();const f=dlg.querySelector("form");f.querySelector("[data-x]").onclick=()=>dlg.close();
   const show=()=>{parsed=parseGoals($("#gImpTxt").value);$("#gImpErr").textContent=parsed.err||"";const r=parsed.rows,ok=r.filter(o=>!o.e.length),bad=r.filter(o=>o.e.length);
-    $("#gImpPrev").innerHTML=r.length?`<p class="sub"><b>${ok.length}</b> meta(s) prontas${bad.length?`, <b style="color:var(--red)">${bad.length} com problema</b> (não entram)`:""}.</p><div class="scroll" style="max-height:240px;overflow:auto"><table class="lt"><tbody>${r.map(o=>`<tr><td>${esc(GTN[o.tipo]?.[1]||o.tipoTxt)}</td><td>${esc(o.loja?LJN(o.loja):"Rede")}${o.setor?" · "+esc(o.setor):""}${o.categoria?" · "+esc(o.categoria):""}</td><td class="n">${o.tipo==="quebra"?esc(String(o.pct).replace(".",","))+"%":esc(fmtVal(o.valor,GTN[o.tipo]?.[2]||""))}</td><td>${o.e.length?`<span class="flag r">${esc(o.e.join("; "))}</span>`:esc(fmt(o.de)+" a "+fmt(o.ate))}</td></tr>`).join("")}</tbody></table></div>`:"";
+    $("#gImpPrev").innerHTML=r.length?`<p class="sub"><b>${ok.length}</b> meta(s) prontas${bad.length?`, <b style="color:var(--red)">${bad.length} com problema</b> (não entram)`:""}.</p><div class="scroll" style="max-height:240px;overflow:auto"><table class="lt"><tbody>${r.map(o=>`<tr><td>${esc(GTN[o.tipo]?.[1]||o.tipoTxt)}</td><td>${esc(o.loja?LJN(o.loja):"Rede")}${o.setor?" · "+esc(o.setor):""}${o.categoria?" · "+esc(o.categoria):""}</td><td class="n">${o.tipo==="quebra"?esc(String(o.pct).replace(".",","))+"%":esc(fmtVal(o.valor,GTN[o.tipo]?.[2]||""))}</td><td>${o.e.length?`<span class="flag r">${esc(o.e.join("; "))}</span>`:esc(fmt(o.de)+" a "+fmt(o.ate))+(Object.keys(o.diaria||{}).length?" · meta por dia":"")}</td></tr>`).join("")}</tbody></table></div>`:"";
     $("#gImpGo").disabled=!ok.length};
   $("#gImpTxt").addEventListener("input",show);
   $("#gImpFile").onchange=e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{let t=String(rd.result||"");if(/\uFFFD/.test(t)){const r2=new FileReader();r2.onload=()=>{$("#gImpTxt").value=String(r2.result||"");show()};r2.readAsText(file,"windows-1252");return}$("#gImpTxt").value=t;show()};rd.readAsText(file,"utf-8")};
   f.addEventListener("submit",e=>{e.preventDefault();const ok=parsed.rows.filter(o=>!o.e.length);if(!ok.length)return;
-    for(const o of ok){const t=GTN[o.tipo];put("goals",{id:uid(),tipo:o.tipo,titulo:o.nome,loja:o.loja,setor:o.setor,categoria:o.categoria,alvo:o.tipo==="quebra"?0:o.valor,pctVenda:o.tipo==="quebra"?o.pct:0,unidade:t[2],dir:t[4],agg:t[3],ownerId:o.resp||"",inicio:o.de,fim:o.ate,status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}},true)}
+    for(const o of ok){const t=GTN[o.tipo];put("goals",{id:uid(),tipo:o.tipo,titulo:o.nome,loja:o.loja,setor:o.setor,categoria:o.categoria,diaria:o.diaria||{},alvo:o.tipo==="quebra"?0:o.valor,pctVenda:o.tipo==="quebra"?o.pct:0,unidade:t[2],dir:t[4],agg:t[3],ownerId:o.resp||"",inicio:o.de,fim:o.ate,status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}},true)}
     dlg.close();render();toast(ok.length+" meta(s) importada(s)")});
 }
 
