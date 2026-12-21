@@ -347,7 +347,7 @@ function vGoals(){
   const prop=l.filter(g=>g.status==="proposta"),act=l.filter(g=>g.status==="ativa").sort((a,b)=>String(a.fim).localeCompare(b.fim)),off=l.filter(g=>g.status==="recusada");
   const grp=(c,h,x)=>x.length?`<section class="grp ${c}"><h2><span>${h}</span><span>${x.length}</span></h2>${x.map(goalRow).join("")}</section>`:"";
   return `<p class="hello">Metas</p><p class="sub">Toda meta tem número, responsável e data. Só a diretoria cria e altera metas. O gerente de cada loja lança o resultado do dia, e a diretoria confere e corrige. O 5W2H da semana precisa estar ligado a pelo menos uma meta.</p>
-  ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>`:""}
+  ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>${goalDups().length?`<div class="warnbox"><b>Há ${goalDups().reduce((a,l)=>a+l.length-1,0)} meta(s) duplicada(s).</b> <button class="btn sm" id="bGoalDedup">Remover duplicadas</button> <span class="sub">Fica uma de cada, com todos os lançamentos.</span></div>`:""}`:""}
   <div class="chips" role="group" aria-label="Mostrar metas">${[["minhas","Minhas"],["equipe","Minha equipe"],["todas","Todas"]].map(([k,n])=>`<button class="chip" data-gf="${k}" aria-pressed="${GF===k}">${n}</button>`).join("")}</div>`
   +(grp("wait","Esperando validação",prop)+grp("","Metas ativas",act)+grp("late","Devolvidas",off)||`<p class="empty">Nenhuma meta aqui ainda.${GF!=="todas"?" Veja em Todas.":""}</p>`)
   +`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`;
@@ -380,6 +380,7 @@ function goalForm(id){
     if(!q&&!(alvo>0)){toast("Informe o valor da meta.");return false}
     if(d.fim<d.inicio){toast("A data final vem antes da inicial.");return false}
     if(d.tipo==="sacola"&&!d.setor){toast("A meta de sacola é por setor: escolha o setor.");return false}
+    if(sameGoal({tipo:d.tipo,loja:d.loja,setor:d.tipo==="sacola"?d.setor:"",categoria:"",inicio:d.inicio,fim:d.fim})){toast("Já existe essa meta para a mesma loja e período. Exclua a antiga para lançar de novo.");return false}
     put("goals",{id:uid(),tipo:d.tipo,titulo:d.titulo.trim(),loja:d.loja,setor:d.tipo==="sacola"?d.setor:"",categoria:"",alvo:alvo||0,pctVenda:pv||0,unidade:d.unidade,dir:d.dir,agg:d.agg,ownerId:d.ownerId,inicio:d.inicio,fim:d.fim,status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}});
     toast(q&&!fatGoalOf({loja:d.loja,inicio:d.inicio,fim:d.fim})?"Meta salva. Cadastre também a de faturamento desta loja: o limite da quebra sai dela.":"Meta salva")});
   const f=dlg.querySelector("form"),k=n=>f.querySelector(`[data-k=${n}]`);
@@ -446,6 +447,15 @@ async function xlsxToTSV(buf){
   }
   return out.join("\n");
 }
+// Uma meta é a mesma quando tem o mesmo tipo, loja, setor, categoria e período: importar de novo atualiza, não duplica.
+const goalKey=g=>[g.tipo,g.loja||"",nrm(g.setor),nrm(g.categoria),g.inicio,g.fim].join("|");
+const sameGoal=g=>Object.values(S.goals).find(x=>x.status!=="excluida"&&goalKey(x)===goalKey(g));
+function goalDups(){const by={};for(const g of Object.values(S.goals)){(by[goalKey(g)]||(by[goalKey(g)]=[])).push(g)}return Object.values(by).filter(l=>l.length>1)}
+function goalDedup(){
+  let n=0;for(const l of goalDups()){l.sort((a,b)=>Object.keys(b.real||{}).length-Object.keys(a.real||{}).length||String(a.createdAt).localeCompare(b.createdAt));
+    const keep=l[0],real={...keep.real},by={...keep.realBy};for(const x of l.slice(1)){for(const[d,v]of Object.entries(x.real||{}))if(real[d]===undefined){real[d]=v;if(x.realBy?.[d])by[d]=x.realBy[d]}del("goals",x.id);n++}
+    put("goals",{...keep,real,realBy:by},true)}
+  render();toast(n?n+" meta(s) duplicada(s) removida(s)":"Nenhuma meta duplicada")}
 function goalImportForm(){
   if(!isDir()){toast("Só a diretoria importa metas.");return}
   let parsed={rows:[]};
@@ -458,15 +468,19 @@ function goalImportForm(){
   dlg.showModal();const f=dlg.querySelector("form");f.querySelector("[data-x]").onclick=()=>dlg.close();
   const show=()=>{parsed=parseGoals($("#gImpTxt").value);$("#gImpErr").textContent=parsed.err||"";const isZero=o=>o.e.length===1&&o.e[0]==="meta zero ou vazia",r=parsed.rows,ok=r.filter(o=>!o.e.length),bad=r.filter(o=>o.e.length&&!isZero(o));
     const zero=r.filter(isZero).length;
-    $("#gImpPrev").innerHTML=r.length&&!ok.length&&zero===r.length?`<div class="warnbox"><b>Todas as ${r.length} linhas estão sem meta.</b> Preencha a linha "Meta 2027" (células amarelas) nas abas Mensal, salve no Excel e importe de novo.</div>`:r.length?`<p class="sub"><b>${ok.length}</b> meta(s) prontas${bad.length?`, <b style="color:var(--red)">${bad.length} com problema</b> (não entram)`:""}${zero?`, ${zero} linha(s) sem meta (ignoradas)`:""}.</p><div class="scroll" style="max-height:240px;overflow:auto"><table class="lt"><tbody>${r.filter(o=>!isZero(o)).map(o=>`<tr><td>${esc(GTN[o.tipo]?.[1]||o.tipoTxt)}</td><td>${esc(o.loja?LJN(o.loja):"Rede")}${o.setor?" · "+esc(o.setor):""}${o.categoria?" · "+esc(o.categoria):""}</td><td class="n">${o.tipo==="quebra"?esc(String(o.pct).replace(".",","))+"%":esc(fmtVal(o.valor,GTN[o.tipo]?.[2]||""))}</td><td>${o.e.length?`<span class="flag r">${esc(o.e.join("; "))}</span>`:esc(fmt(o.de)+" a "+fmt(o.ate))+(Object.keys(o.diaria||{}).length?" · meta por dia":"")}</td></tr>`).join("")}</tbody></table></div>`:"";
+    $("#gImpPrev").innerHTML=r.length&&!ok.length&&zero===r.length?`<div class="warnbox"><b>Todas as ${r.length} linhas estão sem meta.</b> Preencha a linha "Meta 2027" (células amarelas) nas abas Mensal, salve no Excel e importe de novo.</div>`:r.length?`<p class="sub"><b>${ok.length}</b> meta(s) prontas (${ok.filter(o=>!sameGoal({...o,inicio:o.de,fim:o.ate})).length} novas, ${ok.filter(o=>sameGoal({...o,inicio:o.de,fim:o.ate})).length} já existem e serão atualizadas)${bad.length?`, <b style="color:var(--red)">${bad.length} com problema</b> (não entram)`:""}${zero?`, ${zero} linha(s) sem meta (ignoradas)`:""}.</p><div class="scroll" style="max-height:240px;overflow:auto"><table class="lt"><tbody>${r.filter(o=>!isZero(o)).map(o=>`<tr><td>${esc(GTN[o.tipo]?.[1]||o.tipoTxt)}</td><td>${esc(o.loja?LJN(o.loja):"Rede")}${o.setor?" · "+esc(o.setor):""}${o.categoria?" · "+esc(o.categoria):""}</td><td class="n">${o.tipo==="quebra"?esc(String(o.pct).replace(".",","))+"%":esc(fmtVal(o.valor,GTN[o.tipo]?.[2]||""))}</td><td>${o.e.length?`<span class="flag r">${esc(o.e.join("; "))}</span>`:esc(fmt(o.de)+" a "+fmt(o.ate))+(Object.keys(o.diaria||{}).length?" · meta por dia":"")}</td></tr>`).join("")}</tbody></table></div>`:"";
     $("#gImpGo").disabled=!ok.length};
   $("#gImpTxt").addEventListener("input",show);
   $("#gImpFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;
     if(/\.xlsx$/i.test(file.name)){try{const t=await xlsxToTSV(await file.arrayBuffer());if(!t){$("#gImpErr").textContent="Não achei na planilha uma aba com as colunas Tipo e Loja (por exemplo, a aba Importar no app).";return}$("#gImpTxt").value=t;show()}catch(x){$("#gImpErr").textContent="Não consegui ler este arquivo. Abra no Excel, salve de novo e tente outra vez, ou copie e cole a aba Importar no app."}return}
     const rd=new FileReader();rd.onload=()=>{let t=String(rd.result||"");if(/\uFFFD/.test(t)){const r2=new FileReader();r2.onload=()=>{$("#gImpTxt").value=String(r2.result||"");show()};r2.readAsText(file,"windows-1252");return}$("#gImpTxt").value=t;show()};rd.readAsText(file,"utf-8")};
   f.addEventListener("submit",e=>{e.preventDefault();const ok=parsed.rows.filter(o=>!o.e.length);if(!ok.length)return;
-    for(const o of ok){const t=GTN[o.tipo];put("goals",{id:uid(),tipo:o.tipo,titulo:o.nome,loja:o.loja,setor:o.setor,categoria:o.categoria,diaria:o.diaria||{},alvo:o.tipo==="quebra"?0:o.valor,pctVenda:o.tipo==="quebra"?o.pct:0,unidade:t[2],dir:t[4],agg:t[3],ownerId:o.resp||"",inicio:o.de,fim:o.ate,status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}},true)}
-    dlg.close();render();toast(ok.length+" meta(s) importada(s)")});
+    let nv=0,up=0;const seen=new Set();
+    for(const o of ok){const t=GTN[o.tipo],g={tipo:o.tipo,titulo:o.nome,loja:o.loja,setor:o.setor,categoria:o.categoria,diaria:o.diaria||{},alvo:o.tipo==="quebra"?0:o.valor,pctVenda:o.tipo==="quebra"?o.pct:0,unidade:t[2],dir:t[4],agg:t[3],inicio:o.de,fim:o.ate},k=goalKey(g);
+      if(seen.has(k))continue;seen.add(k);const old=sameGoal(g);
+      if(old){put("goals",{...old,...g,ownerId:o.resp||old.ownerId||"",updatedAt:new Date().toISOString(),updatedBy:me},true);up++}
+      else{put("goals",{id:uid(),...g,ownerId:o.resp||"",status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}},true);nv++}}
+    dlg.close();render();toast([nv?nv+" meta(s) nova(s)":"",up?up+" atualizada(s), sem duplicar":""].filter(Boolean).join(" e ")||"Nada para importar")});
 }
 
 /* 5W2H da semana */
@@ -1003,7 +1017,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.exok){del("tasks",d.exok);toast("Tarefa excluída")}
   else if(d.exno){const t=S.tasks[d.exno];if(t)put("tasks",{...t,status:"afazer",due:t.due<today()?today():t.due,excReason:"",hist:hist(t,"mantida")});toast("Tarefa mantida")}
   else if(b.id==="bSkipBlock"){skipBlock=true;render()}
-  else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(d.gedit)goalForm(d.gedit);else if(d.gf){GF=d.gf;render()}
+  else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(b.id==="bGoalDedup")goalDedup();else if(d.gedit)goalForm(d.gedit);else if(d.gf){GF=d.gf;render()}
   else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
