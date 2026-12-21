@@ -261,8 +261,8 @@ function vPeople(){
 
 
 /* ===== Rotina do líder: metas, 5W2H da semana e check das tarefas de ontem ===== */
-// Quem tem 5W2H e pode ser bloqueado. Diretores (Aires, Quelli e Jessica) não são bloqueados.
-const SUJEITO=["gerente_geral","gerente","comprador","lider","coordenador","supervisor"];
+// Quem tem 5W2H e pode ser bloqueado: todos, inclusive colaboradores. Diretores (Aires, Quelli e Jessica) não são bloqueados.
+const SUJEITO=["gerente_geral","gerente","comprador","lider","coordenador","supervisor","colaborador"];
 const isSubject=id=>SUJEITO.includes(S.people[id]?.role);
 const wkStart=s=>{const d=pd(s);d.setDate(d.getDate()-(d.getDay()+6)%7);return iso(d)}; // segunda-feira
 const wkDays=w=>[0,1,2,3,4,5].map(i=>addDays(w,i)); // segunda a sábado
