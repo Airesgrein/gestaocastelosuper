@@ -408,21 +408,46 @@ function parseGoals(txt){
     o.e=e;return o});
   return{rows};
 }
+// Lê um .xlsx direto no celular, sem biblioteca: abre o zip, pega as abas cujo cabeçalho tem Tipo e Loja e devolve o texto separado por tabulação.
+async function xlsxToTSV(buf){
+  const u8=new Uint8Array(buf),dv=new DataView(buf),td=new TextDecoder();
+  let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error("zip");
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const ent={};
+  for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);ent[td.decode(u8.subarray(p+46,p+46+nl))]={m,cs,off};p+=46+nl+xl+cl}
+  const read=async name=>{const x=ent[name];if(!x)return"";const o=x.off+30+dv.getUint16(x.off+26,true)+dv.getUint16(x.off+28,true),data=u8.subarray(o,o+x.cs);
+    if(x.m===0)return td.decode(data);const st=new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));return await new Response(st).text()};
+  const X=t=>new DOMParser().parseFromString(t,"application/xml"),tags=(d,t)=>[...d.getElementsByTagNameNS("*",t)];
+  const ss=tags(X(await read("xl/sharedStrings.xml")||"<sst/>"),"si").map(si=>tags(si,"t").map(t=>t.textContent).join(""));
+  const rels={};for(const r of tags(X(await read("xl/_rels/workbook.xml.rels")),"Relationship"))rels[r.getAttribute("Id")]=r.getAttribute("Target");
+  const col=r=>{let c=0;for(const ch of r.replace(/\d+$/,""))c=c*26+ch.charCodeAt(0)-64;return c-1};
+  const out=[];
+  for(const sh of tags(X(await read("xl/workbook.xml")),"sheet")){
+    let t=rels[sh.getAttribute("r:id")||sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id")]||"";t=t.replace(/^\/?(xl\/)?/,"xl/");
+    const rows=tags(X(await read(t)),"row").map(row=>{const a=[];for(const c of tags(row,"c")){const ty=c.getAttribute("t"),v=tags(c,"v")[0]?.textContent??"";
+      a[col(c.getAttribute("r")||"A1")]=ty==="s"?ss[+v]??"":ty==="inlineStr"?tags(c,"t").map(x=>x.textContent).join(""):ty==="str"||ty==="b"?v:v.replace(".",",")}return Array.from(a,x=>String(x??"").replace(/[\t\n]/g," "))});
+    const h=(rows[0]||[]).map(nrm);if(!(h.includes("tipo")&&h.includes("loja")))continue;
+    out.push(...(out.length?rows.slice(1):rows).map(r=>r.join("\t")));
+  }
+  return out.join("\n");
+}
 function goalImportForm(){
   if(!isDir()){toast("Só a diretoria importa metas.");return}
   let parsed={rows:[]};
   dlg.innerHTML=`<form class="f"><h3>Importar metas</h3>
   <p class="sub">Use a planilha <b>modelo-metas.xlsx</b>. No Excel, selecione o cabeçalho e as linhas, copie e cole abaixo (ou salve como CSV e escolha o arquivo). Copie da aba <b>Importar no app</b> (faturamento por categoria) ou <b>Outras metas</b>. Colunas: <b>Tipo, Loja, Setor, Categoria, Valor, % quebra, De, Até, Responsável, Nome</b> e, se tiver, <b>Dia 1</b> a <b>Dia 31</b> com a meta de cada dia. Linhas com meta zero não entram. Sem responsável, fica o gerente da loja. Quebra usa o % (2% se vazio).</p>
   <textarea id="gImpTxt" rows="7" placeholder="Tipo&#9;Loja&#9;Setor&#9;Valor&#9;% quebra&#9;De&#9;Até&#9;Responsável&#9;Nome"></textarea>
-  <input type="file" id="gImpFile" accept=".csv,.txt,text/csv,text/plain" aria-label="Arquivo CSV">
+  <label>Ou escolha o arquivo <small>Excel (.xlsx) ou CSV</small><input type="file" id="gImpFile" accept=".xlsx,.csv,.txt" aria-label="Arquivo da planilha"></label>
   <div id="gImpPrev"></div><p class="err" id="gImpErr" role="alert" style="color:var(--red);font-weight:600;margin:0"></p>
   <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri" id="gImpGo" disabled>Importar</button></div></div></form>`;
   dlg.showModal();const f=dlg.querySelector("form");f.querySelector("[data-x]").onclick=()=>dlg.close();
-  const show=()=>{parsed=parseGoals($("#gImpTxt").value);$("#gImpErr").textContent=parsed.err||"";const r=parsed.rows,ok=r.filter(o=>!o.e.length),bad=r.filter(o=>o.e.length);
-    $("#gImpPrev").innerHTML=r.length?`<p class="sub"><b>${ok.length}</b> meta(s) prontas${bad.length?`, <b style="color:var(--red)">${bad.length} com problema</b> (não entram)`:""}.</p><div class="scroll" style="max-height:240px;overflow:auto"><table class="lt"><tbody>${r.map(o=>`<tr><td>${esc(GTN[o.tipo]?.[1]||o.tipoTxt)}</td><td>${esc(o.loja?LJN(o.loja):"Rede")}${o.setor?" · "+esc(o.setor):""}${o.categoria?" · "+esc(o.categoria):""}</td><td class="n">${o.tipo==="quebra"?esc(String(o.pct).replace(".",","))+"%":esc(fmtVal(o.valor,GTN[o.tipo]?.[2]||""))}</td><td>${o.e.length?`<span class="flag r">${esc(o.e.join("; "))}</span>`:esc(fmt(o.de)+" a "+fmt(o.ate))+(Object.keys(o.diaria||{}).length?" · meta por dia":"")}</td></tr>`).join("")}</tbody></table></div>`:"";
+  const show=()=>{parsed=parseGoals($("#gImpTxt").value);$("#gImpErr").textContent=parsed.err||"";const isZero=o=>o.e.length===1&&o.e[0]==="meta zero ou vazia",r=parsed.rows,ok=r.filter(o=>!o.e.length),bad=r.filter(o=>o.e.length&&!isZero(o));
+    const zero=r.filter(isZero).length;
+    $("#gImpPrev").innerHTML=r.length&&!ok.length&&zero===r.length?`<div class="warnbox"><b>Todas as ${r.length} linhas estão sem meta.</b> Preencha a linha "Meta 2027" (células amarelas) nas abas Mensal, salve no Excel e importe de novo.</div>`:r.length?`<p class="sub"><b>${ok.length}</b> meta(s) prontas${bad.length?`, <b style="color:var(--red)">${bad.length} com problema</b> (não entram)`:""}${zero?`, ${zero} linha(s) sem meta (ignoradas)`:""}.</p><div class="scroll" style="max-height:240px;overflow:auto"><table class="lt"><tbody>${r.filter(o=>!isZero(o)).map(o=>`<tr><td>${esc(GTN[o.tipo]?.[1]||o.tipoTxt)}</td><td>${esc(o.loja?LJN(o.loja):"Rede")}${o.setor?" · "+esc(o.setor):""}${o.categoria?" · "+esc(o.categoria):""}</td><td class="n">${o.tipo==="quebra"?esc(String(o.pct).replace(".",","))+"%":esc(fmtVal(o.valor,GTN[o.tipo]?.[2]||""))}</td><td>${o.e.length?`<span class="flag r">${esc(o.e.join("; "))}</span>`:esc(fmt(o.de)+" a "+fmt(o.ate))+(Object.keys(o.diaria||{}).length?" · meta por dia":"")}</td></tr>`).join("")}</tbody></table></div>`:"";
     $("#gImpGo").disabled=!ok.length};
   $("#gImpTxt").addEventListener("input",show);
-  $("#gImpFile").onchange=e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{let t=String(rd.result||"");if(/\uFFFD/.test(t)){const r2=new FileReader();r2.onload=()=>{$("#gImpTxt").value=String(r2.result||"");show()};r2.readAsText(file,"windows-1252");return}$("#gImpTxt").value=t;show()};rd.readAsText(file,"utf-8")};
+  $("#gImpFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;
+    if(/\.xlsx$/i.test(file.name)){try{const t=await xlsxToTSV(await file.arrayBuffer());if(!t){$("#gImpErr").textContent="Não achei na planilha uma aba com as colunas Tipo e Loja (por exemplo, a aba Importar no app).";return}$("#gImpTxt").value=t;show()}catch(x){$("#gImpErr").textContent="Não consegui ler este arquivo. Abra no Excel, salve de novo e tente outra vez, ou copie e cole a aba Importar no app."}return}
+    const rd=new FileReader();rd.onload=()=>{let t=String(rd.result||"");if(/\uFFFD/.test(t)){const r2=new FileReader();r2.onload=()=>{$("#gImpTxt").value=String(r2.result||"");show()};r2.readAsText(file,"windows-1252");return}$("#gImpTxt").value=t;show()};rd.readAsText(file,"utf-8")};
   f.addEventListener("submit",e=>{e.preventDefault();const ok=parsed.rows.filter(o=>!o.e.length);if(!ok.length)return;
     for(const o of ok){const t=GTN[o.tipo];put("goals",{id:uid(),tipo:o.tipo,titulo:o.nome,loja:o.loja,setor:o.setor,categoria:o.categoria,diaria:o.diaria||{},alvo:o.tipo==="quebra"?0:o.valor,pctVenda:o.tipo==="quebra"?o.pct:0,unidade:t[2],dir:t[4],agg:t[3],ownerId:o.resp||"",inicio:o.de,fim:o.ate,status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}},true)}
     dlg.close();render();toast(ok.length+" meta(s) importada(s)")});
