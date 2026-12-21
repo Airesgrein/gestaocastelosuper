@@ -279,19 +279,30 @@ const waTo=(pid,msg)=>{const n=String(S.people[pid]?.phone||"").replace(/\D/g,""
 
 /* metas */
 // Tipos de meta: [código, nome, unidade, como juntar os lançamentos do dia, bom é acima (>) ou abaixo (<)]
-const GT=[["faturamento","Faturamento","R$","soma",">"],["quebra","Quebra","%","media","<"],["lucratividade","Lucro","R$","soma",">"],["despesa","Despesas","R$","soma","<"],["sacola","Consumo de sacola por setor","un","soma","<"],["ticket","Ticket médio","R$","media",">"],["clientes","Quantidade de clientes que compraram","un","soma",">"],["hora_extra","Hora extra","h","soma","<"],["turnover","Turnover","%","ultimo","<"]];
+const GT=[["faturamento","Faturamento","R$","soma",">"],["quebra","Quebra","R$","soma","<"],["lucratividade","Lucro","R$","soma",">"],["despesa","Despesas","R$","soma","<"],["sacola","Consumo de sacola por setor","un","soma","<"],["ticket","Ticket médio","R$","media",">"],["clientes","Quantidade de clientes que compraram","un","soma",">"],["hora_extra","Hora extra","h","soma","<"],["turnover","Turnover","%","ultimo","<"]];
 const GTN=Object.fromEntries(GT.map(g=>[g[0],g]));
 const AGG=[["soma","Somar os lançamentos (ex.: faturamento)"],["media","Média dos lançamentos (ex.: % de quebra)"],["ultimo","Último lançamento (ex.: turnover)"]];
 const parseNum=v=>{let t=String(v??"").replace(/[^\d,.-]/g,"");if(!t)return null;if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");else if(/^-?\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,"");const n=Number(t);return isFinite(n)?n:null};
 const fmtVal=(v,u)=>v===null||v===undefined?"–":u==="R$"?Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:Number.isInteger(+v)?0:2}):Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2})+(u==="%"?"%":" "+u);
 const goalWhere=g=>[LJN(g.loja||""),g.setor,g.categoria].filter(Boolean).join(" · ");
 const goalName=g=>(g.titulo||GTN[g.tipo]?.[1]||"Meta")+(goalWhere(g)?" · "+goalWhere(g):"");
-function goalProg(g){
-  const v=Object.entries(g.real||{}).filter(([d])=>(!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)).sort((a,b)=>a[0].localeCompare(b[0])).map(x=>+x[1]);
-  if(!v.length)return{real:null,pct:null,ok:null,n:0};
-  const real=g.agg==="media"?v.reduce((a,b)=>a+b,0)/v.length:g.agg==="ultimo"?v[v.length-1]:v.reduce((a,b)=>a+b,0);
-  const pct=g.alvo?Math.round(real/g.alvo*100):null;
-  return{real,pct,ok:g.dir==="<"?real<=g.alvo:real>=g.alvo,n:v.length};
+// Andamento da meta. Meta somada (faturamento, despesas…) é comparada ao ritmo: o quanto já deveria ter sido feito até o último dia lançado.
+// Quebra com % sobre a venda: o limite é esse % do faturamento lançado da mesma loja no mesmo período.
+// Cor: verde a partir de 100% do ritmo, amarelo de 97% a 99,99%, vermelho abaixo de 97%.
+const dayDiff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const fatGoalOf=g=>Object.values(S.goals).find(x=>x.tipo==="faturamento"&&x.status==="ativa"&&(x.loja||"")===(g.loja||"")&&x.inicio<=g.fim&&x.fim>=g.inicio);
+function goalProg(g,upTo){
+  const inP=d=>(!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)&&(!upTo||d<=upTo);
+  const e=Object.entries(g.real||{}).filter(([d])=>inP(d)).sort((a,b)=>a[0].localeCompare(b[0])),v=e.map(x=>+x[1]);
+  let alvo=+g.alvo||null;const fat=g.tipo==="quebra"&&g.pctVenda?fatGoalOf(g):null;
+  if(g.tipo==="quebra"&&g.pctVenda)alvo=fat?Math.round(fat.alvo*g.pctVenda)/100:null;
+  if(!v.length)return{real:null,pct:null,ritmo:null,st:null,ok:null,alvo,n:0,bateu:false};
+  const last=e[e.length-1][0],real=g.agg==="media"?v.reduce((a,b)=>a+b,0)/v.length:g.agg==="ultimo"?v[v.length-1]:v.reduce((a,b)=>a+b,0);
+  let ratio=null;
+  if(g.tipo==="quebra"&&g.pctVenda){if(fat){const fr=Object.entries(fat.real||{}).filter(([d])=>inP(d)).reduce((a,x)=>a+(+x[1]),0),lim=fr*g.pctVenda/100;ratio=real<=0?1:lim/real}}
+  else if(alvo){const exp=g.agg==="soma"&&g.inicio&&g.fim?alvo*Math.min(1,(dayDiff(g.inicio,last)+1)/(dayDiff(g.inicio,g.fim)+1)):alvo;ratio=g.dir==="<"?(real<=0?1:exp/real):real/exp}
+  const st=ratio===null?null:ratio>=1?"verde":ratio>=0.97?"amarelo":"vermelho";
+  return{real,alvo,pct:alvo?Math.round(real/alvo*100):null,ritmo:ratio===null?null:Math.round(ratio*1000)/10,st,ok:st===null?null:st==="verde",n:v.length,bateu:g.dir!=="<"&&g.agg==="soma"&&!!alvo&&real>=alvo};
 }
 const activeGoals=()=>Object.values(S.goals).filter(g=>g.status==="ativa"&&(!g.fim||g.fim>=addDays(today(),-7))).sort((a,b)=>String(a.tipo).localeCompare(b.tipo)||String(a.loja||"").localeCompare(b.loja||"")||String(a.fim).localeCompare(b.fim));
 // O resultado não é lançado pelo próprio líder: só a diretoria ou quem a gerência marcar na Equipe como "lança o resultado das metas".
@@ -303,12 +314,12 @@ const canFeed=g=>{const P=S.people[me];if(!me||!P)return isDir();return isDir()|
 const canFixFeed=()=>isDir();
 let GF="minhas";
 function goalRow(g){
-  const p=goalProg(g),u=g.unidade||GTN[g.tipo]?.[2]||"";
-  const flag=g.status==="proposta"?`<span class="flag b">Proposta: aguardando ${esc(bossOf(g.createdBy)?pName(bossOf(g.createdBy)):"validação")}</span>`:g.status==="recusada"?`<span class="flag r">Não validada${g.note?": "+esc(g.note):""}</span>`:p.ok===null?`<span class="sub">sem lançamentos</span>`:`<span class="flag ${p.ok?"g":"r"}">${p.ok?"no caminho":g.dir==="<"?"acima do limite":"abaixo da meta"}</span>`;
-  const side=g.status==="proposta"&&canJudge(g.createdBy)?`<button class="btn sm pri" data-gok="${esc(g.id)}">Validar</button><button class="btn sm" data-gno="${esc(g.id)}">Devolver</button>`:g.status==="ativa"&&canFeed(g)?`<button class="btn sm ok" data-gfeed="${esc(g.id)}">Lançar resultado</button>`:"";
-  return `<div class="row ${p.ok===false?"late":""}">${dayCell(g.fim)}<div><button class="tt" data-gedit="${esc(g.id)}">${esc(goalName(g))}</button>
-  <div class="why"><i>${g.dir==="<"?"Limite":"Meta"}:</i> ${esc(fmtVal(g.alvo,u))} · <i>Realizado:</i> ${esc(fmtVal(p.real,u))}${p.pct!==null?` (${p.pct}%)`:""}</div>
-  ${p.pct!==null?`<div class="meter"><i style="width:${Math.min(100,Math.max(0,p.pct))}%"></i></div>`:""}
+  const p=goalProg(g),u=g.unidade||GTN[g.tipo]?.[2]||"",STC={verde:"g",amarelo:"y",vermelho:"r"};
+  const flag=p.st===null?`<span class="sub">${p.n?"sem base para comparar":"sem lançamentos"}</span>`:`<span class="flag ${STC[p.st]}">${p.bateu?"meta batida":p.st==="verde"?"no ritmo":p.st==="amarelo"?"atenção":"fora do ritmo"}${p.ritmo!==null?" · "+String(p.ritmo).replace(".",",")+"% do ritmo":""}</span>`;
+  const side=g.status==="ativa"&&canFeed(g)?`<button class="btn sm ok" data-gfeed="${esc(g.id)}">Lançar resultado do dia</button>`:"";
+  return `<div class="row ${p.st==="vermelho"?"late":p.st==="amarelo"?"soon":""}">${dayCell(g.fim)}<div><button class="tt" data-gedit="${esc(g.id)}">${esc(goalName(g))}</button>
+  <div class="why"><i>${g.dir==="<"?"Limite":"Meta"}:</i> ${esc(fmtVal(p.alvo,u))}${g.tipo==="quebra"&&g.pctVenda?` (${esc(String(g.pctVenda).replace(".",","))}% da venda)`:""} · <i>Realizado:</i> ${esc(fmtVal(p.real,u))}${p.pct!==null?` (${p.pct}%)`:""}</div>
+  ${p.pct!==null?`<div class="meter ${STC[p.st]||""}"><i style="width:${Math.min(100,Math.max(0,p.pct))}%"></i></div>`:""}
   <div class="meta"><span>${esc(GTN[g.tipo]?.[1]||"")}</span><span>Responsável: <em>${esc(pName(g.ownerId))}</em></span>${g.inicio?`<span>de ${esc(fmt(g.inicio))} a ${esc(fmt(g.fim))}</span>`:""}${flag}</div></div><div class="st">${side}</div></div>`;
 }
 function vGoals(){
@@ -323,28 +334,36 @@ function vGoals(){
   +(grp("wait","Esperando validação",prop)+grp("","Metas ativas",act)+grp("late","Devolvidas",off)||`<p class="empty">Nenhuma meta aqui ainda.${GF!=="todas"?" Veja em Todas.":""}</p>`)
   +`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`;
 }
+// A meta não é editada: para mudar, a diretoria exclui e lança de novo.
 function goalForm(id){
-  const P=S.people[me]||{};
-  const g=S.goals[id]||{tipo:"faturamento",titulo:"",loja:P.loja||"",setor:P.setor||"",categoria:"",alvo:"",unidade:"R$",agg:"soma",dir:">",inicio:today().slice(0,8)+"01",fim:"",ownerId:me,status:""};
-  if(!isDir()){toast("Só a diretoria cria e altera metas.");return}
-  openForm(`<form class="f"><h3>${id?"Editar meta":"Nova meta"}</h3>
-  <div class="two"><label>Tipo<select name="tipo">${GT.map(t=>opt(t[0],t[1],g.tipo)).join("")}</select></label><label>Nome <small>opcional</small><input name="titulo" maxlength="100" value="${esc(g.titulo)}" placeholder="Ex.: Venda da mercearia"></label></div>
-  <div class="two"><label>Loja<select name="loja">${opt("","—",g.loja)}${LOJAS.map(l=>opt(l,LJN(l),g.loja)).join("")}</select></label><label>Setor<select name="setor">${setOpts(g.loja,g.setor)}</select></label></div>
-  <label>Categoria ou subcategoria <small>opcional</small><input name="categoria" maxlength="80" value="${esc(g.categoria)}" placeholder="Ex.: Bebidas, Hortifrúti"></label>
-  <div class="two"><label>Número da meta<input name="alvo" required inputmode="decimal" value="${g.alvo===""?"":esc(String(g.alvo).replace(".",","))}" placeholder="Ex.: 850000 ou 1,5"></label><label>Unidade<select name="unidade">${["R$","%","h","un"].map(u=>opt(u,u,g.unidade)).join("")}</select></label></div>
-  <div class="two"><label>Bom é<select name="dir">${opt(">","Ficar acima (vender mais)",g.dir)}${opt("<","Ficar abaixo (gastar ou perder menos)",g.dir)}</select></label><label>Responsável<select name="ownerId" required>${opt("","Escolha…",g.ownerId)}${people().map(p=>opt(p.id,pLabel(p),g.ownerId)).join("")}</select></label></div>
-  <div class="two"><label>De<input type="date" name="inicio" required value="${esc(g.inicio)}"></label><label>Até <small>data da meta</small><input type="date" name="fim" required value="${esc(g.fim)}"></label></div>
+  const P=S.people[me]||{},g0=S.goals[id];
+  if(g0){const p=goalProg(g0),u=g0.unidade||"",l=Object.entries(g0.real||{}).sort((a,b)=>b[0].localeCompare(a[0]));
+    openForm(`<form class="f"><h3>${esc(goalName(g0))}</h3><p class="sub">${esc(GTN[g0.tipo]?.[1]||"")} · de ${esc(fmt(g0.inicio))} a ${esc(fmt(g0.fim))} · responsável ${esc(pName(g0.ownerId))}</p>
+    <p><b>${g0.dir==="<"?"Limite":"Meta"}:</b> ${esc(fmtVal(p.alvo,u))} · <b>Realizado:</b> ${esc(fmtVal(p.real,u))}</p>
+    ${l.length?`<div class="scroll" style="max-height:260px;overflow:auto"><table class="lt"><thead><tr><th>Dia</th><th class="n">Lançado</th><th>Por</th></tr></thead><tbody>${l.map(([d,v])=>`<tr><td>${esc(fmt(d))}</td><td class="n">${esc(fmtVal(v,u))}</td><td>${esc(g0.realBy?.[d]?pName(g0.realBy[d]):"")}</td></tr>`).join("")}</tbody></table></div>`:`<p class="sub">Nenhum lançamento ainda.</p>`}
+    ${isDir()?`<p class="sub">A meta não é alterada. Para mudar, exclua e lance de novo. Para corrigir um dia, use "Lançar resultado do dia" com a mesma data.</p>`:""}
+    <div class="fa">${isDir()?`<button type="button" class="btn del" data-del>Excluir meta</button>`:"<span></span>"}<div class="r"><button type="button" class="btn" data-x>Fechar</button></div></div></form>`,
+    ()=>{},()=>{del("goals",id);toast("Meta excluída")});return}
+  if(!isDir()){toast("Só a diretoria cria metas.");return}
+  const g={tipo:"faturamento",titulo:"",loja:P.loja&&P.loja!=="F07"?P.loja:"",setor:"",categoria:"",alvo:"",pctVenda:2,unidade:"R$",agg:"soma",dir:">",inicio:today().slice(0,8)+"01",fim:"",ownerId:""};
+  openForm(`<form class="f"><h3>Nova meta</h3>
+  <div class="two"><label>Tipo<select name="tipo">${GT.map(t=>opt(t[0],t[1],g.tipo)).join("")}</select></label><label>Nome <small>opcional</small><input name="titulo" maxlength="100" placeholder="Ex.: Venda de janeiro"></label></div>
+  <div class="two"><label>Loja <small>o CD não tem metas</small><select name="loja">${opt("","Rede (todas)",g.loja)}${LOJAS.filter(l=>l!=="F07"&&l!=="Rede").map(l=>opt(l,LJN(l),g.loja)).join("")}</select></label><label>Setor <small>só para sacola</small><select name="setor">${setOpts(g.loja,"")}</select></label></div>
+  <div class="two"><label data-k="alvo">Valor da meta no período<input name="alvo" inputmode="decimal" placeholder="Ex.: 850.000"></label><label data-k="pct" hidden>% de quebra permitido sobre a venda<input name="pctVenda" inputmode="decimal" value="2"></label><label>Unidade<select name="unidade">${["R$","un","h","%"].map(u=>opt(u,u,g.unidade)).join("")}</select></label></div>
+  <div class="two"><label>Bom é<select name="dir">${opt(">","Ficar acima (vender mais)",g.dir)}${opt("<","Ficar abaixo (gastar ou perder menos)",g.dir)}</select></label><label>Responsável<select name="ownerId" required>${opt("","Escolha…","")}${people().map(p=>opt(p.id,pLabel(p),"")).join("")}</select></label></div>
+  <div class="two"><label>De<input type="date" name="inicio" required value="${esc(g.inicio)}"></label><label>Até<input type="date" name="fim" required></label></div>
   <label>Como juntar os lançamentos do dia<select name="agg">${AGG.map(a=>opt(a[0],a[1],g.agg)).join("")}</select></label>
-  ${actions(!!id)}</form>`,
-  d=>{const alvo=parseNum(d.alvo);if(alvo===null||alvo<=0&&d.unidade==="R$"){toast("Informe o número da meta.");return false}
+  <p class="sub" data-k="qhelp" hidden>A quebra é lançada em reais por dia. O limite é este % do faturamento lançado da mesma loja.</p>
+  ${actions(false)}</form>`,
+  d=>{const q=d.tipo==="quebra",pv=q?parseNum(d.pctVenda):null,alvo=q?null:parseNum(d.alvo);
+    if(q&&!(pv>0)){toast("Informe o % de quebra permitido.");return false}
+    if(!q&&!(alvo>0)){toast("Informe o valor da meta.");return false}
     if(d.fim<d.inicio){toast("A data final vem antes da inicial.");return false}
     if(d.tipo==="sacola"&&!d.setor){toast("A meta de sacola é por setor: escolha o setor.");return false}
-    const top=["diretor","gerente_geral"].includes(S.people[me]?.role)||!me;
-    put("goals",{...g,id:id||uid(),tipo:d.tipo,titulo:d.titulo.trim(),loja:d.loja,setor:d.setor,categoria:d.categoria.trim(),alvo,unidade:d.unidade,dir:d.dir,agg:d.agg,ownerId:d.ownerId,inicio:d.inicio,fim:d.fim,
-      status:id&&g.status==="ativa"?"ativa":top?"ativa":"proposta",createdBy:g.createdBy||me,createdAt:g.createdAt||new Date().toISOString(),real:g.real||{}});
-    toast(top||g.status==="ativa"?"Meta salva":"Meta enviada para "+(bossOf(me)?pName(bossOf(me)):"validação"))},
-  ()=>{del("goals",id);toast("Meta excluída")});
-  const f=dlg.querySelector("form");f.tipo.onchange=()=>{const t=GTN[f.tipo.value];if(t){f.unidade.value=t[2];f.agg.value=t[3];f.dir.value=t[4]}};if(!id)f.tipo.onchange();
+    put("goals",{id:uid(),tipo:d.tipo,titulo:d.titulo.trim(),loja:d.loja,setor:d.tipo==="sacola"?d.setor:"",categoria:"",alvo:alvo||0,pctVenda:pv||0,unidade:d.unidade,dir:d.dir,agg:d.agg,ownerId:d.ownerId,inicio:d.inicio,fim:d.fim,status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}});
+    toast(q&&!fatGoalOf({loja:d.loja,inicio:d.inicio,fim:d.fim})?"Meta salva. Cadastre também a de faturamento desta loja: o limite da quebra sai dela.":"Meta salva")});
+  const f=dlg.querySelector("form"),k=n=>f.querySelector(`[data-k=${n}]`);
+  f.tipo.onchange=()=>{const t=GTN[f.tipo.value];if(t){f.unidade.value=t[2];f.agg.value=t[3];f.dir.value=t[4]}const q=f.tipo.value==="quebra";k("alvo").hidden=q;k("pct").hidden=!q;k("qhelp").hidden=!q};f.tipo.onchange();
 }
 function feedForm(g){
   const u=g.unidade||"",fix=canFixFeed(),ont=addDays(today(),-1),last=Object.entries(g.real||{}).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7);
@@ -388,8 +407,8 @@ function vPlan(){
   const weeks=[addDays(w0,-7),w0,addDays(w0,7),addDays(w0,14)];
   const st=PST[p.status]||PST.rascunho,goals=activeGoals(),sel=new Set(p.goalIds||[]);
   const near=g=>!g.loja||g.loja==="Rede"||g.loja===P.loja?0:1;
-  const goalBox=edit?(goals.length?[...goals].sort((a,b)=>near(a)-near(b)).map(g=>`<label class="chk gl"><input type="checkbox" data-pg="${esc(g.id)}" ${sel.has(g.id)?"checked":""}> ${esc(goalName(g))} <span class="sub">· ${esc(fmtVal(g.alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></label>`).join(""):`<p class="empty" style="padding:8px 0">Ainda não há metas ativas. Peça para a diretoria cadastrar.</p>`)
-    :(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>`<p style="margin:4px 0"><b>${esc(goalName(g))}</b> <span class="sub">· ${esc(fmtVal(g.alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></p>`).join("")||`<p class="sub">Nenhuma meta ligada.</p>`;
+  const goalBox=edit?(goals.length?[...goals].sort((a,b)=>near(a)-near(b)).map(g=>`<label class="chk gl"><input type="checkbox" data-pg="${esc(g.id)}" ${sel.has(g.id)?"checked":""}> ${esc(goalName(g))} <span class="sub">· ${esc(fmtVal(goalProg(g).alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></label>`).join(""):`<p class="empty" style="padding:8px 0">Ainda não há metas ativas. Peça para a diretoria cadastrar.</p>`)
+    :(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>`<p style="margin:4px 0"><b>${esc(goalName(g))}</b> <span class="sub">· ${esc(fmtVal(goalProg(g).alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></p>`).join("")||`<p class="sub">Nenhuma meta ligada.</p>`;
   const ai=PL.ai[p.id]||[],gen=ai.find(a=>+a.tarefa===0);
   const items=(p.items||[]).map((x,i)=>{const fb=ai.find(a=>+a.tarefa===i+1);
     const fbH=fb?`<div class="${fb.situacao==="ok"?"okbox":"warnbox"}"><b>IA:</b> ${esc(fb.comentario||"")}${(fb.perguntas||[]).length?`<ul>${fb.perguntas.map(q=>`<li>${esc(q)}</li>`).join("")}</ul>`:""}</div>`:"";
@@ -436,7 +455,7 @@ function planApprove(p,self){
 }
 async function planAI(){
   const p=planDoc(),P=S.people[p.personId];
-  const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>{const pr=goalProg(g);return `- ${goalName(g)}: ${g.dir==="<"?"limite":"meta"} ${fmtVal(g.alvo,g.unidade)} até ${g.fim}; realizado até agora ${fmtVal(pr.real,g.unidade)}`}).join("\n")||"(nenhuma meta marcada ainda)";
+  const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>{const pr=goalProg(g);return `- ${goalName(g)}: ${g.dir==="<"?"limite":"meta"} ${fmtVal(goalProg(g).alvo,g.unidade)} até ${g.fim}; realizado até agora ${fmtVal(pr.real,g.unidade)}`}).join("\n")||"(nenhuma meta marcada ainda)";
   const items=(p.items||[]).map((x,i)=>`${i+1}. O quê: ${x.what||"(vazio)"} | Por quê: ${x.why||"(vazio)"} | Onde: ${x.where||"(vazio)"} | Quem: ${S.people[x.ownerId]?pLabel(S.people[x.ownerId]):"(vazio)"} | Quando: ${x.when} | Como: ${x.how||"(vazio)"} | Quanto: ${x.cost||"sem custo"}`).join("\n");
   const prompt=`Você é um gestor experiente de supermercado revisando o 5W2H semanal de ${P?pLabel(P):"um líder"}, semana de ${wkLabel(p.week)}.
 Metas que o plano precisa ajudar a atingir:
@@ -529,7 +548,8 @@ function vBlock(b){
 /* avisos e listas do chefe na tela Meu dia */
 function vRoutineHome(){
   if(!me||!S.people[me])return"";
-  const td=today(),dw=pd(td).getDay(),nw=addDays(wkStart(td),7),out=[];
+  const td=today(),dw=pd(td).getDay(),nw=addDays(wkStart(td),7),out=[],ML=S.people[me].loja;
+  for(const g of Object.values(S.goals))if(g.status==="ativa"&&g.fim>=addDays(td,-7)&&(!g.loja||g.loja===ML)&&goalProg(g).bateu)out.push(`<div class="okbox"><b>${esc(g.loja?LJN(g.loja):"A rede")} bateu a meta de ${esc((GTN[g.tipo]?.[1]||"").toLowerCase())}${g.titulo?" ("+esc(g.titulo)+")":""}!</b> Parabéns a toda a equipe.</div>`);
   if(isSubject(me)&&dw>=4&&!absentWeek(me,nw)&&!planSent(planOf(me,nw)))out.push(`<div class="warnbox"><b>Seu 5W2H da próxima semana (${esc(wkLabel(nw))}) ${dw===4?"vence amanhã, sexta-feira":dw===5?"vence hoje":"está atrasado"}.</b> <a href="#semana" data-goplan="${esc(nw)}">Fazer agora</a></div>`);
   const team=people().filter(p=>p.managerId===me&&isSubject(p.id));
   if(dw>=4||dw===0){const miss=team.filter(p=>!absentWeek(p.id,nw)&&!planSent(planOf(p.id,nw)));
@@ -554,7 +574,7 @@ function vReview(p){
   const r=prev&&prev.status==="aprovado"?prev:cur&&cur.status==="aprovado"&&cur.week<=wkStart(today())?cur:null;
   if(!r)return"";const mine=r.personId===me;
   const tk=Object.values(S.tasks).filter(t=>t.planId===r.id),dn=tk.filter(t=>t.status==="concluida").length;
-  const goals=(r.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>{const q=goalProg(g);return `<li>${esc(goalName(g))}: ${esc(fmtVal(q.real,g.unidade))} de ${esc(fmtVal(g.alvo,g.unidade))}${q.pct!==null?" ("+q.pct+"%)":""}</li>`}).join("");
+  const goals=(r.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>{const q=goalProg(g);return `<li>${esc(goalName(g))}: ${esc(fmtVal(q.real,g.unidade))} de ${esc(fmtVal(goalProg(g).alvo,g.unidade))}${q.pct!==null?" ("+q.pct+"%)":""}</li>`}).join("");
   const head=`<section class="panel"><h3>Revisão da semana de ${esc(wkLabel(r.week))}</h3><p class="sub">${dn} de ${tk.length} tarefas do 5W2H concluídas.</p>${goals?`<ul class="sub">${goals}</ul>`:""}`;
   if(r.review&&!(mine&&PL.rvEdit===r.id))return head+`<div class="okbox"><b>Revisão:</b> ${esc(r.review)}</div>${mine?`<button class="linkbtn" data-rvedit="${esc(r.id)}">Refazer a revisão</button>`:""}</section>`;
   if(!mine)return head+`<p class="sub">Ainda sem revisão.</p></section>`;
@@ -565,7 +585,7 @@ function vReview(p){
 async function planBuild(){
   const p=planDoc(),txt=String(PL.trans[p.id]||$("#plTrans")?.value||"").trim(),P=S.people[p.personId];
   if(txt.length<20){toast("Grave ou escreva o seu plano antes.");return}
-  const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>"- "+goalName(g)+": "+fmtVal(g.alvo,g.unidade)+" até "+g.fim).join("\n")||"(nenhuma marcada)";
+  const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>"- "+goalName(g)+": "+fmtVal(goalProg(g).alvo,g.unidade)+" até "+g.fim).join("\n")||"(nenhuma marcada)";
   const team=people().filter(q=>q.id===p.personId||teamOf(p.personId).has(q.id)).map(q=>`${q.id}: ${q.name}`).join("\n");
   const prompt=`Você organiza o 5W2H semanal de ${P?pLabel(P):"um líder"} de supermercado. Semana de segunda ${p.week} a sábado ${addDays(p.week,5)}.
 Metas: ${goals}
@@ -590,10 +610,9 @@ function goalStalled(g){
   if(g.status!=="ativa"||!okDate(g.fim)||g.fim<today()||!okDate(g.inicio)||g.inicio>addDays(today(),-14))return"";
   const ds=Object.keys(g.real||{}).sort(),last=ds[ds.length-1];
   if(!last||last<addDays(today(),-14))return"sem lançamento há 2 semanas";
-  const at=c=>goalProg({...g,real:Object.fromEntries(Object.entries(g.real||{}).filter(([d])=>d<=c))});
+  const at=c=>goalProg(g,c);
   const a=at(today()),b=at(addDays(today(),-7)),c=at(addDays(today(),-14));
-  if(a.ok===false&&b.ok===false&&c.ok===false&&(g.agg!=="soma"||(a.real||0)<=(c.real||0)*1.0001))return"2 semanas sem sair do vermelho";
-  return a.ok===false&&b.ok===false&&c.ok===false?"2 semanas abaixo da meta":"";
+  return a.st==="vermelho"&&b.st==="vermelho"&&c.st==="vermelho"?"2 semanas no vermelho":"";
 }
 function monthScore(pid,m){
   const weeks=[];for(let d=m+"-01";d.slice(0,7)===m;d=addDays(d,1))if(pd(d).getDay()===1&&d<=today())weeks.push(d);
