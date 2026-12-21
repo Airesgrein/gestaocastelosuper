@@ -3,8 +3,11 @@ const LV=[["diretor","Diretor"],["gerente_geral","Gerente geral"],["comprador","
 const LVN=Object.fromEntries(LV);
 const LOJAS=["F01","F03","F05","F07","F09","F11","Rede"];
 const LJN=l=>l==="F07"?"F07 · CD":l;
-const SETORES_PADRAO=["Gerência","Administrativo","Comercial","Operação","Frente de caixa","Reposição","Padaria","Açougue"];
-const setores=()=>{const l=S.config?.setores?.list;return Array.isArray(l)&&l.length?l.map(String):SETORES_PADRAO};
+const SET_PADRAO={rede:["Comercial","Administrativo","Operacional"],loja:["Gerência","Frente de caixa","Reposição","Açougue","Padaria"],cd:["Gerência","Expedição","CPD"]};
+const setCfg=()=>{const c=S.config?.setores;return c&&Array.isArray(c.rede)?{rede:c.rede,loja:c.loja||[],cd:c.cd||[]}:SET_PADRAO};
+const nivel=l=>!l||l==="Rede"?"rede":l==="F07"?"cd":"loja";
+const setores=l=>{const c=setCfg();return l===undefined?[...new Set([...c.rede,...c.loja,...c.cd])]:c[nivel(l)]};
+const setOpts=(loja,cur)=>{const l=setores(loja);return opt("","—",cur)+(cur&&!l.includes(cur)?opt(cur,cur,cur):"")+l.map(x=>opt(x,x,cur)).join("")};
 const CARTEIRAS=["Açougue","Perecíveis e padaria","Frente de caixa","Indústria (fornecedores diretos)"];
 const LOJAS_META=["F01","F03","F05","F09","F11"];
 const ST=[["afazer","A fazer"],["andamento","Em andamento"],["aguardando","Aguardando aprovação"],["concluida","Concluída"]];
@@ -292,7 +295,8 @@ function openForm(html,onSubmit,onDelete){
   f.addEventListener("submit",e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));d._parts=[...f.querySelectorAll("input[name=part]:checked")].map(i=>i.value);if(onSubmit(d)!==false)dlg.close()});
   f.querySelector("[data-x]").onclick=()=>dlg.close();
   const b=f.querySelector("[data-del]");if(b)b.onclick=()=>{if(b.dataset.sure){onDelete();dlg.close()}else{b.dataset.sure=1;b.textContent="Confirmar exclusão"}};
-  const ow=f.querySelector("[name=ownerId]");if(ow)ow.onchange=()=>{const p=S.people[ow.value];if(p){if(p.loja)f.loja.value=p.loja;if(p.setor)f.setor.value=p.setor}};
+  const fs=()=>{if(f.loja&&f.setor){const cur=f.setor.value;f.setor.innerHTML=setOpts(f.loja.value,setores(f.loja.value).includes(cur)?cur:"")}};if(f.loja)f.loja.addEventListener("change",fs);
+  const ow=f.querySelector("[name=ownerId]");if(ow)ow.onchange=()=>{const p=S.people[ow.value];if(p){if(p.loja)f.loja.value=p.loja;fs();if(p.setor)f.setor.innerHTML=setOpts(f.loja.value,p.setor)}};
 }
 function taskForm(id,preMeet){
   const m=S.meetings[preMeet];
@@ -305,7 +309,7 @@ function taskForm(id,preMeet){
   <div class="two"><label>Quem<select name="ownerId" required>${opt("","Escolha…",t.ownerId)}${people().map(p=>opt(p.id,pLabel(p),t.ownerId)).join("")}</select></label>
   <label>Até quando<input type="date" name="due" required value="${esc(t.due)}"></label></div>
   <div class="two"><label>Loja<select name="loja">${opt("","—",t.loja)}${LOJAS.map(l=>opt(l,LJN(l),t.loja)).join("")}</select></label>
-  <label>Setor<select name="setor">${opt("","—",t.setor)}${setores().map(l=>opt(l,l,t.setor)).join("")}</select></label></div>
+  <label>Setor<select name="setor">${setOpts(t.loja,t.setor)}</select></label></div>
   <label>Reunião de origem<select name="meetingId">${opt("","Fora de reunião",t.meetingId)}${ms.map(x=>opt(x.id,x.title+" · "+fmt(x.date),t.meetingId)).join("")}</select></label>
   ${people().length?"":`<p class="sub">Cadastre pessoas na aba Equipe para escolher o responsável.</p>`}
   ${actions(!!id)}</form>`,
@@ -332,7 +336,7 @@ function personForm(id){
   <div class="two"><label>Usuário <small>para entrar no app</small><input name="login" required maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: paulo.f01" value="${esc(p.login||"")}" ${p.login&&online?"readonly":""}></label>
   <label>${p.login?"Nova senha <small>deixe em branco para manter</small>":"Senha inicial <small>mínimo 6</small>"}<input name="password" type="text" autocomplete="off" autocapitalize="none" minlength="6" maxlength="72" ${p.login||!online?"":"required"}></label></div>
   <div class="two"><label>Cargo<select name="role">${LV.map(([k,n])=>opt(k,n,p.role)).join("")}</select></label><label>WhatsApp <small>com DDD</small><input name="phone" inputmode="tel" maxlength="20" value="${esc(p.phone)}" placeholder="(41) 99999-0000"></label></div>
-  <div class="two"><label>Loja<select name="loja">${opt("","—",p.loja)}${LOJAS.map(l=>opt(l,LJN(l),p.loja)).join("")}</select></label><label>Setor<select name="setor">${opt("","—",p.setor)}${setores().map(l=>opt(l,l,p.setor)).join("")}</select></label></div>
+  <div class="two"><label>Loja<select name="loja">${opt("","—",p.loja)}${LOJAS.map(l=>opt(l,LJN(l),p.loja)).join("")}</select></label><label>Setor<select name="setor">${setOpts(p.loja,p.setor)}</select></label></div>
   <label>Carteira de compras <small>só para compradores</small><select name="carteira">${opt("","—",p.carteira||"")}${CARTEIRAS.map(c=>opt(c,c,p.carteira||"")).join("")}</select></label>
   <label>Responde a <small>é quem aprova as tarefas desta pessoa</small><select name="managerId">${opt("","Ninguém (topo)",p.managerId)}${people().filter(x=>!ex.has(x.id)).map(x=>opt(x.id,pLabel(x),p.managerId)).join("")}</select></label>
   <p class="err" id="pErr" role="alert" style="color:var(--red);font-weight:600;margin:0"></p>
@@ -364,7 +368,7 @@ function parseSheet(txt){
   if(idx.name<0||idx.login<0)return{rows:[],err:"A primeira linha precisa ter pelo menos as colunas Nome e Usuário."};
   const roleOf=v=>{const t=nrm(v);if(!t)return"colaborador";const f=LV.find(([k,n])=>nrm(n)===t||k===t.replace(/\s+/g,"_"));if(f)return f[0];if(t.includes("gerente geral"))return"gerente_geral";for(const[k,n]of LV)if(k!=="gerente_geral"&&t.startsWith(nrm(n).slice(0,5)))return k;return null};
   const lojaOf=v=>{const t=String(v||"").toUpperCase().replace(/\s/g,"");if(!t)return"";const m=t.match(/^F?0*(\d{1,2})/);if(t.startsWith("REDE"))return"Rede";if(m){const c="F"+String(+m[1]).padStart(2,"0");if(LOJAS.includes(c))return c}return null};
-  const setorOf=v=>{const t=nrm(v);if(!t)return"";if(t.includes("caixa"))return"Frente de caixa";if(t.includes("repos"))return"Reposição";const f=setores().find(x=>nrm(x)===t||nrm(x).startsWith(t)||t.startsWith(nrm(x).split(" ")[0]));return f||null};
+  const setorOf=v=>{const t=nrm(v);if(!t)return"";if(t.includes("caixa"))return"Frente de caixa";if(t.startsWith("opera"))return"Operacional";if(t.startsWith("admin"))return"Administrativo";if(t.includes("repos"))return"Reposição";const f=setores().find(x=>nrm(x)===t||nrm(x).startsWith(t)||t.startsWith(nrm(x).split(" ")[0]));return f||null};
   const cartOf=v=>{const t=nrm(v);if(!t)return"";return CARTEIRAS.find(x=>nrm(x).startsWith(t.slice(0,5)))||null};
   const g=(r,k)=>idx[k]>=0?(r[idx[k]]||""):"";
   const rows=lines.slice(1).map(l=>{const r=split(l),e=[],w=[];
@@ -410,11 +414,14 @@ function importForm(){
 
 function setoresForm(){
   if(!isManager){toast("Só a gerência altera os setores.");return}
-  const used=new Set([...Object.values(S.people).map(p=>p.setor),...Object.values(S.tasks).map(t=>t.setor)].filter(Boolean));
-  openForm(`<form class="f"><h3>Setores</h3><p class="sub">Um setor por linha, na ordem em que devem aparecer. Mudar ou apagar um nome aqui não muda quem já está nele; ajuste essas pessoas e tarefas depois.</p>
-  <textarea name="list" rows="10">${esc(setores().join("\n"))}</textarea><p class="sub">Em uso hoje: ${esc([...used].join(", ")||"nenhum")}</p>${actions(false)}</form>`,
-  d=>{const list=[...new Set(String(d.list).split("\n").map(x=>x.trim().slice(0,60)).filter(Boolean))];if(!list.length){toast("Deixe pelo menos um setor.");return false}
-    put("config",{id:"setores",list});toast("Setores salvos")});
+  const c=setCfg(),used=new Set([...Object.values(S.people).map(p=>p.setor),...Object.values(S.tasks).map(t=>t.setor)].filter(Boolean));
+  const ta=(n,l,h)=>`<label>${l} <small>${h}</small><textarea name="${n}" rows="5">${esc(c[n].join("\n"))}</textarea></label>`;
+  openForm(`<form class="f"><h3>Setores</h3><p class="sub">Um setor por linha, na ordem em que devem aparecer. Renomear ou apagar não muda quem já está no setor; ajuste essas pessoas e tarefas depois.</p>
+  ${ta("rede","Rede","para quem tem loja Rede: diretoria e escritório")}${ta("loja","Supermercados","F01, F03, F05, F09 e F11")}${ta("cd","Centro de distribuição","F07")}
+  <p class="sub">Em uso hoje: ${esc([...used].join(", ")||"nenhum")}</p>${actions(false)}</form>`,
+  d=>{const L=k=>[...new Set(String(d[k]).split("\n").map(x=>x.trim().slice(0,60)).filter(Boolean))];const v={rede:L("rede"),loja:L("loja"),cd:L("cd")};
+    if(!v.rede.length||!v.loja.length||!v.cd.length){toast("Deixe pelo menos um setor em cada grupo.");return false}
+    put("config",{id:"setores",...v});toast("Setores salvos")});
 }
 function rejectForm(t){
   openForm(`<form class="f"><h3>Devolver tarefa</h3><p class="sub">${esc(t.what)}</p><label>O que falta<input name="note" required maxlength="200"></label>${actions(false)}</form>`,
