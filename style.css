@@ -169,3 +169,4 @@ details.dep>summary .meter.y i{background:#e8a400}details.dep>summary .meter.r i
 .lt.gt td:first-child{width:42%}.lt.gt .gc{font-weight:600}.lt.gt tr.gth td{font-weight:800;color:var(--navy);padding-top:12px;font-size:13px}
 .lt b.g{color:var(--ok)}.lt b.y,.dl b.y{color:var(--warn)}.dl b.g{color:var(--ok)}.dl b.r{color:var(--red)}
 .fmrows{display:grid;gap:6px;margin:8px 0}.fm{display:grid!important;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:8px;font-weight:600}.fm input{text-align:right}
+.pcard{margin:0 0 16px}.pcard h3 .flag{font-size:14px}.pitems{margin:8px 0 10px;padding-left:22px;display:grid;gap:4px}.savedat{align-self:center}
