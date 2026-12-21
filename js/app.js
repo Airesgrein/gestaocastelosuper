@@ -1,7 +1,7 @@
 {
 const LV=[["diretor","Diretor"],["gerente_geral","Gerente geral"],["comprador","Comprador"],["gerente","Gerente"],["lider","Líder"],["coordenador","Coordenador"],["supervisor","Supervisor"],["colaborador","Colaborador"]];
 const LVN=Object.fromEntries(LV);
-const ROLE_COR={diretor:"#111111",gerente_geral:"#e4002b",comprador:"#7a3db8",gerente:"#1f4fbf",lider:"#1f7a3d",coordenador:"#c26a00",supervisor:"#0f7c8a",colaborador:"#9a9a9a"};
+const ROLE_COR={diretor:"#0a2a5e",gerente_geral:"#0b4da2",comprador:"#7a3db8",gerente:"#2f86d6",lider:"#1f7a3d",coordenador:"#c26a00",supervisor:"#0f7c8a",colaborador:"#9a9a9a"};
 const LOJAS=["F01","F03","F05","F07","F09","F11","Rede"];
 const LJN=l=>l==="F07"?"F07 · CD":l;
 const SET_PADRAO={rede:["Comercial","Administrativo","Operacional"],loja:["Gerência","Frente de caixa","Reposição","Açougue","Padaria"],cd:["Gerência","Expedição","CPD"]};
