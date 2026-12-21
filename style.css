@@ -189,3 +189,7 @@ details.dep>summary .meter.y i{background:#e8a400}details.dep>summary .meter.r i
 .dyrows{display:grid;gap:6px;margin-top:10px}.dyr{display:grid;grid-template-columns:104px minmax(0,1fr) 40px;gap:6px;align-items:center}.dyr .ib{min-height:40px}
 .pi.open{border-left:5px solid var(--brand-t)}
 .chips.seg{grid-template-columns:1fr 1fr}
+.atrows{display:grid;gap:10px;margin-top:12px}.atc{border:1px solid var(--line);border-left:5px solid var(--brand-t);padding:10px 12px;display:grid;gap:8px}
+.atc .pih{display:flex;gap:8px;align-items:center}.at3{flex:1;margin:0}.at3 button{min-height:42px;font-size:15px}
+.at3 button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input.need{border-color:#e8a400}
