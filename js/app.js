@@ -338,7 +338,7 @@ function goalRow(g){
   return `<div class="row ${p.st==="vermelho"?"late":p.st==="amarelo"?"soon":""}">${dayCell(g.fim)}<div><button class="tt" data-gedit="${esc(g.id)}">${esc(goalName(g))}</button>
   <div class="why"><i>${g.dir==="<"?"Limite":"Meta"}:</i> ${esc(fmtVal(p.alvo,u))}${g.tipo==="quebra"&&g.pctVenda?` (${esc(String(g.pctVenda).replace(".",","))}% da venda)`:""} · <i>Realizado:</i> ${esc(fmtVal(p.real,u))}${p.pct!==null?` (${p.pct}%)`:""}</div>
   ${p.pct!==null?`<div class="meter ${STC[p.st]||""}"><i style="width:${Math.min(100,Math.max(0,p.pct))}%"></i></div>`:""}
-  <div class="meta"><span>${esc(GTN[g.tipo]?.[1]||"")}</span><span>Responsável: <em>${esc(pName(g.ownerId))}</em></span>${g.inicio?`<span>de ${esc(fmt(g.inicio))} a ${esc(fmt(g.fim))}</span>`:""}${flag}</div></div><div class="st">${side}</div></div>`;
+  <div class="meta"><span>${esc(GTN[g.tipo]?.[1]||"")}</span>${Object.keys(g.diaria||{}).length?`<span class="tag">meta por dia</span>`:""}<span>Responsável: <em>${esc(pName(g.ownerId))}</em></span>${g.inicio?`<span>de ${esc(fmt(g.inicio))} a ${esc(fmt(g.fim))}</span>`:""}${flag}</div></div><div class="st">${side}</div></div>`;
 }
 function vGoals(){
   const all=Object.values(S.goals),team=me?teamOf(me):new Set();
@@ -355,10 +355,12 @@ function vGoals(){
 // A meta não é editada: para mudar, a diretoria exclui e lança de novo.
 function goalForm(id){
   const P=S.people[me]||{},g0=S.goals[id];
-  if(g0){const p=goalProg(g0),u=g0.unidade||"",l=Object.entries(g0.real||{}).sort((a,b)=>b[0].localeCompare(a[0]));
+  if(g0){const p=goalProg(g0),u=g0.unidade||"",l=0;
     openForm(`<form class="f"><h3>${esc(goalName(g0))}</h3><p class="sub">${esc(GTN[g0.tipo]?.[1]||"")} · de ${esc(fmt(g0.inicio))} a ${esc(fmt(g0.fim))} · responsável ${esc(pName(g0.ownerId))}</p>
     <p><b>${g0.dir==="<"?"Limite":"Meta"}:</b> ${esc(fmtVal(p.alvo,u))} · <b>Realizado:</b> ${esc(fmtVal(p.real,u))}</p>
-    ${l.length?`<div class="scroll" style="max-height:260px;overflow:auto"><table class="lt"><thead><tr><th>Dia</th><th class="n">Lançado</th><th>Por</th></tr></thead><tbody>${l.map(([d,v])=>`<tr><td>${esc(fmt(d))}</td><td class="n">${esc(fmtVal(v,u))}${g0.diaria?.[d]!==undefined?`<div class="sub" style="font-size:12px">meta ${esc(fmtVal(g0.diaria[d],u))}</div>`:""}</td><td>${esc(g0.realBy?.[d]?pName(g0.realBy[d]):"")}</td></tr>`).join("")}</tbody></table></div>`:`<p class="sub">Nenhum lançamento ainda.</p>`}
+    ${(()=>{const ds=[...new Set([...Object.keys(g0.diaria||{}),...Object.keys(g0.real||{})])].sort(),hasD=Object.keys(g0.diaria||{}).length;
+      if(!ds.length)return `<p class="sub">Nenhum lançamento ainda.</p>`;
+      return `${hasD?`<p class="sub">Meta diária importada da planilha: ${Object.keys(g0.diaria).length} dias.</p>`:`<p class="sub">Sem meta diária: o ritmo divide a meta igualmente pelos dias.</p>`}<div class="scroll" style="max-height:320px;overflow:auto"><table class="lt"><thead><tr><th>Dia</th>${hasD?`<th class="n">Meta do dia</th>`:""}<th class="n">Lançado</th><th>Por</th></tr></thead><tbody>${ds.map(d=>`<tr><td>${esc(fmt(d))} <span class="sub">${esc(SEM[pd(d).getDay()])}</span></td>${hasD?`<td class="n">${g0.diaria[d]!==undefined?esc(fmtVal(g0.diaria[d],u)):"–"}</td>`:""}<td class="n">${g0.real?.[d]!==undefined?esc(fmtVal(g0.real[d],u)):"–"}</td><td>${esc(g0.realBy?.[d]?pName(g0.realBy[d]):"")}</td></tr>`).join("")}</tbody></table></div>`})()}
     ${isDir()?`<p class="sub">A meta não é alterada. Para mudar, exclua e lance de novo. Para corrigir um dia, use "Lançar resultado do dia" com a mesma data.</p>`:""}
     <div class="fa">${isDir()?`<button type="button" class="btn del" data-del>Excluir meta</button>`:"<span></span>"}<div class="r"><button type="button" class="btn" data-x>Fechar</button></div></div></form>`,
     ()=>{},()=>{del("goals",id);toast("Meta excluída")});return}
