@@ -221,15 +221,29 @@ const prevMonth=m=>{const[y,mm]=m.split("-").map(Number);const d=new Date(y,mm-2
 const MESL=m=>{const[y,mm]=m.split("-").map(Number);return ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"][mm-1]+" de "+y};
 const metaDoc=()=>S.metas[metaMonth]||{id:metaMonth,global:0,respId:"",lojas:{}};
 function metaSave(patch){const m=metaDoc();put("metas",{...m,...patch,id:metaMonth})}
+// Soma das metas de faturamento cadastradas (por categoria ou total) de uma loja no mês: meta do mês (pela meta diária, quando há) e realizado lançado.
+function fatMonth(l,mo){
+  const a=mo+"-01",z=iso(new Date(+mo.slice(0,4),+mo.slice(5,7),0));
+  const gs=Object.values(S.goals).filter(g=>g.tipo==="faturamento"&&g.status==="ativa"&&(g.loja||"")===l&&g.inicio<=z&&g.fim>=a);if(!gs.length)return null;
+  let meta=0,real=0;
+  for(const g of gs){const inM=d=>d>=a&&d<=z&&d>=g.inicio&&d<=g.fim,dd=Object.entries(g.diaria||{}).filter(([d])=>inM(d));
+    meta+=dd.length?dd.reduce((s,x)=>s+(+x[1]||0),0):(+g.alvo||0)*(dayDiff(g.inicio>a?g.inicio:a,g.fim<z?g.fim:z)+1)/(dayDiff(g.inicio,g.fim)+1);
+    real+=Object.entries(g.real||{}).filter(([d])=>inM(d)).reduce((s,x)=>s+(+x[1]||0),0)}
+  return{meta:Math.round(meta*100)/100,real,n:gs.length};
+}
 function vMetas(){
   if(!metaMonth)metaMonth=curMonth();
-  const m=metaDoc(),L=m.lojas||{},sum=LOJAS_META.reduce((a,l)=>a+(+L[l]?.meta||0),0),real=LOJAS_META.reduce((a,l)=>a+(+L[l]?.real||0),0);
+  const m0=metaDoc(),FM=Object.fromEntries(LOJAS_META.map(l=>[l,fatMonth(l,metaMonth)])),L0=m0.lojas||{};
+  const L=Object.fromEntries(LOJAS_META.map(l=>[l,FM[l]?{meta:FM[l].meta,real:FM[l].real}:L0[l]||{}]));
+  const autoSum=LOJAS_META.some(l=>FM[l]),m={...m0,global:m0.global||(autoSum?LOJAS_META.reduce((a,l)=>a+(+L[l]?.meta||0),0):0)};
+  const sum=LOJAS_META.reduce((a,l)=>a+(+L[l]?.meta||0),0),real=LOJAS_META.reduce((a,l)=>a+(+L[l]?.real||0),0);
   const dirs=people().filter(p=>p.role==="diretor"||p.role==="gerente_geral");
   const diff=m.global-sum,pctG=m.global?Math.round(real/m.global*100):0;
   const o=(v,l,c)=>`<option value="${esc(v)}" ${c===v?"selected":""}>${esc(l)}</option>`;
   const rows=LOJAS_META.map(l=>{const x=L[l]||{},pc=x.meta?Math.round((+x.real||0)/x.meta*100):null,sh=m.global&&x.meta?Math.round(x.meta/m.global*1000)/10:null;
-    return `<tr><td><b>${esc(l)}</b>${sh!==null?`<div class="sub" style="font-size:12px">${String(sh).replace(".",",")}% da meta</div>`:""}</td><td><input class="money" inputmode="numeric" data-mm="${l}" value="${x.meta?esc(BRL(x.meta)):""}" placeholder="R$ 0" aria-label="Meta ${l}"></td><td><input class="money" inputmode="numeric" data-mr="${l}" value="${x.real?esc(BRL(x.real)):""}" placeholder="R$ 0" aria-label="Realizado ${l}"></td><td class="n">${pc===null?"–":`<b>${pc}%</b><div class="meter"><i style="width:${Math.min(100,pc)}%"></i></div>`}</td></tr>`}).join("");
-  return `<p class="hello">Meta de faturamento</p><p class="sub">O diretor comercial responde pela meta total; ela é distribuída entre as lojas. O CD (F07) não tem meta de venda.</p>
+    const f=FM[l];
+    return `<tr><td><b>${esc(l)}</b>${sh!==null?`<div class="sub" style="font-size:12px">${String(sh).replace(".",",")}% da meta</div>`:""}${f?`<div class="sub" style="font-size:12px">soma de ${f.n} meta${f.n>1?"s":""} cadastrada${f.n>1?"s":""}</div>`:""}</td>${f?`<td class="n"><b>${esc(BRL(f.meta))}</b></td><td class="n">${esc(BRL(f.real))}</td>`:`<td><input class="money" inputmode="numeric" data-mm="${l}" value="${x.meta?esc(BRL(x.meta)):""}" placeholder="R$ 0" aria-label="Meta ${l}"></td><td><input class="money" inputmode="numeric" data-mr="${l}" value="${x.real?esc(BRL(x.real)):""}" placeholder="R$ 0" aria-label="Realizado ${l}"></td>`}<td class="n">${pc===null?"–":`<b>${pc}%</b><div class="meter"><i style="width:${Math.min(100,pc)}%"></i></div>`}</td></tr>`}).join("");
+  return `<p class="hello">Meta de faturamento</p><p class="sub">O diretor comercial responde pela meta total; ela é distribuída entre as lojas. O CD (F07) não tem meta de venda.${autoSum?" Lojas com metas cadastradas (por categoria ou total) mostram a soma delas e o realizado lançado; essas linhas não se editam aqui.":""}</p>
   <div class="filters"><input type="month" id="mMonth" value="${esc(metaMonth)}" aria-label="Mês"><select id="mResp" aria-label="Responsável pela meta total">${o("","Responsável pela meta total",m.respId||"")}${dirs.map(p=>o(p.id,pLabel(p),m.respId||"")).join("")}</select></div>
   <label style="display:grid;gap:4px;font-weight:600;font-size:14px;max-width:420px">Meta total de ${esc(MESL(metaMonth))}<input class="money" inputmode="numeric" id="mGlobal" value="${m.global?esc(BRL(m.global)):""}" placeholder="R$ 0" style="font-size:24px;font-weight:800;text-align:left"></label>
   <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><b>${pctG}%</b><span>atingido · ${esc(BRL(real))}</span></div><div class="stat ${diff?"late":""}"><b style="font-size:clamp(20px,3vw,30px)">${esc(BRL(Math.abs(diff)))}</b><span>${diff>0?"falta distribuir":diff<0?"distribuído a mais":"tudo distribuído"}</span></div></div>
