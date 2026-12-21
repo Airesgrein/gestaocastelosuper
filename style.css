@@ -129,3 +129,15 @@ h1{color:var(--navy)}
 @media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(2){border:0}.stat:nth-child(3){padding-left:0;border-top:1px solid var(--line)}.stat:nth-child(4){border-top:1px solid var(--line)}
 .row,.card{grid-template-columns:60px minmax(0,1fr)}.day b{font-size:30px}.row>.st,.card>.st{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.st>*{flex:1 1 140px}.two{grid-template-columns:minmax(0,1fr)}.top .acts{width:100%}.top .acts .btn{flex:1}}
 .rl{font-weight:700}
+/* rotina do líder: 5W2H, metas e microfone nos campos */
+.bnav{grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column}
+.pi{border:2px solid var(--line);padding:12px;margin-top:10px;display:grid;gap:8px}
+.pi label{display:grid;gap:4px;font-weight:600;font-size:14px}.pi label small{font-weight:400;color:var(--mut)}
+.pi input,.pi select,.pi textarea{width:100%}
+.pih{display:flex;justify-content:space-between;align-items:center}
+.chk.gl{font-weight:500;align-items:flex-start;padding:4px 0}.chk.gl input{margin-top:3px;flex:none}
+.mwrap{display:flex;gap:6px;align-items:stretch;width:100%}.mwrap>input,.mwrap>textarea{flex:1 1 auto;width:auto}
+.mic{flex:none;width:44px;min-height:44px;border:2px solid var(--line);background:var(--bg);border-radius:2px;cursor:pointer;font-size:18px;padding:0}
+.mic.on{border-color:var(--red);background:var(--red);color:#fff}
+.warnbox ul,.okbox ul{margin:4px 0 0;padding-left:20px}
+.row .meter{height:6px;background:var(--soft);margin-top:4px;max-width:320px}.row .meter i{display:block;height:100%;background:var(--ok)}
