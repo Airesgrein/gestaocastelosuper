@@ -241,7 +241,7 @@ function metaDistribute(kind){
 
 function vPeople(){
   const ps=people();
-  const head=isManager?`<div class="filters"><button class="btn pri" id="bPerson">Nova pessoa</button></div><p class="sub">Só entra no app quem tem usuário e senha cadastrados aqui. Se alguém esquecer a senha, abra a ficha da pessoa e defina uma nova.</p>`:`<p class="sub">Só a gerência (diretores e gerente geral) cadastra pessoas e senhas.</p>`;
+  const head=isManager?`<div class="filters"><button class="btn pri" id="bPerson">Nova pessoa</button><button class="btn" id="bImport">Importar planilha</button></div><p class="sub">Só entra no app quem tem usuário e senha cadastrados aqui. Se alguém esquecer a senha, abra a ficha da pessoa e defina uma nova.</p>`:`<p class="sub">Só a gerência (diretores e gerente geral) cadastra pessoas e senhas.</p>`;
   if(!ps.length)return head+`<p class="empty">Cadastre a equipe: usuário e senha, cargo, loja, setor, a quem responde e o WhatsApp.</p>`;
   return head+LV.map(([k,n])=>{const l=ps.filter(p=>p.role===k);if(!l.length)return"";
     return `<h2 class="lvl-h">${n}</h2>`+l.map(p=>{const t=Object.values(S.tasks).filter(x=>x.ownerId===p.id&&(x.status==="afazer"||x.status==="andamento")),late=t.filter(isLate).length;
@@ -350,6 +350,62 @@ function personForm(id){
     return false},
   ()=>{del("people",id);if(online&&p.login)B.users.remove(p.login).catch(()=>{});toast("Pessoa excluída")});
 }
+
+/* importar a equipe de uma planilha (colar do Excel ou arquivo .csv) */
+const nrm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
+const COLS={name:["nome"],login:["usuario","login","user"],password:["senha","senha inicial","password"],role:["cargo","funcao"],loja:["loja","unidade","filial"],setor:["setor","departamento"],chefe:["chefe","responde a","gestor","lider","superior"],phone:["whatsapp","telefone","celular","fone"],carteira:["carteira","carteira de compras"]};
+function parseSheet(txt){
+  txt=String(txt||"").replace(/^\uFEFF/,"").replace(/\r/g,"");const lines=txt.split("\n").filter(l=>l.trim());if(lines.length<2)return{rows:[],err:"Cole o cabeçalho e pelo menos uma linha."};
+  const sep=lines[0].includes("\t")?"\t":lines[0].split(";").length>lines[0].split(",").length?";":",";
+  const split=l=>{const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===sep&&!q){out.push(cur);cur=""}else cur+=c}out.push(cur);return out.map(x=>x.trim())};
+  const head=split(lines[0]).map(nrm),idx={};
+  for(const k in COLS)idx[k]=head.findIndex(h=>COLS[k].some(n=>h===n||h.startsWith(n)));
+  if(idx.name<0||idx.login<0)return{rows:[],err:"A primeira linha precisa ter pelo menos as colunas Nome e Usuário."};
+  const roleOf=v=>{const t=nrm(v);if(!t)return"colaborador";const f=LV.find(([k,n])=>nrm(n)===t||k===t.replace(/\s+/g,"_"));if(f)return f[0];if(t.includes("geral"))return"gerente_geral";for(const[k,n]of LV)if(t.startsWith(nrm(n).slice(0,5)))return k;return null};
+  const lojaOf=v=>{const t=String(v||"").toUpperCase().replace(/\s/g,"");if(!t)return"";const m=t.match(/^F?0*(\d{1,2})/);if(t.startsWith("REDE"))return"Rede";if(m){const c="F"+String(+m[1]).padStart(2,"0");if(LOJAS.includes(c))return c}return null};
+  const setorOf=v=>{const t=nrm(v);if(!t)return"";if(t.includes("caixa"))return"Frente de caixa";if(t.includes("repos"))return"Reposição";const f=SETORES.find(x=>nrm(x)===t||nrm(x).startsWith(t)||t.startsWith(nrm(x).split(" ")[0]));return f||null};
+  const cartOf=v=>{const t=nrm(v);if(!t)return"";return CARTEIRAS.find(x=>nrm(x).startsWith(t.slice(0,5)))||null};
+  const g=(r,k)=>idx[k]>=0?(r[idx[k]]||""):"";
+  const rows=lines.slice(1).map(l=>{const r=split(l),e=[],w=[];
+    const o={name:g(r,"name"),login:normLogin(g(r,"login")),password:g(r,"password"),roleTxt:g(r,"role"),role:roleOf(g(r,"role")),loja:lojaOf(g(r,"loja")),setor:setorOf(g(r,"setor")),chefe:g(r,"chefe"),phone:g(r,"phone"),carteira:cartOf(g(r,"carteira"))};
+    if(!o.name)e.push("sem nome");if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(o.login))e.push("usuário inválido");
+    if(o.password&&o.password.length<6)e.push("senha com menos de 6");if(o.role===null){w.push("cargo \""+o.roleTxt+"\" virou Colaborador");o.role="colaborador"}
+    if(o.loja===null){w.push("loja em branco");o.loja=""}if(o.setor===null){w.push("setor em branco");o.setor=""}if(o.carteira===null)o.carteira="";
+    o.e=e;o.w=w;return o}).filter(o=>o.name||o.login);
+  const seen={};for(const o of rows){if(seen[o.login])o.e.push("usuário repetido");seen[o.login]=1}
+  return{rows};
+}
+function importForm(){
+  if(!isManager){toast("Só a gerência altera a Equipe.");return}
+  let parsed={rows:[]};
+  dlg.innerHTML=`<form class="f"><h3>Importar planilha</h3>
+  <p class="sub">No Excel, selecione o cabeçalho e as linhas, copie e cole abaixo. Colunas: <b>Nome, Usuário, Senha, Cargo, Loja, Setor, Chefe, WhatsApp, Carteira</b>. Nome e Usuário são obrigatórios. Em Chefe, use o usuário ou o nome do chefe. Também dá para escolher um arquivo .csv.</p>
+  <textarea id="impTxt" rows="7" placeholder="Nome&#9;Usuário&#9;Senha&#9;Cargo&#9;Loja&#9;Setor&#9;Chefe&#9;WhatsApp"></textarea>
+  <input type="file" id="impFile" accept=".csv,.txt,text/csv,text/plain" aria-label="Arquivo CSV">
+  <div id="impPrev"></div><p class="err" id="impErr" role="alert" style="color:var(--red);font-weight:600;margin:0"></p>
+  <div class="fa"><span class="sub" id="impProg"></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri" id="impGo" disabled>Importar</button></div></div></form>`;
+  dlg.showModal();const f=dlg.querySelector("form");f.querySelector("[data-x]").onclick=()=>dlg.close();
+  const show=()=>{parsed=parseSheet($("#impTxt").value);$("#impErr").textContent=parsed.err||"";const r=parsed.rows,bad=r.filter(o=>o.e.length);
+    const exists=o=>Object.values(S.people).some(p=>normLogin(p.login)===o.login);
+    $("#impPrev").innerHTML=r.length?`<p class="sub"><b>${r.length}</b> pessoa(s): ${r.filter(o=>!o.e.length&&!exists(o)).length} novas, ${r.filter(o=>!o.e.length&&exists(o)).length} já cadastradas (serão atualizadas), ${bad.length} com problema (serão puladas).</p><div class="scroll" style="max-height:220px;overflow:auto"><table class="lt"><thead><tr><th>Nome</th><th>Usuário</th><th>Cargo</th><th>Loja</th><th>Situação</th></tr></thead><tbody>${r.map(o=>`<tr><td>${esc(o.name)}</td><td>${esc(o.login)}</td><td>${esc(LVN[o.role]||"")}</td><td>${esc(LJN(o.loja))}</td><td>${o.e.length?`<b class="r">${esc(o.e.join(", "))}</b>`:(exists(o)?"atualizar":"nova")+(o.w.length?" · "+esc(o.w.join(", ")):"")}${!o.e.length&&!o.password&&!exists(o)?" · sem senha":""}</td></tr>`).join("")}</tbody></table></div>`:"";
+    $("#impGo").disabled=!r.some(o=>!o.e.length)};
+  $("#impTxt").addEventListener("input",show);
+  $("#impFile").onchange=e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{let t=String(rd.result||"");if(/\uFFFD/.test(t)){const r2=new FileReader();r2.onload=()=>{$("#impTxt").value=String(r2.result||"");show()};r2.readAsText(file,"windows-1252");return}$("#impTxt").value=t;show()};rd.readAsText(file,"utf-8")};
+  f.addEventListener("submit",async e=>{e.preventDefault();const ok=parsed.rows.filter(o=>!o.e.length);if(!ok.length)return;
+    const go=$("#impGo");go.disabled=true;let n=0,logins=0,fail=[];
+    const byLogin={};for(const p of Object.values(S.people))if(p.login)byLogin[normLogin(p.login)]=p.id;
+    for(const o of ok)if(!byLogin[o.login])byLogin[o.login]=uid();
+    const findBoss=c=>{const t=normLogin(c);if(!t)return"";if(byLogin[t])return byLogin[t];const nn=nrm(c);const byName=ok.find(x=>nrm(x.name)===nn);if(byName)return byLogin[byName.login];const p=Object.values(S.people).find(x=>nrm(x.name)===nn);return p?p.id:""};
+    for(const o of ok){
+      $("#impProg").textContent=`Cadastrando ${n+1} de ${ok.length}…`;
+      if(o.password&&mode==="db"){try{await B.users.set(o.login,o.password);logins++}catch(err){fail.push(o.name);continue}}
+      const id=byLogin[o.login],old=S.people[id]||{};const boss=findBoss(o.chefe);
+      put("people",{...old,id,name:o.name,login:o.login,role:o.role,loja:o.loja||old.loja||"",setor:o.setor||old.setor||"",carteira:o.carteira||old.carteira||"",phone:o.phone||old.phone||"",managerId:boss&&boss!==id?boss:(old.managerId||"")},true);n++;
+    }
+    render();dlg.close();
+    toast(`${n} pessoa(s) cadastrada(s), ${logins} login(s) criado(s)`+(fail.length?`. Falhou: ${fail.slice(0,3).join(", ")}${fail.length>3?"…":""}`:""));
+  });
+}
 function rejectForm(t){
   openForm(`<form class="f"><h3>Devolver tarefa</h3><p class="sub">${esc(t.what)}</p><label>O que falta<input name="note" required maxlength="200"></label>${actions(false)}</form>`,
   d=>{put("tasks",{...t,status:"andamento",returnNote:d.note.trim(),requestedAt:""});toast("Tarefa devolvida para "+pName(t.ownerId))});
@@ -406,7 +462,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;con
   else if(d.fin){const t=S.tasks[d.fin];put("tasks",{...t,status:"aguardando",requestedAt:today(),returnNote:""});toast(approverOf(t)?"Enviada para "+pName(approverOf(t))+" aprovar":"Enviada para aprovação")}
   else if(d.apr){const t=S.tasks[d.apr];put("tasks",{...t,status:"concluida",approvedBy:me,doneAt:today()});toast("Conclusão aprovada")}
   else if(d.rej)rejectForm(S.tasks[d.rej]);
-  else if(b.id==="bPerson")personForm();else if(d.eperson)personForm(d.eperson);
+  else if(b.id==="bPerson")personForm();else if(b.id==="bImport")importForm();else if(d.eperson)personForm(d.eperson);
   else if(d.seep){F.who=d.seep;F.team=false;F.scope="todas";location.hash="tarefas"}
   else if(b.id==="bRec")toggleRec();else if(b.id==="bSug")suggest();else if(b.id==="bSugStop")sugCtl?.abort();
   else if(b.id==="bFil"||b.id==="bFilOk"){F.open=!F.open;render()}else if(b.id==="bFilClr"){Object.assign(F,{loja:"",setor:"",who:"",team:true,done:false});render()}
