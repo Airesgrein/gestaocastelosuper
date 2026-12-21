@@ -297,7 +297,10 @@ const activeGoals=()=>Object.values(S.goals).filter(g=>g.status==="ativa"&&(!g.f
 // O resultado não é lançado pelo próprio líder: só a diretoria ou quem a gerência marcar na Equipe como "lança o resultado das metas".
 // Liberados de saída: Quelli (diretoria) e Pedro (Suporte e TI). Outros a gerência marca na ficha da Equipe.
 const LANCADORES=["quelli","pedro"];
-const canFeed=g=>{const P=S.people[me];return !!me&&!!P&&(P.role==="diretor"||!!P.lancaResultado||LANCADORES.includes(normLogin(P.login)))&&g.ownerId!==me};
+const isDir=()=>S.people[me]?.role==="diretor"||(isAdmin&&!S.people[me]);
+// Lança o resultado do dia: o gerente da loja da meta (só o número do dia, de hoje ou de ontem), quem estiver liberado e a diretoria, que confere e corrige qualquer dia.
+const canFeed=g=>{const P=S.people[me];if(!me||!P)return isDir();return isDir()||!!P.lancaResultado||LANCADORES.includes(normLogin(P.login))||(["gerente","gerente_geral"].includes(P.role)&&(P.role==="gerente_geral"||(!!g.loja&&P.loja===g.loja)))};
+const canFixFeed=()=>isDir();
 let GF="minhas";
 function goalRow(g){
   const p=goalProg(g),u=g.unidade||GTN[g.tipo]?.[2]||"";
@@ -314,8 +317,8 @@ function vGoals(){
   let l=GF==="minhas"?all.filter(mine):GF==="equipe"?all.filter(mineTeam):all;
   const prop=l.filter(g=>g.status==="proposta"),act=l.filter(g=>g.status==="ativa").sort((a,b)=>String(a.fim).localeCompare(b.fim)),off=l.filter(g=>g.status==="recusada");
   const grp=(c,h,x)=>x.length?`<section class="grp ${c}"><h2><span>${h}</span><span>${x.length}</span></h2>${x.map(goalRow).join("")}</section>`:"";
-  return `<p class="hello">Metas</p><p class="sub">Toda meta tem número, responsável e data. O 5W2H da semana precisa estar ligado a pelo menos uma meta. Meta criada por quem não é da diretoria vai para o chefe validar. O resultado é lançado pela diretoria ou por quem estiver marcado na Equipe para isso, nunca pelo próprio líder.</p>
-  <div class="filters"><button class="btn pri" id="bGoal">Nova meta</button></div>
+  return `<p class="hello">Metas</p><p class="sub">Toda meta tem número, responsável e data. Só a diretoria cria e altera metas. O gerente de cada loja lança o resultado do dia, e a diretoria confere e corrige. O 5W2H da semana precisa estar ligado a pelo menos uma meta.</p>
+  ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button></div>`:""}
   <div class="chips" role="group" aria-label="Mostrar metas">${[["minhas","Minhas"],["equipe","Minha equipe"],["todas","Todas"]].map(([k,n])=>`<button class="chip" data-gf="${k}" aria-pressed="${GF===k}">${n}</button>`).join("")}</div>`
   +(grp("wait","Esperando validação",prop)+grp("","Metas ativas",act)+grp("late","Devolvidas",off)||`<p class="empty">Nenhuma meta aqui ainda.${GF!=="todas"?" Veja em Todas.":""}</p>`)
   +`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`;
@@ -323,7 +326,7 @@ function vGoals(){
 function goalForm(id){
   const P=S.people[me]||{};
   const g=S.goals[id]||{tipo:"faturamento",titulo:"",loja:P.loja||"",setor:P.setor||"",categoria:"",alvo:"",unidade:"R$",agg:"soma",dir:">",inicio:today().slice(0,8)+"01",fim:"",ownerId:me,status:""};
-  if(id&&!(g.createdBy===me||canJudge(g.createdBy)||S.people[me]?.role==="diretor")){toast("Só quem criou a meta ou o chefe dele altera.");return}
+  if(!isDir()){toast("Só a diretoria cria e altera metas.");return}
   openForm(`<form class="f"><h3>${id?"Editar meta":"Nova meta"}</h3>
   <div class="two"><label>Tipo<select name="tipo">${GT.map(t=>opt(t[0],t[1],g.tipo)).join("")}</select></label><label>Nome <small>opcional</small><input name="titulo" maxlength="100" value="${esc(g.titulo)}" placeholder="Ex.: Venda da mercearia"></label></div>
   <div class="two"><label>Loja<select name="loja">${opt("","—",g.loja)}${LOJAS.map(l=>opt(l,LJN(l),g.loja)).join("")}</select></label><label>Setor<select name="setor">${setOpts(g.loja,g.setor)}</select></label></div>
@@ -344,12 +347,16 @@ function goalForm(id){
   const f=dlg.querySelector("form");f.tipo.onchange=()=>{const t=GTN[f.tipo.value];if(t){f.unidade.value=t[2];f.agg.value=t[3];f.dir.value=t[4]}};if(!id)f.tipo.onchange();
 }
 function feedForm(g){
-  const u=g.unidade||"",last=Object.entries(g.real||{}).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7);
-  openForm(`<form class="f"><h3>Lançar resultado</h3><p class="sub">${esc(goalName(g))}</p>
-  <div class="two"><label>Dia<input type="date" name="d" required value="${today()}" max="${today()}"></label><label>Realizado no dia (${esc(u)})<input name="v" required inputmode="decimal"></label></div>
+  const u=g.unidade||"",fix=canFixFeed(),ont=addDays(today(),-1),last=Object.entries(g.real||{}).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7);
+  openForm(`<form class="f"><h3>Lançar resultado do dia</h3><p class="sub">${esc(goalName(g))}</p>
+  <div class="two"><label>Dia<input type="date" name="d" required value="${fix?today():ont}" max="${today()}" ${fix?"":`min="${ont}"`}></label><label>Realizado só neste dia (${esc(u)}) <small>não o acumulado</small><input name="v" required inputmode="decimal"></label></div>
+  ${fix?"":`<p class="sub">Você lança o número de hoje ou de ontem. Depois de lançado, só a diretoria corrige.</p>`}
   ${last.length?`<p class="sub">Últimos lançamentos: ${last.map(([d,v])=>esc(fmt(d))+": "+esc(fmtVal(v,u))).join(" · ")}</p>`:""}
   ${actions(false)}</form>`,
-  d=>{const v=parseNum(d.v);if(v===null){toast("Informe o valor.");return false}put("goals",{...g,real:{...(g.real||{}),[d.d]:v}});toast("Resultado lançado")});
+  d=>{const v=parseNum(d.v);if(v===null){toast("Informe o valor.");return false}
+    if(!fix&&(d.d<ont||d.d>today())){toast("Lance só o dia de hoje ou de ontem.");return false}
+    if(!fix&&(g.real||{})[d.d]!==undefined){toast("Esse dia já foi lançado. Peça para a diretoria corrigir.");return false}
+    put("goals",{...g,real:{...(g.real||{}),[d.d]:v},realBy:{...(g.realBy||{}),[d.d]:me}});toast("Resultado lançado")});
 }
 
 /* 5W2H da semana */
@@ -381,7 +388,7 @@ function vPlan(){
   const weeks=[addDays(w0,-7),w0,addDays(w0,7),addDays(w0,14)];
   const st=PST[p.status]||PST.rascunho,goals=activeGoals(),sel=new Set(p.goalIds||[]);
   const near=g=>!g.loja||g.loja==="Rede"||g.loja===P.loja?0:1;
-  const goalBox=edit?(goals.length?[...goals].sort((a,b)=>near(a)-near(b)).map(g=>`<label class="chk gl"><input type="checkbox" data-pg="${esc(g.id)}" ${sel.has(g.id)?"checked":""}> ${esc(goalName(g))} <span class="sub">· ${esc(fmtVal(g.alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></label>`).join(""):`<p class="empty" style="padding:8px 0">Ainda não há metas ativas. Peça para a diretoria cadastrar, ou proponha a sua na aba Metas.</p>`)
+  const goalBox=edit?(goals.length?[...goals].sort((a,b)=>near(a)-near(b)).map(g=>`<label class="chk gl"><input type="checkbox" data-pg="${esc(g.id)}" ${sel.has(g.id)?"checked":""}> ${esc(goalName(g))} <span class="sub">· ${esc(fmtVal(g.alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></label>`).join(""):`<p class="empty" style="padding:8px 0">Ainda não há metas ativas. Peça para a diretoria cadastrar.</p>`)
     :(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>`<p style="margin:4px 0"><b>${esc(goalName(g))}</b> <span class="sub">· ${esc(fmtVal(g.alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></p>`).join("")||`<p class="sub">Nenhuma meta ligada.</p>`;
   const ai=PL.ai[p.id]||[],gen=ai.find(a=>+a.tarefa===0);
   const items=(p.items||[]).map((x,i)=>{const fb=ai.find(a=>+a.tarefa===i+1);
