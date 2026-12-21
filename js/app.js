@@ -294,7 +294,9 @@ function goalProg(g){
 }
 const activeGoals=()=>Object.values(S.goals).filter(g=>g.status==="ativa"&&(!g.fim||g.fim>=addDays(today(),-7))).sort((a,b)=>String(a.tipo).localeCompare(b.tipo)||String(a.loja||"").localeCompare(b.loja||"")||String(a.fim).localeCompare(b.fim));
 // O resultado não é lançado pelo próprio líder: só a diretoria ou quem a gerência marcar na Equipe como "lança o resultado das metas".
-const canFeed=g=>{const P=S.people[me];return !!me&&!!P&&(P.role==="diretor"||!!P.lancaResultado)&&g.ownerId!==me};
+// Liberados de saída: Quelli (diretoria) e Pedro (Suporte e TI). Outros a gerência marca na ficha da Equipe.
+const LANCADORES=["quelli","pedro"];
+const canFeed=g=>{const P=S.people[me];return !!me&&!!P&&(P.role==="diretor"||!!P.lancaResultado||LANCADORES.includes(normLogin(P.login)))&&g.ownerId!==me};
 let GF="minhas";
 function goalRow(g){
   const p=goalProg(g),u=g.unidade||GTN[g.tipo]?.[2]||"";
