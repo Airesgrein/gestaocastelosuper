@@ -814,7 +814,7 @@ function vAvulsa(){
 
 /* uma tela só: gravar as atividades, escolher o tipo e salvar; embaixo, todas as atividades por data */
 const AT={trans:"",rows:[],busy:false};
-const ATIPO=[["dia","Do dia"],["avulsa","Avulsa"],["5w2h","5W2H"]];
+const ATIPO=[["dia","Diária"],["5w2h","Semanal ou mensal (5W2H)"]];
 const dataDe=t=>{const x=nrm(t);if(/\bhoje\b/.test(x))return today();if(/\bdepois de amanha\b/.test(x))return addDays(today(),2);if(/\bamanha\b/.test(x))return addDays(today(),1);
   const ds=["domingo","segunda","terca","quarta","quinta","sexta","sabado"];for(let i=0;i<7;i++)if(new RegExp("\\b"+ds[i]+"\\b").test(x)){let d=today();for(let k=0;k<7;k++){if(pd(d).getDay()===i&&d>=today())return d;d=addDays(d,1)}}
   const m=String(t).match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);if(m){const y=m[3]?(m[3].length===2?"20"+m[3]:m[3]):pd(today()).getFullYear();const d=y+"-"+pad(+m[2])+"-"+pad(+m[1]);return okDate(d)?d:""}
@@ -833,7 +833,6 @@ Responda apenas com um array JSON assim: [{"oQue":"","data":"","hora":"","porQue
   if(!rows.length)rows=txt.split(/[.;!?\n]+|,?\s+(?:depois|em seguida|aí|daí|e depois)\s+/i).map(x=>x.trim()).filter(x=>x.length>3).map(x=>atRow({what:cap(cutData(x)||x).slice(0,200),hora:parseHora(x),due:dataDe(x)}));
   // a data dita numa frase vale para as seguintes, até mudar
   let last="";for(const r of rows){if(r.due)last=r.due;else if(last)r.due=last}
-  for(const r of rows)if(!r.hora&&r.due&&r.due!==today())r.tipo="avulsa";
   AT.rows=AT.rows.concat(rows);AT.trans="";render();
   if(rows.length)toast(rows.length===1?"Atividade escrita. Escolha o tipo, confira a data e salve.":rows.length+" atividades. Escolha o tipo de cada uma, confira as datas e salve.");
 }
@@ -847,7 +846,7 @@ function atSave(){
       const it={id:uid(),what:r.what.trim(),why:r.why.trim(),where:r.where.trim(),how:r.how.trim(),ownerId:pid,when:r.due,hora:r.hora||"",cost:"Sem custo"},items=(pl.items||[]).concat([it]),n=items.filter(i=>!i.draft).length;
       const gids=[...new Set([...(pl.goalIds||[]),...(r.goalId?[r.goalId]:[])])];const np={...pl,items,goalIds:gids,status:n>=3?"aprovado":"rascunho",approvedBy:pid,updatedAt:new Date().toISOString()};
       put("plans",np,true);planTaskUpsert(np,it);const t=S.tasks["pl_"+np.id+"_"+it.id];if(t&&r.hora)put("tasks",{...t,hora:r.hora},true)}
-    else put("tasks",{id:uid(),what:r.what.trim(),why:"",kpi:"",ownerId:r.ownerId||me,due:r.due,hora:r.hora||"",loja:o.loja||"",setor:o.setor||"",status:"afazer",meetingId:"",tipo:r.tipo,createdAt:new Date().toISOString(),createdBy:me},true)}
+    else put("tasks",{id:uid(),what:r.what.trim(),why:"",kpi:"",ownerId:r.ownerId||me,due:r.due,hora:r.hora||"",loja:o.loja||"",setor:o.setor||"",status:"afazer",meetingId:"",tipo:"dia",createdAt:new Date().toISOString(),createdBy:me},true)}
   AT.rows=[];render();toast(l.length===1?"Atividade salva.":l.length+" atividades salvas.");
 }
 function atGoalOpts(r){const P=S.people[r.ownerId]||{},d=r.due||today();
@@ -856,18 +855,18 @@ function atGoalOpts(r){const P=S.people[r.ownerId]||{},d=r.due||today();
 function vAtiv(){
   if(!me||!S.people[me])return `<p class="empty">Escolha seu nome em "Ver como", lá em cima.</p>`+vTasks();
   const team=people().filter(q=>q.id===me||teamOf(me).has(q.id)),w0=wkStart(today()),n5=planSaved(planOf(me,w0)).length;
-  const card=r=>{const f=(k,l,ph,max)=>`<label>${l}<input data-ar="${esc(r.id)}" data-arf="${k}" value="${esc(r[k]||"")}" placeholder="${esc(ph)}" maxlength="${max||200}"></label>`;
-    return `<div class="atc"><div class="pih"><div class="seg3 at3">${ATIPO.map(([k,n])=>`<button type="button" data-attipo="${k}" data-ar="${esc(r.id)}" aria-pressed="${r.tipo===k}">${n}</button>`).join("")}</div><button class="ib" data-atdel="${esc(r.id)}" aria-label="Tirar">×</button></div>
-    ${f("what","O quê","Ex.: Conferir a validade dos iogurtes")}
-    <div class="two"><label>Data de entrega<input type="date" data-ar="${esc(r.id)}" data-arf="due" min="${today()}" value="${esc(r.due)}" ${r.due?"":`class="need"`}></label><label>Hora <small>opcional</small><input type="time" data-ar="${esc(r.id)}" data-arf="hora" value="${esc(r.hora)}"></label></div>
-    ${team.length>1?`<label>Quem<select data-ar="${esc(r.id)}" data-arf="ownerId">${team.map(q=>opt(q.id,q.id===me?"Eu":pLabel(q),r.ownerId)).join("")}</select></label>`:""}
-    ${r.tipo==="5w2h"?`${f("why","Por quê <small>o que melhora</small>","Ex.: vender mais bebida fria",300)}${f("where","Onde <small>opcional</small>","Ex.: F01, corredor 5",120)}
-    <label>Como <small>o passo a passo</small><textarea data-ar="${esc(r.id)}" data-arf="how" rows="3" maxlength="1000" placeholder="1. … 2. … 3. …">${esc(r.how)}</textarea></label>${atGoalOpts(r)}`:""}</div>`};
+  const card=r=>{const id=esc(r.id),f=(k,l,ph,max)=>`<label>${l}<input data-ar="${id}" data-arf="${k}" value="${esc(r[k]||"")}" placeholder="${esc(ph)}" maxlength="${max||200}"></label>`;
+    return `<div class="atc"><div class="pih"><div class="seg3 at3">${ATIPO.map(([k,n])=>`<button type="button" data-attipo="${k}" data-ar="${id}" aria-pressed="${r.tipo===k}">${n}</button>`).join("")}</div><button class="ib" data-atdel="${id}" aria-label="Tirar">×</button></div>
+    <div class="atl ${team.length>1?"":"nq"}">${f("what","O quê","Ex.: Conferir a validade dos iogurtes")}
+    <label>Data de entrega<input type="date" data-ar="${id}" data-arf="due" min="${today()}" value="${esc(r.due)}" ${r.due?"":`class="need"`}></label><label>Hora <small>opcional</small><input type="time" data-ar="${id}" data-arf="hora" value="${esc(r.hora)}"></label>
+    ${team.length>1?`<label>Quem<select data-ar="${id}" data-arf="ownerId">${team.map(q=>opt(q.id,q.id===me?"Eu":pLabel(q),r.ownerId)).join("")}</select></label>`:""}</div>
+    ${r.tipo==="5w2h"?`<div class="atl2">${f("why","Por quê <small>o que melhora</small>","Ex.: vender mais bebida fria",300)}${f("where","Onde <small>opcional</small>","Ex.: F01, corredor 5",120)}
+    <label>Como <small>o passo a passo</small><textarea data-ar="${id}" data-arf="how" rows="2" maxlength="1000" placeholder="1. … 2. … 3. …">${esc(r.how)}</textarea></label></div>${atGoalOpts(r)}`:""}</div>`};
   return `<p class="hello">Atividades</p>${howBox("ativ")}
   ${isSubject(me)?`<div class="${n5>=3?"okbox":"warnbox"} pcard"><b>5W2H desta semana: ${n5} de 3.</b> ${n5>=3?"Pronto.":"Grave e marque como 5W2H as principais atividades da semana."}</div>`:""}
   <section class="panel"><h3>Gravar atividade</h3>${holdRec("#atTrans","uma ou mais atividades, com o dia","ativ")}
   <textarea id="atTrans" rows="3" placeholder="Ex.: Amanhã às 7h conferir a validade dos iogurtes. Sexta refazer a exposição de bebidas do corredor 5…">${esc(AT.trans)}</textarea>
-  <div class="acts" style="margin-top:8px"><button class="btn" id="atBuild" ${AT.busy?"disabled":""}>${AT.busy?"Escrevendo…":"Escrever a atividade"}</button><button class="btn" id="atAdd">Escrever à mão</button></div>
+  <div class="acts" style="margin-top:8px"><button class="btn" id="atBuild" ${AT.busy?"disabled":""}>${AT.busy?"Escrevendo…":"Transformar o texto em atividade"}</button><button class="btn" id="atAdd">+ Atividade em branco</button></div>
   ${AT.rows.length?`<div class="atrows">${AT.rows.map(card).join("")}</div><button class="btn pri" id="atSave" style="width:100%;margin-top:10px">Salvar ${AT.rows.length>1?AT.rows.length+" atividades":"atividade"}</button>`:""}</section>
   ${vTasks()}`;
 }
@@ -1084,7 +1083,7 @@ function view(){const h=location.hash.slice(1);return ["semana","dia","avulsa"].
 const HOW={
 semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui em cima: 5W2H da semana, Atividades do dia e Atividade avulsa. Tudo vai para Todas as atividades.","5W2H: uma atividade por vez. Segure o botão e fale; ao soltar, a atividade é preenchida. Confira e toque em Salvar atividade. Ela já vale, sem aprovação.","Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte. Sem as 3, o app trava na segunda.","Atividades do dia: fale a rotina com os horários, confira as horas e salve. Atividade avulsa: para o mês ou mais adiante.","O chefe só confere o Feito. Quem pode excluir é o dono da atividade ou o chefe, sempre com o motivo."]],
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
-ativ:["Como funciona",["Toque em Gravar (ou segure e solte no fim) e fale uma ou mais atividades, com o dia. Ao parar, elas aparecem escritas.","Em cada uma, escolha o tipo: Do dia (a rotina), Avulsa (para mais adiante) ou 5W2H (as principais da semana; pede por quê e como). Confira a data e toque em Salvar.","Tudo fica na mesma lista, da data mais próxima para a mais distante. Toque numa atividade para marcar A fazer, Fazendo ou Feito.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava.","O chefe só confere o Feito. Excluir pode o dono ou o chefe, com o motivo."]],
+ativ:["Como funciona",["Toque em Gravar (ou segure e solte no fim) e fale uma ou mais atividades, com o dia. Ao parar, elas aparecem escritas.","Em cada uma, escolha o tipo: Diária (simples: o quê, data e hora) ou Semanal ou mensal (5W2H: pede também por quê e como). Confira a data e toque em Salvar.","Tudo fica na mesma lista, da data mais próxima para a mais distante. Toque numa atividade para marcar A fazer, Fazendo ou Feito.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava.","O chefe só confere o Feito. Excluir pode o dono ou o chefe, com o motivo."]],
 metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Toque numa categoria para ver o dia a dia."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso no Meu dia.","A diretoria nunca trava."]]};
 const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
