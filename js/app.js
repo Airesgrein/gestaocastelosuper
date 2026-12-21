@@ -89,18 +89,15 @@ function vLojas(){
   <table class="lt"><thead><tr><th>Unidade</th><th class="n">Abertas</th><th class="n">Atras.</th><th class="n">Aprov.</th><th class="n">No prazo</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+// Uma linha por atividade: dia (ou hora), o nome (arrasta para o lado se não couber) e o status em cor no fim.
+// Tocar na linha abre a tarefa, onde se muda o status.
+const TSTAT={afazer:["r","A fazer"],andamento:["y","Fazendo"],aguardando:["g2","Feito · chefe confere"],concluida:["g","Feito"],exclusao:["x","Pedido de exclusão"],excluida:["x","Excluída"]};
+const shortDay=s=>okDate(s)?(s===today()?"hoje":s===addDays(today(),1)?"amanhã":pd(s).getDate()+" "+MES[pd(s).getMonth()]):"–";
 function taskRow(t,small){
-  const p=S.people[t.ownerId],m=S.meetings[t.meetingId],wa=waLink(t);
-  let side="";
-  if(t.status==="afazer"||t.status==="andamento")side=`<select class="pill" data-st="${esc(t.id)}" data-s="${esc(t.status)}" aria-label="Andamento">${ST.slice(0,2).map(([k,n])=>`<option value="${k}" ${t.status===k?"selected":""}>${n}</option>`).join("")}</select><button class="btn sm ok" data-fin="${esc(t.id)}">Feito</button>${t.ownerId===me?`<button class="btn sm" data-ck="adiar" data-t="${esc(t.id)}">Passar para outro dia</button><button class="btn sm" data-ck="excluir" data-t="${esc(t.id)}">Pedir exclusão</button>`:""}${isLate(t)&&wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}`;
-  else if(t.status==="aguardando")side=canApprove(t)?`<button class="btn sm pri" data-apr="${esc(t.id)}">Aprovar</button><button class="btn sm" data-rej="${esc(t.id)}">Devolver</button>`:`<span class="flag b">Aguardando ${esc(approverOf(t)?pName(approverOf(t)):"aprovação")}</span>`;
-  else if(t.status==="exclusao")side=canApprove(t)?`<button class="btn sm del" data-exok="${esc(t.id)}">Excluir</button><button class="btn sm" data-exno="${esc(t.id)}">Manter</button>`:`<span class="flag b">Pedido de exclusão com ${esc(approverOf(t)?pName(approverOf(t)):"a diretoria")}</span>`;
-  else side=`<span class="flag g">Aprovada${t.approvedBy?" por "+esc(pName(t.approvedBy)):""}</span>`;
-  return `<div class="row ${isLate(t)?"late":isSoon(t)?"soon":t.status==="aguardando"?"wait":t.status==="concluida"?"done":""}">${dayCell(t.due)}
-  <div><button class="tt" data-edit="${esc(t.id)}">${esc(t.what)}</button>
-  ${t.why?`<div class="why"><i>Por quê:</i> ${esc(t.why)}</div>`:""}${t.kpi?`<div class="why"><i>Indicador:</i> ${esc(t.kpi)}</div>`:""}
-  <div class="meta"><span><em>${esc(pName(t.ownerId))}</em>${p?" · "+esc(LVN[p.role]||""):""}</span>${t.loja||t.setor?`<span class="tag">${esc([LJN(t.loja||""),t.setor].filter(Boolean).join(" · "))}</span>`:""}${!small&&m?`<span>Reunião: ${esc(m.title)}</span>`:""}${isLate(t)?`<span class="flag r">atrasada</span>`:""}${t.returnNote?`<span class="flag r">Devolvida: ${esc(t.returnNote)}</span>`:""}${t.status==="exclusao"?`<span class="flag r">Motivo: ${esc(t.excReason||"")}</span>`:""}${t.planId?`<span class="tag">5W2H</span>`:""}${t.esc&&!t.escAck?`<span class="flag r">${esc(t.esc.motivo)}</span>`:""}</div>${t.how?`<div class="why"><i>Como:</i> ${esc(t.how)}</div>`:""}</div>
-  <div class="st">${side}</div></div>`;
+  const st=TSTAT[t.status]||TSTAT.afazer,who=t.ownerId!==me?String(pName(t.ownerId)).split(" ")[0]:"";
+  return `<div class="trow ${isLate(t)?"late":""}" data-tv="${esc(t.id)}" role="button" tabindex="0"><span class="td">${esc(t.hora&&t.due===today()?t.hora:shortDay(t.due))}${t.hora&&t.due!==today()?`<small>${esc(t.hora)}</small>`:""}</span>
+  <span class="tx"><span>${t.planId?`<i class="t5">5W2H</i>`:""}${who?`<em>${esc(who)}:</em> `:""}${esc(t.what)}${t.returnNote?` <b class="tr">· devolvida: ${esc(t.returnNote)}</b>`:""}${t.esc&&!t.escAck?` <b class="tr">· ${esc(t.esc.motivo)}</b>`:""}</span></span>
+  <span class="ts ${st[0]}">${st[1]}</span></div>`;
 }
 
 function filtered(){
@@ -627,7 +624,7 @@ function vPlan(){
     ${f("what","O quê <small>ação começando com verbo</small>","Ex.: Refazer a exposição de bebidas no corredor 5")}
     ${f("why","Por quê <small>como ajuda a meta</small>","Ex.: aumentar a venda de bebidas em 8% para a meta de faturamento",300)}
     <div class="two">${f("where","Onde","Ex.: F03, mercearia, corredor 5",120)}<label>Quem<select data-pi="${esc(x.id)}" data-pf="ownerId">${opt("","Escolha…",x.ownerId)}${people().map(q=>opt(q.id,pLabel(q),x.ownerId)).join("")}</select></label></div>
-    <div class="two"><label>Quando<select data-pi="${esc(x.id)}" data-pf="when">${wkDays(PL.week).map(d=>opt(d,dayName(d)+", "+fmt(d),x.when)).join("")}</select></label>${f("cost","Quanto custa","Sem custo",80)}</div>
+    <div class="two"><label>Quando <small>dia de começar</small><select data-pi="${esc(x.id)}" data-pf="when">${wkDays(PL.week).map(d=>opt(d,dayName(d)+", "+fmt(d),x.when)).join("")}</select></label><label>Até <small>se levar vários dias</small><input type="date" data-pi="${esc(x.id)}" data-pf="fim" value="${esc(x.fim||"")}" min="${esc(PL.week)}"></label></div>${f("cost","Quanto custa","Sem custo",80)}
     <label>Como <small>o passo a passo, para qualquer pessoa conseguir executar</small><textarea data-pi="${esc(x.id)}" data-pf="how" rows="3" maxlength="1000" placeholder="1. Separar 2 repositores às 7h. 2. Tirar os produtos parados há mais de 30 dias. 3. …">${esc(x.how)}</textarea></label>${fbH}</div>`}).join("");
   const canAI=edit&&sample&&(p.items||[]).some(x=>String(x.what).trim()&&String(x.how).trim());
   const judge=p.status==="enviado"&&canJudge(PL.pid);
@@ -658,7 +655,7 @@ function planSend(){
 function planApprove(p,self){
   const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(goalName).join("; ");
   for(const x of p.items||[]){const o=S.people[x.ownerId]||{},tid="pl_"+p.id+"_"+x.id;if(S.tasks[tid])continue;
-    put("tasks",{id:tid,what:x.what,why:x.why,kpi:goals,how:x.how,where:x.where,cost:x.cost||"Sem custo",ownerId:x.ownerId,due:x.when,loja:o.loja||"",setor:o.setor||"",status:"afazer",meetingId:"",planId:p.id,createdAt:new Date().toISOString(),createdBy:p.personId},true)}
+    put("tasks",{id:tid,what:x.what,why:x.why,kpi:goals,how:x.how,where:x.where,cost:x.cost||"Sem custo",ownerId:x.ownerId,due:x.when,fim:x.fim&&x.fim>x.when?x.fim:"",loja:o.loja||"",setor:o.setor||"",status:"afazer",meetingId:"",planId:p.id,createdAt:new Date().toISOString(),createdBy:p.personId},true)}
   put("plans",{...p,status:"aprovado",approvedBy:self?p.personId:me,approvedAt:new Date().toISOString(),sentAt:p.sentAt||new Date().toISOString(),note:""});
   toast(self?"5W2H salvo. As tarefas já estão no dia de cada um.":"5W2H aprovado. As tarefas foram para o dia de cada responsável.");
 }
@@ -699,13 +696,13 @@ function absenceForm(){
 }
 
 /* check das tarefas de ontem */
-const pendingChecks=pid=>Object.values(S.tasks).filter(t=>t.ownerId===pid&&act(t)&&okDate(t.due)&&t.due<today()&&t.checkedOn!==today()).sort((a,b)=>a.due.localeCompare(b.due));
+const pendingChecks=pid=>Object.values(S.tasks).filter(t=>t.ownerId===pid&&act(t)&&okDate(t.due)&&t.due<today()&&t.checkedOn!==today()&&!(t.status==="andamento"&&t.fim&&t.fim>=today())).sort((a,b)=>a.due.localeCompare(b.due));
 const escOf=pid=>Object.values(S.tasks).filter(t=>t.esc&&!t.escAck&&bossOf(t.ownerId)===pid);
 const hist=(t,a,m)=>[...(t.hist||[]),{d:today(),a,m:m||""}];
 function escalate(t,why){return bossOf(t.ownerId)?{esc:{date:today(),motivo:why},escAck:false}:{}}
 function checkDo(t,kind){
-  if(kind==="feito"){if(!bossOf(t.ownerId)){put("tasks",{...t,status:"concluida",approvedBy:t.ownerId,doneAt:today(),checkedOn:today(),hist:hist(t,"feito")});toast("Tarefa feita");return}put("tasks",{...t,status:"aguardando",requestedAt:today(),returnNote:"",checkedOn:today(),hist:hist(t,"feito")});toast("Feito! Enviada para "+pName(bossOf(t.ownerId))+" conferir");return}
-  if(kind==="fazendo"){const n=(t.fazendoDias||0)+1;put("tasks",{...t,status:"andamento",due:today(),fazendoDias:n,checkedOn:today(),hist:hist(t,"fazendo"),...(n>=2?escalate(t,`Ficou ${n} dias em "Fazendo"`):{})});if(n>=2&&bossOf(t.ownerId))toast("Já são "+n+" dias fazendo: "+pName(bossOf(t.ownerId))+" foi avisado(a)");return}
+  if(kind==="feito"){markDone(t);return}
+  if(kind==="fazendo"){const multi=!!(t.fim&&t.fim>t.due),n=multi?0:(t.fazendoDias||0)+1;put("tasks",{...t,status:"andamento",due:today(),fazendoDias:n,checkedOn:today(),hist:hist(t,"fazendo"),...(n>=2?escalate(t,`Ficou ${n} dias em "Fazendo"`):{})});if(n>=2&&bossOf(t.ownerId))toast("Já são "+n+" dias fazendo: "+pName(bossOf(t.ownerId))+" foi avisado(a)");return}
   const amanha=kind==="adiar";
   openForm(`<form class="f"><h3>${amanha?"Passar para outro dia":"Pedir para excluir"}</h3><p class="sub">${esc(t.what)}</p>
   ${amanha?`<label>Para qual dia<input type="date" name="d" required min="${today()}" value="${addDays(today(),1)}"></label>`:""}
@@ -723,6 +720,53 @@ function checkRow(t){
   const w=t.adiada?`<span class="flag r">já passada ${t.adiada}x</span>`:t.fazendoDias?`<span class="flag r">${t.fazendoDias} dia(s) fazendo</span>`:"";
   return `<div class="row late">${dayCell(t.due)}<div><b>${esc(t.what)}</b>${t.how?`<div class="why"><i>Como:</i> ${esc(t.how)}</div>`:""}<div class="meta">${t.planId?`<span class="tag">5W2H</span>`:""}${w}</div></div>
   <div class="st ck4"><button class="btn sm ok" data-ck="feito" data-t="${esc(t.id)}">Feito</button><button class="btn sm" data-ck="fazendo" data-t="${esc(t.id)}">Fazendo</button><button class="btn sm" data-ck="adiar" data-t="${esc(t.id)}">Passar para outro dia</button><button class="btn sm" data-ck="excluir" data-t="${esc(t.id)}">Pedir exclusão</button></div></div>`;
+}
+
+/* tela de uma tarefa: detalhes e mudar o status */
+const canMove=t=>me&&(t.ownerId===me||bossOf(t.ownerId)===me||S.people[me]?.role==="diretor");
+function taskView(id){
+  const t=S.tasks[id];if(!t)return;const st=TSTAT[t.status]||TSTAT.afazer,pl=t.planId?S.plans[t.planId]:null,open=act(t);
+  const L=(k,v)=>v?`<p class="tvl"><b>${k}:</b> ${esc(v)}</p>`:"";
+  dlg.innerHTML=`<div class="f tview"><h3>${esc(t.what)}</h3>
+  <p><span class="ts ${st[0]}">${st[1]}</span> ${isLate(t)?`<span class="flag r">atrasada</span>`:""}</p>
+  ${L("Quem",pName(t.ownerId))}${L("Quando",(okDate(t.due)?dayName(t.due)+", "+fmt(t.due):"sem prazo")+(t.hora?" às "+t.hora:"")+(t.fim&&t.fim!==t.due?" até "+fmt(t.fim):""))}
+  ${t.planId?`<p class="sub" style="margin:4px 0">Tarefa do 5W2H${pl?" da semana de "+esc(wkLabel(pl.week)):""}</p>`:""}
+  ${L("Por quê",t.why)}${L("Meta",t.kpi)}${L("Onde",t.where)}${t.how?`<div class="tvl"><b>Como:</b><div class="how">${esc(t.how)}</div></div>`:""}${t.planId?L("Quanto custa",t.cost||"Sem custo"):""}
+  ${t.returnNote?`<p class="flag r">Devolvida: ${esc(t.returnNote)}</p>`:""}${t.excReason?`<p class="tvl"><b>Motivo da exclusão:</b> ${esc(t.excReason)}</p>`:""}
+  ${t.foto?`<img class="tfoto" src="${esc(t.foto)}" alt="Foto do feito">`:""}
+  ${open&&canMove(t)?`<div class="tvs"><p class="sub" style="margin:0 0 6px">Como está esta tarefa?</p><div class="seg3"><button type="button" class="b-r" data-tvs="afazer" aria-pressed="${t.status==="afazer"}">A fazer</button><button type="button" class="b-y" data-tvs="andamento" aria-pressed="${t.status==="andamento"}">Fazendo</button><button type="button" class="b-g" data-tvs="feito">Feito</button></div>
+    <div id="tvFeito" hidden><label class="tvl">Foto do que foi feito <small>opcional</small><input type="file" id="tvFoto" accept="image/*"></label><img id="tvPrev" class="tfoto" hidden alt=""><button type="button" class="btn ok" data-tvs="feitoOk" style="width:100%">Confirmar Feito</button></div>
+    <div class="acts" style="margin-top:8px"><button type="button" class="btn sm" data-tvs="adiar">Passar para outro dia</button><button type="button" class="btn sm" data-tvs="excluir">Pedir exclusão</button></div></div>`:""}
+  ${t.status==="aguardando"&&canApprove(t)?`<div class="acts"><button type="button" class="btn pri" data-tvs="aprovar">Aprovar o Feito</button><button type="button" class="btn" data-tvs="devolver">Devolver</button></div>`:""}
+  ${t.status==="exclusao"&&canApprove(t)?`<div class="acts"><button type="button" class="btn del" data-tvs="exok">Excluir</button><button type="button" class="btn" data-tvs="exno">Manter</button></div>`:""}
+  <div class="fa"><span>${canMove(t)||t.createdBy===me?`<button type="button" class="btn sm" data-tvs="editar">Editar</button>`:""}</span><div class="r"><button type="button" class="btn" data-x>Fechar</button></div></div></div>`;
+  dlg.showModal();let foto="";
+  dlg.querySelector("[data-x]").onclick=()=>dlg.close();
+  const fi=dlg.querySelector("#tvFoto");if(fi)fi.onchange=async()=>{const f=fi.files[0];if(!f)return;foto=await shrinkImg(f).catch(()=>"");const pv=dlg.querySelector("#tvPrev");if(foto&&pv){pv.src=foto;pv.hidden=false}};
+  dlg.onclick=e=>{const b=e.target.closest("[data-tvs]");if(!b)return;const k=b.dataset.tvs,x=S.tasks[id];if(!x)return;
+    if(k==="afazer"||k==="andamento"){put("tasks",{...x,status:k,hist:hist(x,k==="andamento"?"fazendo":"a fazer")});dlg.close();toast(k==="andamento"?"Marcada como Fazendo":"Marcada como A fazer")}
+    else if(k==="feito"){dlg.querySelector("#tvFeito").hidden=false;b.setAttribute("aria-pressed","true")}
+    else if(k==="feitoOk"){markDone(x,foto);dlg.close()}
+    else if(k==="adiar"||k==="excluir"){dlg.close();checkDo(x,k)}
+    else if(k==="aprovar"){put("tasks",{...x,status:"concluida",approvedBy:me,doneAt:x.requestedAt||today()});dlg.close();toast("Feito aprovado")}
+    else if(k==="devolver"){dlg.close();rejectForm(x)}
+    else if(k==="exok"){put("tasks",{...x,status:"excluida",excBy:me,excAt:today(),hist:hist(x,"excluida",x.excReason)});dlg.close();toast("Tarefa excluída")}
+    else if(k==="exno"){put("tasks",{...x,status:"afazer",due:x.due<today()?today():x.due,excReason:"",hist:hist(x,"mantida")});dlg.close();toast("Tarefa mantida")}
+    else if(k==="editar"){dlg.close();taskForm(id)}};
+}
+// Feito: com chefe vai para ele conferir; sem chefe (diretoria) fica feito direto. A foto é opcional.
+function markDone(t,foto){
+  const base={...t,checkedOn:today(),returnNote:"",hist:hist(t,"feito"),...(foto?{foto}:{})};
+  if(!bossOf(t.ownerId)){put("tasks",{...base,status:"concluida",approvedBy:t.ownerId,requestedAt:today(),doneAt:today()});toast("Tarefa feita");return}
+  put("tasks",{...base,status:"aguardando",requestedAt:today()});toast("Feito! "+pName(bossOf(t.ownerId))+" vai conferir");
+}
+// Foto pequena (até 1000 px), para caber no banco sem pesar.
+function shrinkImg(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",0.7))};img.onerror=rej;img.src=u})}
+// Feito que o chefe não conferiu em 2 dias é aprovado sozinho (e aparece no Painel da diretoria).
+let autoDone="";
+function autoApprove(){
+  if(autoDone===today()||!me||!loadedAll())return;autoDone=today();
+  for(const t of Object.values(S.tasks))if(t.status==="aguardando"&&okDate(t.requestedAt)&&dayDiff(t.requestedAt,today())>=2)put("tasks",{...t,status:"concluida",autoAprov:true,approvedBy:"",doneAt:t.requestedAt,hist:hist(t,"aprovada sozinha (2 dias sem o chefe conferir)")},true);
 }
 
 /* o que impede o app de abrir */
@@ -750,6 +794,8 @@ function vBlock(b){
   if(b.checks.length)steps.push(`<section class="panel"><h3>Tarefas que já venceram (${b.checks.length})</h3><p class="sub">Diga o que aconteceu com cada uma: feita, ainda fazendo, passar para outro dia ou pedir para o seu chefe excluir.</p>${b.checks.map(checkRow).join("")}</section>`);
   if(b.esc.length)steps.push(`<section class="panel"><h3>Tarefas travadas da sua equipe (${b.esc.length})</h3><p class="sub">Converse com a pessoa e registre o que foi combinado.</p>${b.esc.map(t=>`<div class="row late">${dayCell(t.due)}<div><b>${esc(t.what)}</b><div class="meta"><span><em>${esc(pName(t.ownerId))}</em></span><span class="flag r">${esc(t.esc?.motivo||"")}</span></div></div><div class="st"><button class="btn sm pri" data-escack="${esc(t.id)}">Verifiquei</button></div></div>`).join("")}</section>`);
   if(b.plans.length)steps.push(`<section class="panel"><h3>5W2H da equipe esperando você (${b.plans.length})</h3><p class="sub">A semana já começou. Aprove ou devolva para liberar o seu app.</p>${b.plans.map(p=>`<div class="row wait">${dayCell(p.week)}<div><b>${esc(pName(p.personId))}</b><div class="meta"><span>semana de ${esc(wkLabel(p.week))}</span><span>${(p.items||[]).length} tarefas</span></div></div><div class="st"><button class="btn sm pri" data-openplan="${esc(p.id)}">Abrir e aprovar</button></div></div>`).join("")}</section>`);
+  const fe=Object.values(S.tasks).filter(t=>t.status==="aguardando"&&canApprove(t));
+  if(fe.length)steps.push(`<section class="panel"><h3>Feito da equipe para conferir (${fe.length})</h3><p class="sub">Isso não trava o app; dá para conferir agora. Toque na tarefa.</p>${fe.map(t=>taskRow(t)).join("")}</section>`);
   return `<p class="hello">Antes de começar, ${esc(n)}</p><p class="sub">O app libera assim que estes pontos estiverem resolvidos.</p>${howBox("block")}${steps.join("")}
   ${other?`<div class="acts" style="margin-top:20px"><button class="btn" id="bSkipBlock">Continuar só olhando (diretoria)</button></div>`:""}`;
 }
@@ -836,6 +882,17 @@ function monthScore(pid,m){
 // Metas que contam na nota: as que já rodam por loja (faturamento e quebra) e hora extra.
 const NOTA_TIPOS=["faturamento","quebra","hora_extra"];
 let painelMonth="";
+// Tarefas do mês: quanto foi feito no prazo, o que foi aprovado sozinho e o que foi excluído (com o motivo).
+function painelTasks(){
+  const mo=painelMonth,inM=t=>String(t.due||"").slice(0,7)===mo||String(t.excAt||"").slice(0,7)===mo;
+  const all=Object.values(S.tasks).filter(inM),done=all.filter(t=>t.status==="concluida"||t.status==="aguardando");
+  const ontime=done.filter(t=>okDate(t.due)&&String(t.requestedAt||t.doneAt||"")<=t.due),auto=done.filter(t=>t.autoAprov),ex=Object.values(S.tasks).filter(t=>t.status==="excluida"&&String(t.excAt||"").slice(0,7)===mo);
+  const by={};for(const t of done){const k=t.ownerId;(by[k]=by[k]||{n:0,ok:0}).n++;if(ontime.includes(t))by[k].ok++}
+  return `<h2 class="lvl-h" style="margin-top:32px">Tarefas de ${esc(MESL(mo))}</h2>
+  <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="stat"><b>${done.length?Math.round(ontime.length/done.length*100):0}%</b><span>feitas no prazo (${ontime.length} de ${done.length})</span></div><div class="stat"><b>${auto.length}</b><span>aprovadas sozinhas (chefe não conferiu em 2 dias)</span></div><div class="stat late"><b>${ex.length}</b><span>excluídas</span></div></div>
+  ${Object.keys(by).length?`<div class="scroll"><table class="lt"><thead><tr><th>Pessoa</th><th class="n">Feitas</th><th class="n">No prazo</th></tr></thead><tbody>${Object.entries(by).sort((a,b)=>b[1].ok/b[1].n-a[1].ok/a[1].n).map(([k,v])=>`<tr><td>${esc(pName(k))}</td><td class="n">${v.n}</td><td class="n"><b>${Math.round(v.ok/v.n*100)}%</b></td></tr>`).join("")}</tbody></table></div>`:""}
+  ${ex.length?`<section class="grp"><h2><span>Tarefas excluídas</span><span>${ex.length}</span></h2>${ex.map(t=>`<div class="person"><div><b>${esc(t.what)}</b><div class="meta"><span>${esc(pName(t.ownerId))}</span><span>Motivo: ${esc(t.excReason||"–")}</span><span>excluída por ${esc(pName(t.excBy))} em ${esc(fmt(t.excAt))}</span></div></div></div>`).join("")}</section>`:""}`;
+}
 function vPainel(){
   if(S.people[me]?.role!=="diretor"&&!isAdmin)return `<p class="empty">Esta tela é só da diretoria.</p>`;
   if(!painelMonth)painelMonth=curMonth();
@@ -849,7 +906,7 @@ function vPainel(){
   ${st.length?`<section class="grp late"><h2><span>Metas sem andamento</span><span>${st.length}</span></h2>${st.map(([g,why])=>`<div class="person"><div><b>${esc(goalName(g))}</b><div class="meta"><span>Responsável: ${esc(pName(g.ownerId))}</span><span class="flag r">${esc(why)}</span></div></div></div>`).join("")}</section>`:""}
   ${idle.length?`<section class="grp late"><h2><span>Sem usar o app há 2 dias ou mais</span><span>${idle.length}</span></h2>${idle.map(p=>{const wa=waTo(p.id,`Olá ${p.name.split(" ")[0]}, vi que você não entrou no app nos últimos dias. Pode atualizar suas tarefas e o 5W2H hoje?`);return `<div class="person"><div><b>${esc(p.name)}</b><div class="meta"><span>último uso: ${S.uso[p.id]?.last?esc(fmt(S.uso[p.id].last)):"nunca"}</span></div></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}</div>`}).join("")}</section>`:""}
   <div class="filters"><label class="sub">Nota do mês <input type="month" id="pnMonth" value="${esc(painelMonth)}"></label></div>
-  <div class="scroll"><table class="lt"><thead><tr><th>Líder</th><th>Esta semana</th><th>Próxima</th><th>Hoje</th><th>Último uso</th><th class="n">Nota</th></tr></thead><tbody>${rows||`<tr><td colspan="6">Nenhum líder cadastrado.</td></tr>`}</tbody></table></div>`;
+  <div class="scroll"><table class="lt"><thead><tr><th>Líder</th><th>Esta semana</th><th>Próxima</th><th>Hoje</th><th>Último uso</th><th class="n">Nota</th></tr></thead><tbody>${rows||`<tr><td colspan="6">Nenhum líder cadastrado.</td></tr>`}</tbody></table></div>`+painelTasks();
 }
 
 /* microfone em todo campo de texto */
@@ -874,7 +931,7 @@ function view(){const h=location.hash.slice(1);return h==="semana"||NAV.some(n=>
 // Explicação curta de como cada parte funciona (abre e fecha).
 const HOW={
 semana:["Como funciona o 5W2H",["Toda semana cada pessoa faz o seu 5W2H com pelo menos 3 tarefas, ligadas a uma meta da loja ou do departamento.","Para cada tarefa: o quê, por quê, onde, quem, quando (um dia da semana), como (o passo a passo) e quanto custa.","Pode falar no microfone e tocar em \"Montar as tarefas pela fala\", ou escrever à mão em \"+ Tarefa\". Tudo é salvo sozinho; o botão Salvar garante.","Depois toque em Enviar. O chefe aprova ou devolve com uma observação. Quem não tem chefe (diretoria) já fica valendo.","Aprovado, cada tarefa vai para o dia dela em Meu dia e em Tarefas.","Prazo: até sexta-feira para a semana seguinte. Sem o 5W2H aprovado, o app trava na segunda para a pessoa e para o chefe."]],
-tarefas:["Como funcionam as tarefas",["A fazer: ainda não começou. Fazendo: já começou e continua.","Feito: vai para o chefe conferir e aprovar. Quem não tem chefe já fica feito.","Passar para outro dia e Pedir exclusão pedem um motivo. A exclusão vai para o chefe decidir.","Todo dia, as tarefas de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe, que fica travado até conversar com a pessoa e registrar o combinado."]],
+tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Pedir exclusão pedem um motivo. A exclusão vai para o chefe decidir.","Todo dia, as tarefas de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Toque numa categoria para ver o dia a dia."]],
 block:["Por que o app travou",["O app abre quando o 5W2H da semana está aprovado e as tarefas vencidas têm resposta.","Chefe: também trava se tiver 5W2H da equipe esperando aprovação ou tarefa da equipe avisada (passada 2 vezes ou 2 dias em Fazendo).","A diretoria nunca trava."]]};
 const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
@@ -891,7 +948,7 @@ function render(){
   const ae=document.activeElement,keep=ae&&ae.id&&(ae.id==="fq"||ae.id==="trans"||ae.id==="agTrans"||ae.id==="plTrans"||ae.id==="rvTrans")?[ae.id,ae.selectionStart,ae.selectionEnd,ae.scrollTop]:null;
   const pf=ae&&ae.dataset&&ae.dataset.pf&&$("#main").contains(ae)?[`[data-pi="${ae.dataset.pi}"][data-pf="${ae.dataset.pf}"]`,ae.value,ae.selectionStart,ae.selectionEnd]:null;
   const tr=$("#trans");const draft=tr?tr.value:null;const atr=$("#agTrans"),adraft=atr&&agDirty?atr.value:null;
-  const blk=blockedNow();
+  autoApprove();const blk=blockedNow();
   $("#main").innerHTML=blk&&v!=="semana"?vBlock(blk):v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="painel"?vPainel():v==="agenda"?vAgenda():v==="metas"?vGoals()+vMetas()+vLojas():v==="reunioes"?vMeets():v==="pessoas"?vPeople():subTabs(v)+vTasks();
   $("#bTask").hidden=$("#bMeet").hidden=!!blk;
   if(pf){const e=$(pf[0]);if(e){if(e.tagName!=="SELECT")e.value=pf[1];e.focus();try{e.setSelectionRange(pf[2],pf[3])}catch(x){}}}
@@ -938,13 +995,14 @@ function taskForm(id,preMeet){
   <label>Por que fazer <small>qual meta queremos atingir</small><input name="why" maxlength="300" value="${esc(t.why)}" placeholder="Ex.: reduzir a fila para bater a meta de 4 min de espera"></label>
   <label>Indicador que vai mexer<input name="kpi" maxlength="120" value="${esc(t.kpi)}" placeholder="Ex.: tempo médio de fila, quebra, ruptura"></label>
   <div class="two"><label>Quem<select name="ownerId" required>${opt("","Escolha…",t.ownerId)}${people().map(p=>opt(p.id,pLabel(p),t.ownerId)).join("")}</select></label>
-  <label>Até quando<input type="date" name="due" required ${id?"":`min="${today()}"`} value="${esc(t.due)}"></label></div>
+  <label>Dia<input type="date" name="due" required ${id?"":`min="${today()}"`} value="${esc(t.due)}"></label></div>
+  <div class="two"><label>Hora <small>opcional</small><input type="time" name="hora" value="${esc(t.hora||"")}"></label><label>Termina em <small>se levar vários dias</small><input type="date" name="fim" value="${esc(t.fim||"")}"></label></div>
   <div class="two"><label>Loja<select name="loja">${opt("","—",t.loja)}${LOJAS.map(l=>opt(l,LJN(l),t.loja)).join("")}</select></label>
   <label>Setor<select name="setor">${setOpts(t.loja,t.setor)}</select></label></div>
   <label>Reunião de origem<select name="meetingId">${opt("","Fora de reunião",t.meetingId)}${ms.map(x=>opt(x.id,x.title+" · "+fmt(x.date),t.meetingId)).join("")}</select></label>
   ${people().length?"":`<p class="sub">Cadastre pessoas na aba Equipe para escolher o responsável.</p>`}
   ${actions(!!id)}</form>`,
-  d=>{put("tasks",{...t,id:id||uid(),what:d.what.trim(),why:d.why.trim(),kpi:d.kpi.trim(),ownerId:d.ownerId,due:d.due,loja:d.loja,setor:d.setor,meetingId:d.meetingId,createdAt:t.createdAt||new Date().toISOString(),createdBy:t.createdBy||me});toast("Tarefa salva")},
+  d=>{if(d.fim&&d.fim<d.due){toast("O fim não pode ser antes do dia.");return false}put("tasks",{...t,id:id||uid(),what:d.what.trim(),why:d.why.trim(),kpi:d.kpi.trim(),ownerId:d.ownerId,due:d.due,hora:d.hora||"",fim:d.fim||"",loja:d.loja,setor:d.setor,meetingId:d.meetingId,createdAt:t.createdAt||new Date().toISOString(),createdBy:t.createdBy||me});toast("Tarefa salva")},
   ()=>{del("tasks",id);toast("Tarefa excluída")});
 }
 function meetForm(id){
@@ -1106,12 +1164,12 @@ $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.s
 const main=$("#main");
 main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   const gp=e.target.closest("[data-goplan]");if(gp){e.preventDefault();PL.pid=me;PL.week=gp.dataset.goplan;location.hash="semana";render();scrollTo(0,0);return}
-  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const tv=e.target.closest("[data-tv]");if(tv){taskView(tv.dataset.tv);return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if(d.edit)taskForm(d.edit);else if(d.scope){F.scope=d.scope;render()}
   else if(d.meet!==undefined){if(openMeet)saveTrans();openMeet=d.meet||null;sugg=[];render();scrollTo(0,0)}
   else if(d.emeet)meetForm(d.emeet);else if(d.addt)taskForm(null,d.addt);
   else if(d.fin){const t=S.tasks[d.fin];if(!approverOf(t)){put("tasks",{...t,status:"concluida",approvedBy:t.ownerId,doneAt:today(),hist:hist(t,"feito")});toast("Tarefa feita")}else{put("tasks",{...t,status:"aguardando",requestedAt:today(),returnNote:"",hist:hist(t,"feito")});toast("Feito! Enviada para "+pName(approverOf(t))+" conferir")}}
-  else if(d.apr){const t=S.tasks[d.apr];put("tasks",{...t,status:"concluida",approvedBy:me,doneAt:today()});toast("Conclusão aprovada")}
+  else if(d.apr){const t=S.tasks[d.apr];put("tasks",{...t,status:"concluida",approvedBy:me,doneAt:t.requestedAt||today()});toast("Feito aprovado")}
   else if(d.rej)rejectForm(S.tasks[d.rej]);
   else if(b.id==="bPerson")personForm();else if(b.id==="bImport")importForm();else if(b.id==="bSetores")setoresForm();else if(d.eperson)personForm(d.eperson);
   else if(d.seep){F.who=d.seep;F.team=false;F.scope="todas";location.hash="tarefas"}
@@ -1125,7 +1183,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(b.id==="mEq")metaDistribute("eq");else if(b.id==="mPrev")metaDistribute("prev");
   else if(d.ck){const t=S.tasks[d.t];if(t)checkDo(t,d.ck)}
   else if(d.escack){const t=S.tasks[d.escack];if(t)escAckForm(t)}
-  else if(d.exok){del("tasks",d.exok);toast("Tarefa excluída")}
+  else if(d.exok){const t=S.tasks[d.exok];if(t)put("tasks",{...t,status:"excluida",excBy:me,excAt:today(),hist:hist(t,"excluida",t.excReason)});toast("Tarefa excluída")}
   else if(d.exno){const t=S.tasks[d.exno];if(t)put("tasks",{...t,status:"afazer",due:t.due<today()?today():t.due,excReason:"",hist:hist(t,"mantida")});toast("Tarefa mantida")}
   else if(b.id==="bSkipBlock"){skipBlock=true;render()}
   else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(b.id==="bGoalDedup")goalDedup();else if(d.gedit)goalForm(d.gedit);else if(d.gm){const x=pd(metaMonth+"-01");x.setMonth(x.getMonth()+(+d.gm));metaMonth=iso(x).slice(0,7);render()}else if(b.id==="bGoalOthers"){GO=!GO;render()}
