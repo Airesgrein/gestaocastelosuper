@@ -589,11 +589,13 @@ function monthScore(pid,m){
   const wk=weeks.filter(w=>!absentWeek(pid,w)),onTime=wk.filter(w=>{const p=planOf(pid,w);return p&&p.sentAt&&iso(new Date(p.sentAt))<=addDays(w,-3)}).length;
   const tk=Object.values(S.tasks).filter(t=>t.ownerId===pid&&okDate(t.due)&&t.due.slice(0,7)===m&&t.due<today()&&t.status!=="exclusao");
   const tOk=tk.filter(t=>(t.status==="concluida"||t.status==="aguardando")&&(t.requestedAt||t.doneAt||"")<=t.due&&!(t.adiada>0)).length;
-  const gl=Object.values(S.goals).filter(g=>g.ownerId===pid&&g.status==="ativa"&&g.inicio<=m+"-31"&&g.fim>=m+"-01").map(goalProg).filter(q=>q.ok!==null);
+  const gl=Object.values(S.goals).filter(g=>g.ownerId===pid&&g.status==="ativa"&&NOTA_TIPOS.includes(g.tipo)&&g.inicio<=m+"-31"&&g.fim>=m+"-01").map(goalProg).filter(q=>q.ok!==null);
   const parts=[wk.length?onTime/wk.length:null,tk.length?tOk/tk.length:null,gl.length?gl.filter(q=>q.ok).length/gl.length:null];
   const v=parts.filter(x=>x!==null);
   return{nota:v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/10:null,entrega:wk.length?onTime+"/"+wk.length:"–",tarefas:tk.length?Math.round(tOk/tk.length*100)+"%":"–",metas:gl.length?gl.filter(q=>q.ok).length+"/"+gl.length:"–"};
 }
+// Metas que contam na nota: as que já rodam por loja (faturamento e quebra) e hora extra.
+const NOTA_TIPOS=["faturamento","quebra","hora_extra"];
 let painelMonth="";
 function vPainel(){
   if(S.people[me]?.role!=="diretor"&&!isAdmin)return `<p class="empty">Esta tela é só da diretoria.</p>`;
@@ -604,7 +606,7 @@ function vPainel(){
     return `<tr><td><b>${esc(p.name)}</b><div class="sub" style="font-size:12px">${esc(pLabel(p).split(" · ").slice(1).join(" · "))}</div></td><td>${absentWeek(p.id,w)?"férias":pst(planOf(p.id,w))}</td><td>${absentWeek(p.id,nw)?"férias":pst(planOf(p.id,nw))}</td><td>${bl.length?`<span class="flag r">${esc(bl.join(", "))}</span>`:`<span class="flag g">livre</span>`}</td><td>${u?esc(fmt(u)):"nunca"}${u&&workdaysSince(u)>=2?` <span class="flag r">!</span>`:""}</td><td class="n"><b>${sc.nota===null?"–":String(sc.nota).replace(".",",")}</b><div class="sub" style="font-size:12px">5W2H ${sc.entrega} · tarefas ${sc.tarefas} · metas ${sc.metas}</div></td></tr>`}).join("");
   const st=Object.values(S.goals).map(g=>[g,goalStalled(g)]).filter(x=>x[1]);
   const idle=ps.filter(p=>workdaysSince(S.uso[p.id]?.last)>=2&&!isAbsent(p.id,today()));
-  return `<p class="hello">Painel da diretoria</p><p class="sub">Só você, a Quelli e a Jessica veem esta tela. Nota do mês de 0 a 10: média de 5W2H entregue até sexta, tarefas feitas no prazo sem adiar e metas no caminho.</p>
+  return `<p class="hello">Painel da diretoria</p><p class="sub">Só você, a Quelli e a Jessica veem esta tela. Nota do mês de 0 a 10: média de 5W2H entregue até sexta, tarefas feitas no prazo sem adiar e metas de faturamento, quebra e hora extra no caminho.</p>
   ${st.length?`<section class="grp late"><h2><span>Metas sem andamento</span><span>${st.length}</span></h2>${st.map(([g,why])=>`<div class="person"><div><b>${esc(goalName(g))}</b><div class="meta"><span>Responsável: ${esc(pName(g.ownerId))}</span><span class="flag r">${esc(why)}</span></div></div></div>`).join("")}</section>`:""}
   ${idle.length?`<section class="grp late"><h2><span>Sem usar o app há 2 dias ou mais</span><span>${idle.length}</span></h2>${idle.map(p=>{const wa=waTo(p.id,`Olá ${p.name.split(" ")[0]}, vi que você não entrou no app nos últimos dias. Pode atualizar suas tarefas e o 5W2H hoje?`);return `<div class="person"><div><b>${esc(p.name)}</b><div class="meta"><span>último uso: ${S.uso[p.id]?.last?esc(fmt(S.uso[p.id].last)):"nunca"}</span></div></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}</div>`}).join("")}</section>`:""}
   <div class="filters"><label class="sub">Nota do mês <input type="month" id="pnMonth" value="${esc(painelMonth)}"></label></div>
