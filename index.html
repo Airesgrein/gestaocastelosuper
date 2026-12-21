@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Castelo Tarefas</title>
+<meta name="description" content="Tarefas das reuniões, agenda do dia e metas do Castelo Supermercados.">
+<meta name="theme-color" content="#e4002b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Castelo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head><body>
+
+<section class="gate" id="gate" hidden>
+  <div class="logo" aria-hidden="true">C</div>
+  <h1>Castelo Tarefas</h1>
+  <p class="sub" id="gateSub">Entre com o e-mail que você passou para a gerência.</p>
+  <form id="gateForm" novalidate>
+    <label>E-mail<input type="email" id="gEmail" autocomplete="email" inputmode="email" required></label>
+    <label id="gPassL">Senha<input type="password" id="gPass" autocomplete="current-password" minlength="6" required></label>
+    <p class="err" id="gErr" role="alert"></p>
+    <button class="btn pri" id="gGo">Entrar</button>
+    <div class="alt"><button type="button" class="linkbtn" id="gMode">Primeiro acesso? Criar senha</button><button type="button" class="linkbtn" id="gForgot">Esqueci a senha</button></div>
+  </form>
+  <button type="button" class="btn inst" id="bInstall2" style="margin-top:20px">Instalar o app neste celular</button>
+</section>
+
+<div id="app" hidden>
+<div class="wrap">
+<header>
+  <div class="top">
+    <div><h1>Castelo Tarefas</h1></div>
+    <div class="acts"><button class="btn" id="bMeet">Nova reunião</button><button class="btn pri" id="bTask">Nova tarefa</button></div>
+  </div>
+  <div class="me" style="margin-top:12px"><span id="meWho"></span><label for="meSel" id="meLbl">Ver como</label><select id="meSel"></select><button class="linkbtn" id="bOut">Sair</button><button class="btn sm inst" id="bInstall">Instalar app</button></div>
+  <div class="banner" id="sampleBar" hidden><span>Há dados de exemplo no app.</span><button class="btn sm" id="bClear">Apagar exemplos</button></div>
+  <div class="banner" id="statusBar" hidden></div>
+</header>
+<main id="main"></main>
+<footer>Prazo vencido aparece em vermelho. Quando o responsável conclui, a tarefa vai para o chefe dele aprovar. O botão de WhatsApp abre a conversa com a mensagem pronta; o envio é feito por você.</footer>
+</div>
+<nav class="bnav" aria-label="Menu" id="bnav"></nav>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/app.js"></script>
+</body></html>
