@@ -111,7 +111,12 @@
         });
       } catch (e) { const x = new Error("rede"); x.code = e.name === "AbortError" ? "cancelled" : "network"; throw x; }
       const body = await r.json().catch(() => ({}));
-      if (!r.ok) { const x = new Error(body.error || "erro"); x.code = r.status === 429 ? "rate_limited" : body.error || "error"; throw x; }
+      if (!r.ok) {
+        // 404: a função "ia" não foi publicada. BOOT_ERROR ou 5xx sem motivo: a função não sobe, quase sempre por falta da chave ANTHROPIC_API_KEY.
+        const x = new Error(body.error || "erro"); x.status = r.status;
+        x.code = r.status === 429 ? "rate_limited" : body.error || (r.status === 404 ? "not_deployed" : body.code === "BOOT_ERROR" || r.status >= 500 ? "not_ready" : "error");
+        throw x;
+      }
       const t = String(body.text || "");
       const a = t.indexOf("["), b = t.lastIndexOf("]");
       try { return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); }

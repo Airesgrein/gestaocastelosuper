@@ -195,7 +195,7 @@ function vAgenda(){
 }
 function nextHour(items){const l=items.length?String(items[items.length-1].hora||"07:00"):"06:00";const h=Math.min(23,(parseInt(l)||6)+1);return pad(h)+":00"}
 function agItems(fn){const a=agDoc();agSave({items:fn([...(a.items||[]).map(i=>({...i}))])})}
-const aiErr=(e,what)=>{const c=e&&e.code;if(c==="cancelled")return;toast(c==="rate_limited"?"Muitos pedidos agora. Tente em alguns minutos.":c==="invalid_json"?"Não consegui entender a resposta. Tente de novo.":c==="not_member"?"Seu e-mail não está liberado para usar a IA.":c==="network"?"Sem internet agora. Tente de novo.":"Não foi possível "+what+" agora. Tente de novo.")};
+const aiErr=(e,what)=>{const c=e&&e.code;if(c==="cancelled")return;toast(c==="rate_limited"?"Muitos pedidos agora. Tente em alguns minutos.":c==="invalid_json"?"Não consegui entender a resposta. Tente de novo.":c==="not_member"?"Seu e-mail não está liberado para usar a IA.":c==="network"?"Sem internet agora. Tente de novo.":["not_deployed","not_ready","bad_key"].includes(c)?"A IA ainda não está ligada: falta configurar a chave da IA no Supabase"+(c==="not_deployed"?" e publicar a função ia":c==="bad_key"?" (a chave colada está errada)":"")+". Enquanto isso, use + Tarefa.":"Não foi possível "+what+" agora. Tente de novo."+(e&&e.status?" (código "+e.status+")":""))};
 async function agSuggest(){
   saveAgTrans();const txt=(agDoc().transcript||$("#agTrans")?.value||"").trim();
   if(txt.length<20){toast("Fale ou escreva seu dia antes.");return}
