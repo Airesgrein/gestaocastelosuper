@@ -123,7 +123,7 @@ function vTasks(){
   const g=[["late","Atrasadas",t.filter(isLate)],["","Próximos 7 dias",t.filter(x=>act(x)&&!isLate(x)&&okDate(x.due)&&x.due<=wk)],["","Mais adiante",t.filter(x=>act(x)&&okDate(x.due)&&x.due>wk)],["","Sem prazo",t.filter(x=>act(x)&&!okDate(x.due))],["wait","Aguardando aprovação",t.filter(x=>x.status==="aguardando")],["wait","Pedido de exclusão",t.filter(x=>x.status==="exclusao")]];
   if(F.done)g.push(["","Concluídas",t.filter(x=>x.status==="concluida").reverse()]);
   const gs=g.filter(x=>x[2].length),nF=[F.loja,F.setor,F.who,F.done].filter(Boolean).length;
-  return `<div class="chips" role="group" aria-label="Mostrar">${chips.map(([k,n])=>`<button class="chip" data-scope="${k}" aria-pressed="${F.scope===k}">${n}</button>`).join("")}</div>
+  return planCard()+`<div class="chips" role="group" aria-label="Mostrar">${chips.map(([k,n])=>`<button class="chip" data-scope="${k}" aria-pressed="${F.scope===k}">${n}</button>`).join("")}</div>
   <div class="srch"><input type="search" id="fq" placeholder="Buscar tarefa ou pessoa" value="${esc(F.q)}" aria-label="Buscar"><button class="btn" id="bFil" aria-expanded="${!!F.open}">Filtrar${nF?" ("+nF+")":""}</button></div>
   ${F.open?`<div class="fpanel"><div class="filters">
   <select id="floja" aria-label="Loja">${o("","Todas as lojas",F.loja)}${LOJAS.map(l=>o(l,LJN(l),F.loja)).join("")}</select>
@@ -577,6 +577,23 @@ function planProblems(p){
 }
 const probHTML=p=>{const l=planProblems(p);return l.length?`<div class="warnbox"><b>Antes de enviar:</b><ul>${l.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:`<div class="okbox">Tudo preenchido. Pode enviar para ${esc(bossOf(p.personId)?pName(bossOf(p.personId)):"aprovação")}.</div>`};
 const PST={rascunho:["","Rascunho"],enviado:["b","Esperando aprovação"],aprovado:["g","Aprovado"],devolvido:["r","Devolvido"]};
+// Onde o 5W2H salvo aparece fora da tela do plano: no topo de "Tarefas", com as tarefas e a situação.
+const hm=t=>new Date(t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+function planCard(){
+  if(!me||!S.people[me])return"";const w0=wkStart(today()),ws=[w0,addDays(w0,7)].filter(w=>planOf(me,w)&&(planOf(me,w).items||[]).length);
+  if(!ws.length)return `<div class="okbox pcard"><b>5W2H da semana:</b> você ainda não começou. <button class="btn sm" data-goplan="${esc(defWeek())}">Fazer o 5W2H</button></div>`;
+  return ws.map(w=>{const p=planOf(me,w),st=PST[p.status]||PST.rascunho;
+    return `<section class="panel pcard"><h3>5W2H ${w===w0?"desta semana":"da próxima semana"} <span class="flag ${st[0]}">· ${st[1]}</span></h3><p class="sub" style="margin:0">${esc(wkLabel(w))}${p.updatedAt?" · salvo "+esc(fmt(p.updatedAt.slice(0,10)))+" às "+esc(hm(p.updatedAt)):""}</p>
+    <ol class="pitems">${(p.items||[]).map(x=>`<li><b>${esc(x.what||"(sem o quê)")}</b> <span class="sub">· ${esc(okDate(x.when)?dayName(x.when):"")}${S.people[x.ownerId]&&x.ownerId!==me?" · "+esc(pName(x.ownerId)):""}</span></li>`).join("")}</ol>
+    <div class="acts"><button class="btn sm" data-goplan="${esc(w)}">${p.status==="rascunho"||p.status==="devolvido"?"Continuar o 5W2H":"Ver o 5W2H"}</button></div></section>`}).join("");
+}
+// Junta o que está escrito na tela (inclusive o que veio do microfone) e salva o rascunho.
+function planSaveNow(quiet){
+  const p=planDoc(),vals={};for(const e of document.querySelectorAll("#main [data-pi][data-pf]")){(vals[e.dataset.pi]=vals[e.dataset.pi]||{})[e.dataset.pf]=e.tagName==="SELECT"?e.value:e.value.trim()}
+  const tr=$("#plTrans");const patch={items:(p.items||[]).map(i=>vals[i.id]?{...i,...vals[i.id]}:i)};if(tr){patch.transcript=tr.value;PL.trans[p.id]=tr.value}
+  planSave(patch,quiet);
+}
+let plSaveT=null;
 function vPlan(){
   if(!PL.pid)PL.pid=me;if(!PL.week)PL.week=defWeek();
   const P=S.people[PL.pid];
@@ -621,12 +638,12 @@ function vPlan(){
   ${vReview(p)}
   <section class="panel"><h3>1. Qual meta este plano ajuda a atingir?</h3>${edit?`<p class="sub" style="margin-top:0">Na maioria das vezes é a venda do seu departamento. Toque num departamento para ver as categorias e marque uma ou mais.</p>`:""}${goalBox}</section>
   ${edit?`<section class="panel"><h3>2. Fale o seu plano da semana</h3><p class="sub">Grave contando o que vai fazer, onde, com quem, em que dia e como. A IA monta as tarefas e você só confere.</p>${dict?recBtn("meu 5W2H","#plTrans"):`<p class="sub">No iPhone, toque no microfone do teclado dentro da caixa abaixo.</p>`}
-  <textarea id="plTrans" rows="4" placeholder="Ex.: Na terça de manhã vou refazer a exposição de bebidas do corredor 5 com o Kaique…">${esc(PL.trans[p.id]||"")}</textarea>
+  <textarea id="plTrans" rows="4" placeholder="Ex.: Na terça de manhã vou refazer a exposição de bebidas do corredor 5 com o Kaique…">${esc(PL.trans[p.id]??p.transcript??"")}</textarea>
   <div class="acts" style="margin-top:8px">${sample?`<button class="btn pri" id="plBuild" ${PL.aiBusy?"disabled":""}>${PL.aiBusy?"Montando…":"Montar as tarefas pela fala"}</button>`:noAI}</div></section>`:""}
   <section class="panel"><h3>${edit?"3. Confira":"As"} tarefas da semana (mínimo 3)</h3>${items||`<p class="empty" style="padding:8px 0">Nenhuma tarefa ainda.</p>`}
-  ${edit?`<div class="acts" style="margin-top:10px"><button class="btn" id="plAdd">+ Tarefa</button>${sample?`<button class="btn" id="plAI" ${canAI&&!PL.aiBusy?"":"disabled"}>${PL.aiBusy?"A IA está lendo…":"Revisar com a IA"}</button>${PL.aiBusy?`<button class="btn" id="plAIStop">Parar</button>`:""}`:""}</div>${sample&&!canAI?`<p class="sub">Escreva pelo menos o quê e o como de uma tarefa. Depois a IA faz perguntas para deixar cada uma pronta para execução.</p>`:""}`:""}
+  ${edit?`<div class="acts" style="margin-top:10px"><button class="btn pri" data-plsave="1">Salvar</button><button class="btn" id="plAdd">+ Tarefa</button>${sample?`<button class="btn" id="plAI" ${canAI&&!PL.aiBusy?"":"disabled"}>${PL.aiBusy?"A IA está lendo…":"Revisar com a IA"}</button>${PL.aiBusy?`<button class="btn" id="plAIStop">Parar</button>`:""}`:""}</div>${sample&&!canAI?`<p class="sub">Escreva pelo menos o quê e o como de uma tarefa. Depois a IA faz perguntas para deixar cada uma pronta para execução.</p>`:""}`:""}
   ${gen?`<div class="okbox"><b>Ideias da IA ligadas à meta:</b> ${esc(gen.comentario||"")}${(gen.perguntas||[]).length?`<ul>${gen.perguntas.map(q=>`<li>${esc(q)}</li>`).join("")}</ul>`:""}</div>`:""}</section>
-  ${edit?`<section class="panel"><h3>4. Enviar para aprovação</h3><div id="plProb">${probHTML(p)}</div><div class="acts" style="margin-top:10px"><button class="btn pri" id="plSend">Enviar para ${esc(bossOf(PL.pid)?pName(bossOf(PL.pid)):"aprovação")}</button></div></section>`:""}
+  ${edit?`<section class="panel"><h3>4. Salvar e enviar</h3><p class="sub" style="margin-top:0">O que você escreve fica salvo sozinho como rascunho e aparece em "Tarefas", no topo. Enviar manda para ${esc(bossOf(PL.pid)?pName(bossOf(PL.pid))+" aprovar":"valer")}.</p><div id="plProb">${probHTML(p)}</div><div class="acts" style="margin-top:10px"><button class="btn" data-plsave="1">Salvar rascunho</button>${p.updatedAt?`<span class="sub savedat">Salvo às ${esc(hm(p.updatedAt))}</span>`:""}<button class="btn pri" id="plSend">Enviar para ${esc(bossOf(PL.pid)?pName(bossOf(PL.pid)):"aprovação")}</button></div></section>`:""}
   ${mine&&p.status==="enviado"?`<div class="acts" style="margin-top:16px"><button class="btn" id="plBack">Puxar de volta para editar</button></div>`:""}
   ${judge?`<div class="acts" style="margin-top:16px"><button class="btn pri" data-plok="${esc(p.id)}">Aprovar 5W2H</button><button class="btn" data-plno="${esc(p.id)}">Devolver com observação</button></div>`:""}
   ${mine?vAbsence():""}`;
@@ -785,7 +802,7 @@ Pessoas da equipe (id: nome):
 ${team}
 O texto abaixo é o que a pessoa falou (pode ter erros de reconhecimento de voz):
 """${txt.slice(-15000)}"""
-Transforme em tarefas 5W2H usando somente o que a pessoa falou, sem inventar tarefas novas. Escreva o quê começando com verbo. No como, organize em passos numerados o que ela disse. Se ela não disse algo, deixe vazio.
+Transforme em tarefas 5W2H usando somente o que a pessoa falou, sem inventar tarefas novas. Cada atividade que a pessoa citar vira uma tarefa separada: se ela falar em três atividades (primeira, segunda, terceira…), devolva três itens no array, nunca junte atividades diferentes numa só. Escreva o quê começando com verbo. No como, organize em passos numerados o que ela disse. Se ela não disse algo, deixe vazio.
 Responda apenas com um array JSON assim: [{"oQue":"","porQue":"","onde":"","quemId":"id ou vazio","quando":"AAAA-MM-DD ou vazio","como":"","quanto":""}]`;
   PL.aiBusy=true;PL.ctl=new AbortController();render();
   try{const r=await sample.json(prompt,{signal:PL.ctl.signal}),days=wkDays(p.week);
@@ -1110,7 +1127,8 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
   else if(b.id==="plAdd")planItems(it=>it.concat([newItem()]));
   else if(d.pdel)planItems(it=>it.filter(i=>i.id!==d.pdel));
-  else if(b.id==="plSend")planSend();else if(b.id==="plBack"){planSave({status:"rascunho"});toast("Voltou para rascunho")}
+  else if(d.plsave){planSaveNow();toast("5W2H salvo. Ele aparece em Tarefas, no topo.")}
+  else if(b.id==="plSend"){planSaveNow(true);planSend()}else if(b.id==="plBack"){planSave({status:"rascunho"});toast("Voltou para rascunho")}
   else if(b.id==="plAI")planAI();else if(b.id==="plAIStop"||b.id==="bPlStop")PL.ctl?.abort();else if(b.id==="plBuild")planBuild();
   else if(d.plok){const p=S.plans[d.plok];if(p)planApprove(p)}else if(d.plno){const p=S.plans[d.plno];if(p)planRejectForm(p)}
   else if(d.rvsave){const p=S.plans[d.rvsave],v=String(PL.rv[d.rvsave]??$("#rvTrans")?.value??"").trim();if(p){if(v.length<15){toast("Grave ou escreva a revisão antes.");return}put("plans",{...p,review:v,reviewAt:new Date().toISOString()});PL.rvEdit="";delete PL.rv[d.rvsave];toast("Revisão salva")}}
@@ -1136,7 +1154,7 @@ main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   const map={floja:"loja",fsetor:"setor",fwho:"who"};if(map[t.id]){F[map[t.id]]=t.value;render()}
   else if(t.id==="fteam"){F.team=t.checked;render()}else if(t.id==="fdone"){F.done=t.checked;render()}else if(t.id==="trans")saveTrans()});
 main.addEventListener("submit",e=>{if(e.target.id==="agAdd"){e.preventDefault();const f=e.target;const h=f.h.value,t=f.t.value.trim();if(!t)return;agItems(it=>it.concat([{id:uid(),hora:h,txt:t,key:false,done:false}]));setTimeout(()=>$("#agAdd [name=t]")?.focus(),0)}});
-main.addEventListener("input",e=>{const t=e.target;if(t.id==="plTrans"){PL.trans[planDoc().id]=t.value;return}if(t.id==="rvTrans"){PL.rv[t.dataset.rv]=t.value;return}if(t.id==="fq"){F.q=t.value;render()}else if(t.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,2500)}else if(t.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,2500)}else if(t.dataset.sf)sugg[+t.dataset.i][t.dataset.sf]=t.value});
+main.addEventListener("input",e=>{const t=e.target;if(t.id==="plTrans"||(t.dataset.pf&&t.dataset.pi)){if(t.id==="plTrans")PL.trans[planDoc().id]=t.value;clearTimeout(plSaveT);plSaveT=setTimeout(()=>{if($("#plTrans")||$("#main [data-pf]"))planSaveNow(true)},1200);return}if(t.id==="rvTrans"){PL.rv[t.dataset.rv]=t.value;return}if(t.id==="fq"){F.q=t.value;render()}else if(t.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,2500)}else if(t.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,2500)}else if(t.dataset.sf)sugg[+t.dataset.i][t.dataset.sf]=t.value});
 addEventListener("hashchange",()=>{if(view()!=="reunioes"&&openMeet){saveTrans()}saveAgTrans();render();scrollTo(0,0)});
 
 /* instalar no celular */
@@ -1187,7 +1205,7 @@ async function enter(){
   if(dict){
     dict.onState(({state})=>{if(state==="listening"&&!recStart){recStart=Date.now();clearInterval(recTick);recTick=setInterval(()=>{const e=$("#recT");if(e)e.textContent=recClock()},1000)}if(state==="idle"){recStart=0;clearInterval(recTick);partial="";saveTrans();saveAgTrans();micSel=""}recState=state;if(!micSel||/Trans$/.test(micSel)||state==="idle")render()});
     dict.onPartial(({text})=>{partial=text;const p=$("#partial");if(p)p.textContent=text});
-    dict.onFinal(({text})=>{const e=micTarget();if(!e)return;e.value=(e.value?e.value:"")+(e.value?text:text.trimStart());e.scrollTop=e.scrollHeight;if(e.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,4000)}else if(e.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,4000)}else{e.dispatchEvent(new Event("input",{bubbles:true}));if(e.dataset.pf)e.dispatchEvent(new Event("change",{bubbles:true}))}});
+    dict.onFinal(({text})=>{const e=micTarget();if(!e)return;e.value=(e.value?e.value:"")+(e.value?text:text.trimStart());e.scrollTop=e.scrollHeight;if(e.id==="plTrans"||e.dataset.pf)e.dispatchEvent(new Event("input",{bubbles:true}));if(e.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,4000)}else if(e.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,4000)}else{e.dispatchEvent(new Event("input",{bubbles:true}));if(e.dataset.pf)e.dispatchEvent(new Event("change",{bubbles:true}))}});
   }
   isAdmin=false;B.auth.isManager().then(v=>{isManager=v;render()});
   const bar=$("#statusBar");const got={};const timer=setTimeout(()=>{bar.hidden=false;bar.textContent="Ainda carregando os dados. Se demorar, verifique a internet."},10000);
