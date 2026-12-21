@@ -278,11 +278,12 @@ const canJudge=pid=>me&&me!==pid&&(bossOf(pid)===me||teamOf(me).has(pid)||(!boss
 const waTo=(pid,msg)=>{const n=String(S.people[pid]?.phone||"").replace(/\D/g,"");return n?"https://wa.me/"+(n.length<=11?"55"+n:n)+"?text="+encodeURIComponent(msg):""};
 
 /* metas */
-const GT=[["faturamento","Faturamento","R$","soma",">"],["lucratividade","Lucratividade","%","media",">"],["quebra","Quebra","%","media","<"],["despesa","Despesa","R$","soma","<"],["hora_extra","Hora extra","h","soma","<"],["turnover","Turnover","%","ultimo","<"],["sacola","Consumo de sacola","un","soma","<"]];
+// Tipos de meta: [código, nome, unidade, como juntar os lançamentos do dia, bom é acima (>) ou abaixo (<)]
+const GT=[["faturamento","Faturamento","R$","soma",">"],["quebra","Quebra","%","media","<"],["lucratividade","Lucro","R$","soma",">"],["despesa","Despesas","R$","soma","<"],["sacola","Consumo de sacola por setor","un","soma","<"],["ticket","Ticket médio","R$","media",">"],["clientes","Quantidade de clientes que compraram","un","soma",">"],["hora_extra","Hora extra","h","soma","<"],["turnover","Turnover","%","ultimo","<"]];
 const GTN=Object.fromEntries(GT.map(g=>[g[0],g]));
 const AGG=[["soma","Somar os lançamentos (ex.: faturamento)"],["media","Média dos lançamentos (ex.: % de quebra)"],["ultimo","Último lançamento (ex.: turnover)"]];
-const parseNum=v=>{let t=String(v??"").replace(/[^\d,.-]/g,"");if(!t)return null;if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");const n=Number(t);return isFinite(n)?n:null};
-const fmtVal=(v,u)=>v===null||v===undefined?"–":u==="R$"?BRL(v):Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2})+(u==="%"?"%":" "+u);
+const parseNum=v=>{let t=String(v??"").replace(/[^\d,.-]/g,"");if(!t)return null;if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");else if(/^-?\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,"");const n=Number(t);return isFinite(n)?n:null};
+const fmtVal=(v,u)=>v===null||v===undefined?"–":u==="R$"?Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:Number.isInteger(+v)?0:2}):Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2})+(u==="%"?"%":" "+u);
 const goalWhere=g=>[LJN(g.loja||""),g.setor,g.categoria].filter(Boolean).join(" · ");
 const goalName=g=>(g.titulo||GTN[g.tipo]?.[1]||"Meta")+(goalWhere(g)?" · "+goalWhere(g):"");
 function goalProg(g){
@@ -332,14 +333,15 @@ function goalForm(id){
   <div class="two"><label>De<input type="date" name="inicio" required value="${esc(g.inicio)}"></label><label>Até <small>data da meta</small><input type="date" name="fim" required value="${esc(g.fim)}"></label></div>
   <label>Como juntar os lançamentos do dia<select name="agg">${AGG.map(a=>opt(a[0],a[1],g.agg)).join("")}</select></label>
   ${actions(!!id)}</form>`,
-  d=>{const alvo=d.unidade==="R$"?parseBRL(d.alvo):parseNum(d.alvo);if(alvo===null||alvo<=0&&d.unidade==="R$"){toast("Informe o número da meta.");return false}
+  d=>{const alvo=parseNum(d.alvo);if(alvo===null||alvo<=0&&d.unidade==="R$"){toast("Informe o número da meta.");return false}
     if(d.fim<d.inicio){toast("A data final vem antes da inicial.");return false}
+    if(d.tipo==="sacola"&&!d.setor){toast("A meta de sacola é por setor: escolha o setor.");return false}
     const top=["diretor","gerente_geral"].includes(S.people[me]?.role)||!me;
     put("goals",{...g,id:id||uid(),tipo:d.tipo,titulo:d.titulo.trim(),loja:d.loja,setor:d.setor,categoria:d.categoria.trim(),alvo,unidade:d.unidade,dir:d.dir,agg:d.agg,ownerId:d.ownerId,inicio:d.inicio,fim:d.fim,
       status:id&&g.status==="ativa"?"ativa":top?"ativa":"proposta",createdBy:g.createdBy||me,createdAt:g.createdAt||new Date().toISOString(),real:g.real||{}});
     toast(top||g.status==="ativa"?"Meta salva":"Meta enviada para "+(bossOf(me)?pName(bossOf(me)):"validação"))},
   ()=>{del("goals",id);toast("Meta excluída")});
-  const f=dlg.querySelector("form");f.tipo.onchange=()=>{const t=GTN[f.tipo.value];if(t){f.unidade.value=t[2];f.agg.value=t[3];f.dir.value=t[4]}};
+  const f=dlg.querySelector("form");f.tipo.onchange=()=>{const t=GTN[f.tipo.value];if(t){f.unidade.value=t[2];f.agg.value=t[3];f.dir.value=t[4]}};if(!id)f.tipo.onchange();
 }
 function feedForm(g){
   const u=g.unidade||"",last=Object.entries(g.real||{}).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7);
@@ -347,7 +349,7 @@ function feedForm(g){
   <div class="two"><label>Dia<input type="date" name="d" required value="${today()}" max="${today()}"></label><label>Realizado no dia (${esc(u)})<input name="v" required inputmode="decimal"></label></div>
   ${last.length?`<p class="sub">Últimos lançamentos: ${last.map(([d,v])=>esc(fmt(d))+": "+esc(fmtVal(v,u))).join(" · ")}</p>`:""}
   ${actions(false)}</form>`,
-  d=>{const v=u==="R$"?parseBRL(d.v):parseNum(d.v);if(v===null){toast("Informe o valor.");return false}put("goals",{...g,real:{...(g.real||{}),[d.d]:v}});toast("Resultado lançado")});
+  d=>{const v=parseNum(d.v);if(v===null){toast("Informe o valor.");return false}put("goals",{...g,real:{...(g.real||{}),[d.d]:v}});toast("Resultado lançado")});
 }
 
 /* 5W2H da semana */
