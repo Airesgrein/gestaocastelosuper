@@ -146,3 +146,18 @@ h1{color:var(--navy)}
 .chips.seg{display:grid;grid-template-columns:1fr 1fr;gap:0}.chips.seg a.chip{justify-content:center;border-radius:0;min-height:48px;font-size:16px}
 .flag.y{color:var(--warn)}
 .row .meter.g i{background:var(--ok)}.row .meter.y i{background:#e8a400}.row .meter.r i{background:var(--red)}
+details.dep{border:1px solid var(--line);border-left:5px solid var(--navy);background:var(--bg);margin:12px 0;padding:0 12px}
+details.dep.mine{border-left-color:var(--ok)}
+details.dep>summary{cursor:pointer;list-style:none;padding:12px 0;display:grid;gap:4px}
+details.dep>summary::-webkit-details-marker{display:none}
+details.dep>summary .dn{font-weight:800;font-size:18px}
+details.dep>summary .dn::before{content:"▸ ";color:var(--navy)}
+details.dep[open]>summary .dn::before{content:"▾ "}
+details.dep>summary .sub{font-size:13px}
+.dsum{font-size:14px}.dsum .meter{height:6px;background:var(--soft);margin-top:3px;max-width:320px}.dsum .meter i{display:block;height:100%;background:var(--ok)}
+.dsum .meter.y i{background:#e8a400}.dsum .meter.r i{background:var(--red)}
+details.dep[open]>summary{border-bottom:1px solid var(--line)}
+.mnav{align-items:center}.mnav b{min-width:150px;text-align:center}
+details.pdep{margin:6px 0;border-left:4px solid var(--navy);padding-left:10px}
+details.pdep>summary{cursor:pointer;font-weight:700;padding:6px 0}
+.pgh{font-weight:700;margin:12px 0 4px;font-size:14px;color:var(--navy)}
