@@ -193,3 +193,10 @@ details.dep>summary .meter.y i{background:#e8a400}details.dep>summary .meter.r i
 .atc .pih{display:flex;gap:8px;align-items:center}.at3{flex:1;margin:0}.at3 button{min-height:42px;font-size:15px}
 .at3 button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 input.need{border-color:#e8a400}
+/* cartão de atividade: campos alinhados numa linha no computador */
+.atc label{display:block;font-size:13px;font-weight:600;color:var(--mut);min-width:0}.atc label small{font-weight:400}
+.atc input,.atc select,.atc textarea{display:block;margin-top:3px;width:100%;color:var(--ink)}
+.atl{display:grid;grid-template-columns:minmax(0,1fr) 160px 140px 170px;gap:8px;align-items:end}.atl.nq{grid-template-columns:minmax(0,1fr) 160px 140px}
+.atl2{display:grid;grid-template-columns:minmax(0,1fr) 200px minmax(0,1.3fr);gap:8px;align-items:start}
+.at3{display:flex;gap:6px}.at3 button{flex:0 1 auto;padding:0 14px}
+@media(max-width:640px){.atl,.atl.nq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.atl>label:first-child,.atl>label:nth-child(4){grid-column:1/-1}.atl2{grid-template-columns:minmax(0,1fr)}.at3 button{flex:1 1 0;font-size:14px;padding:0 6px}}
