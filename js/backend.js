@@ -134,7 +134,7 @@
       start({ language } = {}) {
         return new Promise((res, rej) => {
           rec = new SR(); rec.lang = language || "pt-BR"; rec.continuous = true; rec.interimResults = true; want = true;
-          rec.onstart = () => { set("listening"); res(); };
+          rec.onstart = () => { rec._on = true; set("listening"); res(); };
           rec.onresult = ev => {
             let interim = "";
             for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -147,11 +147,12 @@
             if (e.error === "not-allowed" || e.error === "service-not-allowed") { want = false; const x = new Error("mic"); x.code = "not_granted"; rej(x); }
           };
           // O Chrome para sozinho depois de um silêncio: recomeça enquanto a pessoa não tocar em Parar.
-          rec.onend = () => { if (want) { try { rec.start() } catch (e) { want = false; set("idle") } } else set("idle"); };
+          rec.onend = () => { if (want) { try { rec.start() } catch (e) { want = false; rec._on = false; set("idle") } } else { rec._on = false; set("idle"); } };
           try { rec.start() } catch (e) { const x = new Error("mic"); x.code = "unavailable"; rej(x); }
         });
       },
-      async stop() { want = false; try { rec && rec.stop() } catch (e) {} },
+      // Para de verdade: se o navegador (iPhone) não avisar que parou, força o fim depois de 1,5 s.
+      async stop() { want = false; const r = rec; try { r && r.stop() } catch (e) {} setTimeout(() => { if (r === rec && r && r._on) { try { r.abort() } catch (e) {} r._on = false; set("idle"); } }, 1500); },
     };
   })() : null;
 

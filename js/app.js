@@ -56,7 +56,7 @@ const isSoon=t=>act(t)&&!isLate(t)&&okDate(t.due)&&t.due<=addDays(today(),3);
 const NAV=[["meudia","Meu dia"],["tarefas","5W2H e tarefas"],["agenda","Agenda"],["reunioes","Reuniões"],["metas","Metas"],["pessoas","Equipe"],["painel","Painel"]];
 function stats(){
   const v=view(),nAp=me?Object.values(S.tasks).filter(x=>x.status==="aguardando"&&canApprove(x)).length:0;
-  $("#bnav").innerHTML=NAV.filter(([k])=>k!=="painel"||isAdmin||S.people[me]?.role==="diretor"||S.people[myPerson()]?.role==="diretor").map(([k,n])=>`<a href="#${k}" ${v===k||(k==="tarefas"&&v==="semana")?'aria-current="page"':""}><i></i>${n}${k==="meudia"&&nAp?`<span class="bd">${nAp}</span>`:""}</a>`).join("");
+  $("#bnav").innerHTML=NAV.filter(([k])=>k!=="painel"||isAdmin||S.people[me]?.role==="diretor"||S.people[myPerson()]?.role==="diretor").map(([k,n])=>`<a href="#${k}" ${v===k||(k==="tarefas"&&["semana","dia","avulsa"].includes(v))?'aria-current="page"':""}><i></i>${n}${k==="meudia"&&nAp?`<span class="bd">${nAp}</span>`:""}</a>`).join("");
   $("#sampleBar").hidden=!Object.values(S).some(c=>Object.values(c).some(x=>x.sample));
   const sw=canSwitch();$("#meSel").hidden=!sw;$("#meLbl").hidden=!sw;
   $("#meWho").textContent=myLogin?(S.people[myPerson()]?.name||myLogin):"";
@@ -117,7 +117,8 @@ function vTasks(){
   const nAp=Object.values(S.tasks).filter(x=>x.status==="aguardando"&&(!me||canApprove(x))).length;
   const chips=[["minhas","Minhas"],["equipe","Minha equipe"],["aprovar","Para aprovar"+(nAp?" ("+nAp+")":"")],["todas","Todas"]].filter(c=>me||c[0]==="todas"||c[0]==="aprovar");
   const t=filtered(),td=today(),wk=addDays(td,7),act=x=>x.status==="afazer"||x.status==="andamento";
-  const g=[["late","Atrasadas",t.filter(isLate)],["","Próximos 7 dias",t.filter(x=>act(x)&&!isLate(x)&&okDate(x.due)&&x.due<=wk)],["","Mais adiante",t.filter(x=>act(x)&&okDate(x.due)&&x.due>wk)],["","Sem prazo",t.filter(x=>act(x)&&!okDate(x.due))],["wait","Aguardando aprovação",t.filter(x=>x.status==="aguardando")],["wait","Pedido de exclusão",t.filter(x=>x.status==="exclusao")]];
+  const we=addDays(wkStart(td),6),nx=addDays(we,14),A=t.filter(x=>act(x)).sort(byHora);
+  const g=[["late","Atrasadas",A.filter(isLate)],["","Hoje",A.filter(x=>x.due===td)],["","Esta semana",A.filter(x=>okDate(x.due)&&x.due>td&&x.due<=we)],["","Próximas semanas",A.filter(x=>okDate(x.due)&&x.due>we&&x.due<=nx)],["","Mais adiante",A.filter(x=>okDate(x.due)&&x.due>nx)],["","Sem data",A.filter(x=>!okDate(x.due))],["wait","Feito, o chefe confere",t.filter(x=>x.status==="aguardando")],["wait","Pedido de exclusão",t.filter(x=>x.status==="exclusao")]];
   if(F.done)g.push(["","Concluídas",t.filter(x=>x.status==="concluida").reverse()]);
   const gs=g.filter(x=>x[2].length),nF=[F.loja,F.setor,F.who,F.done].filter(Boolean).length;
   return planCard()+`<div class="chips" role="group" aria-label="Mostrar">${chips.map(([k,n])=>`<button class="chip" data-scope="${k}" aria-pressed="${F.scope===k}">${n}</button>`).join("")}</div>
@@ -281,7 +282,9 @@ const wkLabel=w=>pd(w).getDate()+" "+MES[pd(w).getMonth()]+" a "+fmt(addDays(w,5
 const dayName=s=>["domingo","segunda","terça","quarta","quinta","sexta","sábado"][pd(s).getDay()];
 const planKey=(pid,w)=>pid+"_"+w;
 const planOf=(pid,w)=>S.plans[planKey(pid,w)];
-const planSent=p=>p&&(p.status==="enviado"||p.status==="aprovado");
+// O 5W2H da semana está pronto com 3 atividades salvas. Não há aprovação do chefe: quem salva é a própria pessoa.
+const planSaved=p=>(p?.items||[]).filter(x=>!x.draft);
+const planSent=p=>planSaved(p).length>=3;
 const isAbsent=(pid,d)=>Object.values(S.ausencias).some(a=>a.personId===pid&&a.status!=="recusada"&&a.from<=d&&d<=a.to);
 const absentWeek=(pid,w)=>wkDays(w).every(d=>isAbsent(pid,d));
 const bossOf=pid=>S.people[pid]?.managerId||"";
@@ -554,10 +557,11 @@ function goalImportForm(){
 }
 
 /* 5W2H da semana */
-const PL={pid:"",week:"",ai:{},trans:{},rv:{},aiBusy:false,ctl:null};
+const PL={pid:"",week:"",ai:{},trans:{},rv:{},aiBusy:false,ctl:null,open:""};
 const defWeek=()=>{const td=today(),d=pd(td).getDay();return d>=4||d===0?addDays(wkStart(td),7):wkStart(td)}; // de quinta em diante, a semana seguinte
 const planDoc=()=>planOf(PL.pid,PL.week)||{id:planKey(PL.pid,PL.week),personId:PL.pid,week:PL.week,goalIds:[],items:[],status:"rascunho"};
-const newItem=()=>({id:uid(),what:"",why:"",where:"",ownerId:PL.pid,when:PL.week,how:"",cost:""});
+const firstDay=()=>wkDays(PL.week).find(d=>d>=today())||PL.week;
+const newItem=()=>({id:uid(),what:"",why:"",where:"",ownerId:PL.pid,when:firstDay(),how:"",cost:""});
 function planSave(patch,quiet){const p=planDoc();put("plans",{...p,...patch,id:p.id,personId:PL.pid,week:PL.week,updatedAt:new Date().toISOString()},quiet)}
 function planProblems(p){
   const out=[],it=p.items||[],days=wkDays(p.week);
@@ -573,16 +577,12 @@ function planProblems(p){
   return out;
 }
 const probHTML=p=>{const l=planProblems(p);return l.length?`<div class="warnbox"><b>Antes de enviar:</b><ul>${l.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:`<div class="okbox">Tudo preenchido. Pode enviar para ${esc(bossOf(p.personId)?pName(bossOf(p.personId)):"aprovação")}.</div>`};
-const PST={rascunho:["","Rascunho"],enviado:["b","Esperando aprovação"],aprovado:["g","Aprovado"],devolvido:["r","Devolvido"]};
+const PST={rascunho:["r","Incompleto"],enviado:["g","Pronto"],aprovado:["g","Pronto"],devolvido:["g","Pronto"]};
 // Onde o 5W2H salvo aparece fora da tela do plano: no topo de "Tarefas", com as tarefas e a situação.
 const hm=t=>new Date(t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 function planCard(){
-  if(!me||!S.people[me])return"";const w0=wkStart(today()),ws=[w0,addDays(w0,7)].filter(w=>planOf(me,w)&&(planOf(me,w).items||[]).length);
-  if(!ws.length)return `<div class="okbox pcard"><b>5W2H da semana:</b> você ainda não começou. <button class="btn sm" data-goplan="${esc(defWeek())}">Fazer o 5W2H</button></div>`;
-  return ws.map(w=>{const p=planOf(me,w),st=PST[p.status]||PST.rascunho;
-    return `<section class="panel pcard"><h3>5W2H ${w===w0?"desta semana":"da próxima semana"} <span class="flag ${st[0]}">· ${st[1]}</span></h3><p class="sub" style="margin:0">${esc(wkLabel(w))}${p.updatedAt?" · salvo "+esc(fmt(p.updatedAt.slice(0,10)))+" às "+esc(hm(p.updatedAt)):""}</p>
-    <ol class="pitems">${(p.items||[]).map(x=>`<li><b>${esc(x.what||"(sem o quê)")}</b> <span class="sub">· ${esc(okDate(x.when)?dayName(x.when):"")}${S.people[x.ownerId]&&x.ownerId!==me?" · "+esc(pName(x.ownerId)):""}</span></li>`).join("")}</ol>
-    <div class="acts"><button class="btn sm" data-goplan="${esc(w)}">${p.status==="rascunho"||p.status==="devolvido"?"Continuar o 5W2H":"Ver o 5W2H"}</button></div></section>`}).join("");
+  if(!me||!S.people[me]||!isSubject(me))return"";const w0=wkStart(today()),nw=addDays(w0,7),n0=planSaved(planOf(me,w0)).length,n1=planSaved(planOf(me,nw)).length;
+  return `<div class="${n0>=3?"okbox":"warnbox"} pcard"><b>5W2H desta semana: ${n0} de 3</b>${n0>=3?" · pronto":""}. Próxima semana: ${n1} de 3. <button class="btn sm" data-goplan="${esc(n0<3?w0:nw)}">${n0<3?"Completar":"Fazer o da próxima"}</button></div>`;
 }
 // Junta o que está escrito na tela (inclusive o que veio do microfone) e salva o rascunho.
 function planSaveNow(quiet){
@@ -595,7 +595,7 @@ function vPlan(){
   if(!PL.pid)PL.pid=me;if(!PL.week)PL.week=defWeek();
   const P=S.people[PL.pid];
   if(!P)return `<p class="hello">5W2H da semana</p><p class="empty">Escolha a pessoa em "Ver como", lá em cima.</p>`;
-  const p=planDoc(),mine=PL.pid===me,edit=mine&&(p.status==="rascunho"||p.status==="devolvido"),w0=wkStart(today());
+  const p=planDoc(),mine=PL.pid===me,edit=mine,w0=wkStart(today());
   const weeks=[addDays(w0,-7),w0,addDays(w0,7),addDays(w0,14)];
   const st=PST[p.status]||PST.rascunho,goals=activeGoals(),sel=new Set(p.goalIds||[]);
   // Só aparecem as metas da loja da pessoa e as da rede toda; quem é da rede (escritório) vê todas. As do setor dela vêm primeiro.
@@ -616,34 +616,53 @@ function vPlan(){
       :`<p class="empty" style="padding:8px 0">Ainda não há metas para esta semana${rede?"":" na "+esc(LJN(P.loja))}. Peça para a diretoria cadastrar.</p>`)
     :(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>`<p style="margin:4px 0"><b>${esc(goalName(g))}</b> <span class="sub">· ${esc(fmtVal(goalProg(g).alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></p>`).join("")||`<p class="sub">Nenhuma meta ligada.</p>`;
   const ai=PL.ai[p.id]||[],gen=ai.find(a=>+a.tarefa===0);
-  const items=(p.items||[]).map((x,i)=>{const fb=ai.find(a=>+a.tarefa===i+1);
-    const fbH=fb?`<div class="${fb.situacao==="ok"?"okbox":"warnbox"}"><b>IA:</b> ${esc(fb.comentario||"")}${(fb.perguntas||[]).length?`<ul>${fb.perguntas.map(q=>`<li>${esc(q)}</li>`).join("")}</ul>`:""}</div>`:"";
-    if(!edit)return `<div class="pi"><b>${i+1}. ${esc(x.what)}</b><div class="why"><i>Por quê:</i> ${esc(x.why)}</div><div class="why"><i>Onde:</i> ${esc(x.where)} · <i>Quem:</i> ${esc(pName(x.ownerId))} · <i>Quando:</i> ${esc(dayName(x.when))}, ${esc(fmt(x.when))} · <i>Quanto:</i> ${esc(x.cost||"Sem custo")}</div><div class="why"><i>Como:</i> ${esc(x.how)}</div>${fbH}</div>`;
-    const f=(k,l,ph,max)=>`<label>${l}<input data-pi="${esc(x.id)}" data-pf="${k}" value="${esc(x[k])}" placeholder="${esc(ph)}" maxlength="${max||200}"></label>`;
-    return `<div class="pi"><div class="pih"><b>Tarefa ${i+1}</b><button class="linkbtn" data-pdel="${esc(x.id)}">Remover</button></div>
-    ${f("what","O quê <small>ação começando com verbo</small>","Ex.: Refazer a exposição de bebidas no corredor 5")}
-    ${f("why","Por quê <small>como ajuda a meta</small>","Ex.: aumentar a venda de bebidas em 8% para a meta de faturamento",300)}
-    <div class="two">${f("where","Onde","Ex.: F03, mercearia, corredor 5",120)}<label>Quem<select data-pi="${esc(x.id)}" data-pf="ownerId">${opt("","Escolha…",x.ownerId)}${people().map(q=>opt(q.id,pLabel(q),x.ownerId)).join("")}</select></label></div>
-    <div class="two"><label>Quando <small>dia de começar</small><select data-pi="${esc(x.id)}" data-pf="when">${wkDays(PL.week).map(d=>opt(d,dayName(d)+", "+fmt(d),x.when)).join("")}</select></label><label>Até <small>se levar vários dias</small><input type="date" data-pi="${esc(x.id)}" data-pf="fim" value="${esc(x.fim||"")}" min="${esc(PL.week)}"></label></div>${f("cost","Quanto custa","Sem custo",80)}
-    <label>Como <small>o passo a passo, para qualquer pessoa conseguir executar</small><textarea data-pi="${esc(x.id)}" data-pf="how" rows="3" maxlength="1000" placeholder="1. Separar 2 repositores às 7h. 2. Tirar os produtos parados há mais de 30 dias. 3. …">${esc(x.how)}</textarea></label>${fbH}</div>`}).join("");
-  const canAI=edit&&sample&&(p.items||[]).some(x=>String(x.what).trim()&&String(x.how).trim());
-  const judge=p.status==="enviado"&&canJudge(PL.pid);
-  return `<p class="hello">5W2H da semana</p><p class="sub">Sem o 5W2H da semana aprovado pelo chefe, o app não abre na segunda (nem para o líder, nem para o chefe que não aprovou). Entregue o da semana seguinte até sexta-feira. Mínimo de 3 tarefas, ligadas a uma meta e detalhadas para execução.</p>
+  const all=p.items||[],saved=all.filter(x=>!x.draft),open=edit?(all.find(x=>x.id===PL.open)||all.find(x=>x.draft)):null,n=saved.length,ok=n>=3;
+  const f=(x,k,l,ph,max)=>`<label>${l}<input data-pi="${esc(x.id)}" data-pf="${k}" value="${esc(x[k]||"")}" placeholder="${esc(ph)}" maxlength="${max||200}"></label>`;
+  const card=x=>{const i=all.indexOf(x),fb=ai.find(a=>+a.tarefa===i+1);
+    return `<section class="panel pi open" id="plOpen"><h3>${x.draft?"Nova atividade":"Editar atividade"}</h3>
+    ${f(x,"what","O quê <small>ação começando com verbo</small>","Ex.: Refazer a exposição de bebidas no corredor 5")}
+    ${f(x,"why","Por quê <small>o que melhora, qual meta</small>","Ex.: aumentar a venda de bebidas",300)}
+    <div class="two">${f(x,"where","Onde","Ex.: F03, corredor 5",120)}<label>Quem<select data-pi="${esc(x.id)}" data-pf="ownerId">${opt("","Escolha…",x.ownerId)}${people().map(q=>opt(q.id,pLabel(q),x.ownerId)).join("")}</select></label></div>
+    <div class="two"><label>Quando <small>dia de começar</small><select data-pi="${esc(x.id)}" data-pf="when">${wkDays(PL.week).filter(d=>d>=today()||d===x.when).map(d=>opt(d,dayName(d)+", "+fmt(d),x.when)).join("")}</select></label><label>Até <small>se levar vários dias</small><input type="date" data-pi="${esc(x.id)}" data-pf="fim" value="${esc(x.fim||"")}" min="${esc(PL.week)}"></label></div>
+    ${f(x,"cost","Quanto custa","Sem custo",80)}
+    <label>Como <small>o passo a passo</small><textarea data-pi="${esc(x.id)}" data-pf="how" rows="3" maxlength="1000" placeholder="1. Separar 2 repositores às 7h. 2. Tirar os produtos parados. 3. …">${esc(x.how||"")}</textarea></label>
+    ${fb?`<div class="${fb.situacao==="ok"?"okbox":"warnbox"}"><b>IA:</b> ${esc(fb.comentario||"")}${(fb.perguntas||[]).length?`<ul>${fb.perguntas.map(q=>`<li>${esc(q)}</li>`).join("")}</ul>`:""}</div>`:""}
+    <div class="acts" style="margin-top:10px"><button class="btn pri" data-plsavei="${esc(x.id)}">Salvar atividade</button><button class="btn" data-pdel="${esc(x.id)}">${x.draft?"Descartar":"Excluir do 5W2H"}</button>${x.draft?"":`<button class="btn" data-plclose="1">Fechar</button>`}</div></section>`};
+  const row=(x,i)=>`<div class="trow" ${edit?`data-plopen="${esc(x.id)}" role="button" tabindex="0"`:""}><span class="td">${esc(okDate(x.when)?dayName(x.when).slice(0,3):"–")}</span><span class="tx"><span>${i+1}. ${esc(x.what)}${x.ownerId&&x.ownerId!==PL.pid?` <em>· ${esc(String(pName(x.ownerId)).split(" ")[0])}</em>`:""}</span></span><span class="ts g">Salva</span></div>`;
+  return `<p class="hello">5W2H da semana</p><p class="sub">Uma atividade por vez: segure o botão e fale, confira e toque em <b>Salvar atividade</b>. Ela já vai para a lista de atividades. Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte.</p>
   <div class="filters"><select id="plP" aria-label="Pessoa">${people().filter(q=>q.id===me||isSubject(q.id)||q.role==="diretor").filter(q=>q.id===me||teamOf(me).has(q.id)||canSwitch()).map(q=>opt(q.id,pLabel(q),PL.pid)).join("")}</select>
   <select id="plW" aria-label="Semana">${weeks.map(w=>opt(w,(w===w0?"Esta semana: ":w===addDays(w0,7)?"Próxima semana: ":"")+wkLabel(w),PL.week)).join("")}</select></div>
-  <p><span class="flag ${st[0]}">${st[1]}</span>${p.status==="aprovado"&&p.approvedBy?` por ${esc(pName(p.approvedBy))}`:""}${p.status==="devolvido"&&p.note?` <span class="flag r">· ${esc(p.note)}</span>`:""}</p>
+  <div class="${ok?"okbox":"warnbox"}"><b>${n} de 3 atividades salvas.</b> ${ok?"Semana pronta. Pode colocar mais, se quiser.":`Falta${3-n>1?"m":""} ${3-n}.`}</div>
+  ${edit?(open?card(open):`<section class="panel"><h3>Nova atividade</h3>${holdRec("#plTrans","uma atividade do 5W2H","plan")}
+  <textarea id="plTrans" rows="3" placeholder="Ex.: Na terça de manhã vou refazer a exposição de bebidas do corredor 5 com o Kaique, para vender mais bebida fria…">${esc(PL.trans[p.id]??"")}</textarea>
+  <div class="acts" style="margin-top:8px"><button class="btn pri" id="plBuild" ${PL.aiBusy?"disabled":""}>${PL.aiBusy?"Preenchendo…":"Preencher pela fala"}</button><button class="btn" id="plAdd">Escrever à mão</button></div></section>`):""}
+  <section class="grp"><h2><span>Atividades do 5W2H</span><span>${n}</span></h2>${saved.map(row).join("")||`<p class="empty" style="padding:8px 0">Nenhuma atividade salva ainda.</p>`}
+  ${edit&&sample&&n?`<div class="acts" style="margin-top:8px"><button class="btn sm" id="plAI" ${PL.aiBusy?"disabled":""}>${PL.aiBusy?"A IA está lendo…":"Revisar com a IA"}</button></div>`:""}
+  ${gen?`<div class="okbox"><b>Ideias da IA:</b> ${esc(gen.comentario||"")}${(gen.perguntas||[]).length?`<ul>${gen.perguntas.map(q=>`<li>${esc(q)}</li>`).join("")}</ul>`:""}</div>`:""}</section>
+  <details class="howto" data-dk="plgoals" ${dOpen("plgoals",false)?"open":""}><summary>Metas que este 5W2H ajuda (opcional)</summary>${goalBox}</details>
   ${vReview(p)}
-  <section class="panel"><h3>1. Qual meta este plano ajuda a atingir?</h3>${edit?`<p class="sub" style="margin-top:0">Na maioria das vezes é a venda do seu departamento. Toque num departamento para ver as categorias e marque uma ou mais.</p>`:""}${goalBox}</section>
-  ${edit?`<section class="panel"><h3>2. Fale o seu plano da semana</h3><p class="sub">Grave contando o que vai fazer, onde, com quem, em que dia e como. A IA monta as tarefas e você só confere.</p>${dict?recBtn("meu 5W2H","#plTrans"):`<p class="sub">No iPhone, toque no microfone do teclado dentro da caixa abaixo.</p>`}
-  <textarea id="plTrans" rows="4" placeholder="Ex.: Na terça de manhã vou refazer a exposição de bebidas do corredor 5 com o Kaique…">${esc(PL.trans[p.id]??p.transcript??"")}</textarea>
-  <div class="acts" style="margin-top:8px">${sample?`<button class="btn pri" id="plBuild" ${PL.aiBusy?"disabled":""}>${PL.aiBusy?"Montando…":"Montar as tarefas pela fala"}</button>`:noAI}</div></section>`:""}
-  <section class="panel"><h3>${edit?"3. Confira":"As"} tarefas da semana (mínimo 3)</h3>${items||`<p class="empty" style="padding:8px 0">Nenhuma tarefa ainda.</p>`}
-  ${edit?`<div class="acts" style="margin-top:10px"><button class="btn pri" data-plsave="1">Salvar</button><button class="btn" id="plAdd">+ Tarefa</button>${sample?`<button class="btn" id="plAI" ${canAI&&!PL.aiBusy?"":"disabled"}>${PL.aiBusy?"A IA está lendo…":"Revisar com a IA"}</button>${PL.aiBusy?`<button class="btn" id="plAIStop">Parar</button>`:""}`:""}</div>${sample&&!canAI?`<p class="sub">Escreva pelo menos o quê e o como de uma tarefa. Depois a IA faz perguntas para deixar cada uma pronta para execução.</p>`:""}`:""}
-  ${gen?`<div class="okbox"><b>Ideias da IA ligadas à meta:</b> ${esc(gen.comentario||"")}${(gen.perguntas||[]).length?`<ul>${gen.perguntas.map(q=>`<li>${esc(q)}</li>`).join("")}</ul>`:""}</div>`:""}</section>
-  ${edit?`<section class="panel"><h3>4. Salvar e enviar</h3><p class="sub" style="margin-top:0">O que você escreve fica salvo sozinho como rascunho e aparece em "Tarefas", no topo. Enviar manda para ${esc(bossOf(PL.pid)?pName(bossOf(PL.pid))+" aprovar":"valer")}.</p><div id="plProb">${probHTML(p)}</div><div class="acts" style="margin-top:10px"><button class="btn" data-plsave="1">Salvar rascunho</button>${p.updatedAt?`<span class="sub savedat">Salvo às ${esc(hm(p.updatedAt))}</span>`:""}<button class="btn pri" id="plSend">Enviar para ${esc(bossOf(PL.pid)?pName(bossOf(PL.pid)):"aprovação")}</button></div></section>`:""}
-  ${mine&&p.status==="enviado"?`<div class="acts" style="margin-top:16px"><button class="btn" id="plBack">Puxar de volta para editar</button></div>`:""}
-  ${judge?`<div class="acts" style="margin-top:16px"><button class="btn pri" data-plok="${esc(p.id)}">Aprovar 5W2H</button><button class="btn" data-plno="${esc(p.id)}">Devolver com observação</button></div>`:""}
   ${mine?vAbsence():""}`;
+}
+// O que falta numa atividade do 5W2H para salvar.
+function itemProblems(x){const e=[],days=wkDays(PL.week);
+  if(String(x.what||"").trim().length<5)e.push("o quê");if(String(x.why||"").trim().length<5)e.push("por quê");if(!String(x.where||"").trim())e.push("onde");
+  if(!S.people[x.ownerId])e.push("quem");if(!days.includes(x.when)||x.when<today())e.push("quando (hoje ou depois)");if(String(x.how||"").trim().length<15)e.push("como (o passo a passo)");return e}
+// Salva uma atividade: ela vira tarefa na hora (sem aprovação) e a semana fica pronta com 3.
+function planTaskUpsert(p,x){const tid="pl_"+p.id+"_"+x.id,old=S.tasks[tid]||{},o=S.people[x.ownerId]||{};
+  const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(goalName).join("; ");
+  put("tasks",{status:"afazer",createdAt:new Date().toISOString(),createdBy:p.personId,meetingId:"",...old,id:tid,what:x.what,why:x.why,kpi:goals,how:x.how,where:x.where,cost:String(x.cost||"").trim()||"Sem custo",ownerId:x.ownerId,due:x.when,fim:x.fim&&x.fim>x.when?x.fim:"",loja:o.loja||"",setor:o.setor||"",planId:p.id},true)}
+function planItemSave(id){
+  planSaveNow(true);const p=planDoc(),x=(p.items||[]).find(i=>i.id===id);if(!x)return;
+  const e=itemProblems(x);if(e.length){toast("Falta preencher: "+e.join(", ")+".");return}
+  const items=p.items.map(i=>i.id===id?{...i,draft:false}:i),n=items.filter(i=>!i.draft).length;
+  planTaskUpsert(p,{...x,draft:false});
+  planSave({items,status:n>=3?"aprovado":"rascunho",approvedBy:p.personId,approvedAt:p.approvedAt||(n>=3?new Date().toISOString():"")},true);
+  PL.open="";render();scrollTo(0,0);toast(n>=3?`Atividade salva (${n}). Semana pronta!`:`Atividade salva (${n} de 3). Já está na lista de atividades.`);
+}
+function planItemDel(id){
+  const p=planDoc(),x=(p.items||[]).find(i=>i.id===id);if(!x)return;const items=p.items.filter(i=>i.id!==id),n=items.filter(i=>!i.draft).length;
+  const t=S.tasks["pl_"+p.id+"_"+id];if(t&&act(t))put("tasks",{...t,status:"excluida",excReason:"Tirada do 5W2H",excBy:me,excAt:today(),hist:hist(t,"excluida","Tirada do 5W2H")},true);
+  planSave({items,status:n>=3?"aprovado":"rascunho"},true);PL.open="";render();toast(x.draft?"Descartada":"Atividade excluída do 5W2H");
 }
 function planItems(fn){const p=planDoc();planSave({items:fn((p.items||[]).map(i=>({...i})))})}
 function planSend(){
@@ -704,12 +723,12 @@ function checkDo(t,kind){
   if(kind==="feito"){markDone(t);return}
   if(kind==="fazendo"){const multi=!!(t.fim&&t.fim>t.due),n=multi?0:(t.fazendoDias||0)+1;put("tasks",{...t,status:"andamento",due:today(),fazendoDias:n,checkedOn:today(),hist:hist(t,"fazendo"),...(n>=2?escalate(t,`Ficou ${n} dias em "Fazendo"`):{})});if(n>=2&&bossOf(t.ownerId))toast("Já são "+n+" dias fazendo: "+pName(bossOf(t.ownerId))+" foi avisado(a)");return}
   const amanha=kind==="adiar";
-  openForm(`<form class="f"><h3>${amanha?"Passar para outro dia":"Pedir para excluir"}</h3><p class="sub">${esc(t.what)}</p>
+  openForm(`<form class="f"><h3>${amanha?"Passar para outro dia":"Excluir atividade"}</h3><p class="sub">${esc(t.what)}</p>
   ${amanha?`<label>Para qual dia<input type="date" name="d" required min="${today()}" value="${addDays(today(),1)}"></label>`:""}
   <label>Motivo <small>obrigatório</small><input name="m" required minlength="5" maxlength="300"></label>${actions(false)}</form>`,
   d=>{const m=d.m.trim();if(m.length<5){toast("Escreva o motivo.");return false}
     if(amanha){const n=(t.adiada||0)+1;put("tasks",{...t,due:d.d,adiada:n,checkedOn:today(),hist:hist(t,"adiada",m),...(n>=2?escalate(t,`Passada ${n} vezes para frente. Último motivo: ${m}`):{})});toast(n>=2&&bossOf(t.ownerId)?"Passada "+n+" vezes: "+pName(bossOf(t.ownerId))+" foi avisado(a)":"Tarefa passada para "+fmt(d.d))}
-    else{put("tasks",{...t,status:"exclusao",excReason:m,checkedOn:today(),hist:hist(t,"exclusao",m)});toast("Pedido de exclusão enviado para "+(bossOf(t.ownerId)?pName(bossOf(t.ownerId)):"a diretoria"))}});
+    else{put("tasks",{...t,status:"excluida",excReason:m,excBy:me,excAt:today(),checkedOn:today(),hist:hist(t,"excluida",m)});toast("Atividade excluída")}});
 }
 function escAckForm(t){
   openForm(`<form class="f"><h3>Verificar tarefa travada</h3><p><b>${esc(t.what)}</b></p><p class="sub">${esc(pName(t.ownerId))} · ${esc(t.esc?.motivo||"")}</p>
@@ -719,7 +738,74 @@ function escAckForm(t){
 function checkRow(t){
   const w=t.adiada?`<span class="flag r">já passada ${t.adiada}x</span>`:t.fazendoDias?`<span class="flag r">${t.fazendoDias} dia(s) fazendo</span>`:"";
   return `<div class="row late">${dayCell(t.due)}<div><b>${esc(t.what)}</b>${t.how?`<div class="why"><i>Como:</i> ${esc(t.how)}</div>`:""}<div class="meta">${t.planId?`<span class="tag">5W2H</span>`:""}${w}</div></div>
-  <div class="st ck4"><button class="btn sm ok" data-ck="feito" data-t="${esc(t.id)}">Feito</button><button class="btn sm" data-ck="fazendo" data-t="${esc(t.id)}">Fazendo</button><button class="btn sm" data-ck="adiar" data-t="${esc(t.id)}">Passar para outro dia</button><button class="btn sm" data-ck="excluir" data-t="${esc(t.id)}">Pedir exclusão</button></div></div>`;
+  <div class="st ck4"><button class="btn sm ok" data-ck="feito" data-t="${esc(t.id)}">Feito</button><button class="btn sm" data-ck="fazendo" data-t="${esc(t.id)}">Fazendo</button><button class="btn sm" data-ck="adiar" data-t="${esc(t.id)}">Passar para outro dia</button><button class="btn sm" data-ck="excluir" data-t="${esc(t.id)}">Excluir</button></div></div>`;
+}
+
+/* atividades do dia: falar o dia, organizar de hora em hora e salvar */
+const DY={day:"",trans:"",rows:[],busy:false},AV={trans:"",what:"",due:"",hora:"",fim:"",ownerId:"",busy:false};
+const byHora=(a,b)=>String(a.due||"").localeCompare(String(b.due||""))||String(a.hora||"99").localeCompare(String(b.hora||"99"));
+const parseHora=t=>{const m=String(t).match(/(\d{1,2})\s*(?:h|:|horas?)\s*(\d{2})?/i);if(!m)return"";const h=+m[1],mi=+(m[2]||0);return h<24&&mi<60?pad(h)+":"+pad(mi):""};
+const cap=t=>{t=String(t||"").trim();return t?t[0].toUpperCase()+t.slice(1):t};
+// "dia 15" → a próxima data com dia 15 (hoje ou depois)
+const diaDe=t=>{const m=String(t).match(/\bdia\s+(\d{1,2})\b/i);if(!m)return"";const n=+m[1];if(n<1||n>31)return"";let d=pd(today());for(let i=0;i<62;i++){if(d.getDate()===n)return iso(d);d.setDate(d.getDate()+1)}return""};
+const cutHora=t=>String(t).replace(/^(?:e\s+)?(?:às|as|a partir das|lá pelas|umas)?\s*\d{1,2}\s*(?:h|:|horas?)\s*\d{0,2}\s*(?:da manhã|da tarde|da noite)?[,:]?\s*/i,"").trim();
+async function dayBuild(){
+  const txt=String(DY.trans||$("#dyTrans")?.value||"").trim();if(txt.length<5){toast("Fale ou escreva as atividades do dia.");return}
+  let rows=[];
+  if(sample){DY.busy=true;render();try{const r=await sample.json(`Organize as atividades do dia de um líder de supermercado, a partir do que ele falou (pode ter erros de voz):
+"""${txt.slice(-8000)}"""
+Uma atividade por item, na ordem do dia, sem inventar nada. Use a hora que ele disse (formato HH:MM, 24 horas) ou deixe vazio. Escreva a atividade começando com verbo, curta.
+Responda apenas com um array JSON assim: [{"hora":"07:00","oQue":""}]`);rows=(Array.isArray(r)?r:[]).slice(0,30).map(x=>({id:uid(),hora:/^\d{2}:\d{2}$/.test(String(x.hora))?String(x.hora):"",what:String(x.oQue||"").slice(0,200)})).filter(x=>x.what)}catch(e){aiErr(e,"montar")}DY.busy=false}
+  if(!rows.length)rows=txt.split(/[.;!?\n]+|,?\s+(?:depois|em seguida|aí|daí|e depois)\s+/i).map(x=>x.trim()).filter(x=>x.length>3).map(x=>({id:uid(),hora:parseHora(x),what:cap(cutHora(x)||x).slice(0,200)}));
+  DY.rows=DY.rows.concat(rows).sort((a,b)=>String(a.hora||"99").localeCompare(String(b.hora||"99")));DY.trans="";render();
+  if(rows.length)toast(rows.length+" atividade(s). Confira as horas e toque em Salvar.");
+}
+function daySave(){
+  const P=S.people[me]||{},l=DY.rows.filter(r=>String(r.what).trim());if(!l.length){toast("Nada para salvar.");return}
+  for(const r of l)put("tasks",{id:uid(),what:r.what.trim(),why:"",kpi:"",ownerId:me,due:DY.day,hora:r.hora||"",loja:P.loja||"",setor:P.setor||"",status:"afazer",meetingId:"",tipo:"dia",createdAt:new Date().toISOString(),createdBy:me},true);
+  DY.rows=[];render();toast(l.length+" atividade(s) salva(s) em "+(DY.day===today()?"hoje":fmt(DY.day)));
+}
+function vDia(){
+  if(!me||!S.people[me])return `<p class="empty">Escolha seu nome em "Ver como", lá em cima.</p>`;if(!DY.day)DY.day=today();
+  const list=Object.values(S.tasks).filter(t=>t.ownerId===me&&t.due===DY.day&&t.status!=="excluida").sort(byHora);
+  return `<p class="hello">Atividades do dia</p><p class="sub">Segure o botão e fale o que vai fazer no dia, com os horários. Cada atividade vira uma linha com a hora. Confira e toque em <b>Salvar</b>.</p>
+  <div class="filters"><label class="sub" style="display:flex;gap:8px;align-items:center">Dia <input type="date" id="dyDay" value="${esc(DY.day)}" min="${today()}"></label></div>
+  <section class="panel"><h3>Falar o dia</h3>${holdRec("#dyTrans","o que vai fazer no dia","dia")}
+  <textarea id="dyTrans" rows="3" placeholder="Ex.: Às 7h confiro a validade dos iogurtes, às 9h abasteço o hortifruti, às 14h reunião com a equipe…">${esc(DY.trans)}</textarea>
+  <div class="acts" style="margin-top:8px"><button class="btn" id="dyBuild" ${DY.busy?"disabled":""}>${DY.busy?"Organizando…":"Organizar pela fala"}</button><button class="btn" id="dyAdd">+ Linha</button></div>
+  ${DY.rows.length?`<div class="dyrows">${DY.rows.map(r=>`<div class="dyr"><input type="time" data-dy="${esc(r.id)}" data-dyf="hora" value="${esc(r.hora)}" aria-label="Hora"><input data-dy="${esc(r.id)}" data-dyf="what" value="${esc(r.what)}" placeholder="Atividade" aria-label="Atividade"><button class="ib" data-dydel="${esc(r.id)}" aria-label="Tirar">×</button></div>`).join("")}</div>
+  <button class="btn pri" id="dySave" style="width:100%;margin-top:8px">Salvar ${DY.rows.length} atividade${DY.rows.length>1?"s":""} ${DY.day===today()?"de hoje":"de "+esc(fmt(DY.day))}</button>`:""}</section>
+  <section class="grp"><h2><span>${DY.day===today()?"Hoje":esc(dayName(DY.day)+", "+fmt(DY.day))}</span><span>${list.length}</span></h2>${list.map(t=>taskRow(t)).join("")||`<p class="empty" style="padding:8px 0">Nada para este dia ainda.</p>`}</section>`;
+}
+/* atividade avulsa: para o mês ou mais adiante */
+async function avBuild(){
+  const txt=String(AV.trans||$("#avTrans")?.value||"").trim();if(txt.length<4){toast("Fale ou escreva a atividade.");return}
+  let x=null;
+  if(sample){AV.busy=true;render();try{const r=await sample.json(`Hoje é ${today()} (${dayName(today())}). Um líder de supermercado falou uma atividade (pode ter erros de voz):
+"""${txt.slice(-4000)}"""
+Extraia a atividade sem inventar. Datas no formato AAAA-MM-DD (converta "amanhã", "sexta", "dia 15" etc.), hora HH:MM. Deixe vazio o que ele não disse.
+Responda apenas com um array JSON com um item: [{"oQue":"","dia":"","hora":"","termina":""}]`);x=Array.isArray(r)?r[0]:null}catch(e){aiErr(e,"preencher")}AV.busy=false}
+  AV.what=cap(x?.oQue||cutHora(txt.replace(/^\s*(?:no\s+)?dia\s+\d{1,2}\s*,?\s*/i,""))||txt).slice(0,200);AV.due=okDate(x?.dia)&&x.dia>=today()?x.dia:diaDe(txt)||AV.due||addDays(today(),1);AV.hora=/^\d{2}:\d{2}$/.test(String(x?.hora||""))?x.hora:parseHora(txt)||AV.hora;AV.fim=okDate(x?.termina)&&x.termina>=AV.due?x.termina:"";AV.trans="";render();
+}
+function avSave(){
+  const P=S.people[me]||{},w=String(AV.what||"").trim(),o=S.people[AV.ownerId||me]||P;if(w.length<3){toast("Escreva a atividade.");return}if(!okDate(AV.due)){toast("Escolha o dia.");return}
+  if(AV.fim&&AV.fim<AV.due){toast("O fim não pode ser antes do dia.");return}
+  put("tasks",{id:uid(),what:w,why:"",kpi:"",ownerId:AV.ownerId||me,due:AV.due,hora:AV.hora||"",fim:AV.fim||"",loja:o.loja||"",setor:o.setor||"",status:"afazer",meetingId:"",tipo:"avulsa",createdAt:new Date().toISOString(),createdBy:me},true);
+  Object.assign(AV,{what:"",due:"",hora:"",fim:"",ownerId:""});render();toast("Atividade salva. Está na lista de atividades.");
+}
+function vAvulsa(){
+  if(!me||!S.people[me])return `<p class="empty">Escolha seu nome em "Ver como", lá em cima.</p>`;if(!AV.due)AV.due=addDays(today(),1);
+  const team=people().filter(q=>q.id===me||teamOf(me).has(q.id));
+  const up=Object.values(S.tasks).filter(t=>t.ownerId===me&&!t.planId&&t.tipo!=="dia"&&act(t)&&okDate(t.due)&&t.due>today()).sort(byHora).slice(0,15);
+  return `<p class="hello">Atividade avulsa</p><p class="sub">Para o que não é do 5W2H nem da rotina do dia: algo para fazer ao longo do mês ou mais adiante. Fale ou escreva, confira o dia e toque em <b>Salvar</b>.</p>
+  <section class="panel"><h3>Nova atividade</h3>${holdRec("#avTrans","a atividade e o dia","avulsa")}
+  <textarea id="avTrans" rows="2" placeholder="Ex.: Dia 15 fazer o inventário da mercearia, das 7h até o meio-dia…">${esc(AV.trans)}</textarea>
+  <div class="acts" style="margin:8px 0"><button class="btn" id="avBuild" ${AV.busy?"disabled":""}>${AV.busy?"Preenchendo…":"Preencher pela fala"}</button></div>
+  <label>O quê<input id="avWhat" maxlength="200" value="${esc(AV.what)}" placeholder="Ex.: Fazer o inventário da mercearia"></label>
+  <div class="two"><label>Dia<input type="date" id="avDue" min="${today()}" value="${esc(AV.due)}"></label><label>Hora <small>opcional</small><input type="time" id="avHora" value="${esc(AV.hora)}"></label></div>
+  <div class="two"><label>Termina em <small>se levar vários dias</small><input type="date" id="avFim" min="${today()}" value="${esc(AV.fim)}"></label><label>Quem<select id="avOwner">${team.map(q=>opt(q.id,q.id===me?"Eu":pLabel(q),AV.ownerId||me)).join("")}</select></label></div>
+  <button class="btn pri" id="avSave" style="width:100%;margin-top:10px">Salvar atividade</button></section>
+  ${up.length?`<section class="grp"><h2><span>Próximas atividades avulsas</span><span>${up.length}</span></h2>${up.map(t=>taskRow(t)).join("")}</section>`:""}`;
 }
 
 /* tela de uma tarefa: detalhes e mudar o status */
@@ -736,7 +822,7 @@ function taskView(id){
   ${t.foto?`<img class="tfoto" src="${esc(t.foto)}" alt="Foto do feito">`:""}
   ${open&&canMove(t)?`<div class="tvs"><p class="sub" style="margin:0 0 6px">Como está esta tarefa?</p><div class="seg3"><button type="button" class="b-r" data-tvs="afazer" aria-pressed="${t.status==="afazer"}">A fazer</button><button type="button" class="b-y" data-tvs="andamento" aria-pressed="${t.status==="andamento"}">Fazendo</button><button type="button" class="b-g" data-tvs="feito">Feito</button></div>
     <div id="tvFeito" hidden><label class="tvl">Foto do que foi feito <small>opcional</small><input type="file" id="tvFoto" accept="image/*"></label><img id="tvPrev" class="tfoto" hidden alt=""><button type="button" class="btn ok" data-tvs="feitoOk" style="width:100%">Confirmar Feito</button></div>
-    <div class="acts" style="margin-top:8px"><button type="button" class="btn sm" data-tvs="adiar">Passar para outro dia</button><button type="button" class="btn sm" data-tvs="excluir">Pedir exclusão</button></div></div>`:""}
+    <div class="acts" style="margin-top:8px"><button type="button" class="btn sm" data-tvs="adiar">Passar para outro dia</button><button type="button" class="btn sm" data-tvs="excluir">Excluir</button></div></div>`:""}
   ${t.status==="aguardando"&&canApprove(t)?`<div class="acts"><button type="button" class="btn pri" data-tvs="aprovar">Aprovar o Feito</button><button type="button" class="btn" data-tvs="devolver">Devolver</button></div>`:""}
   ${t.status==="exclusao"&&canApprove(t)?`<div class="acts"><button type="button" class="btn del" data-tvs="exok">Excluir</button><button type="button" class="btn" data-tvs="exno">Manter</button></div>`:""}
   <div class="fa"><span>${canMove(t)||t.createdBy===me?`<button type="button" class="btn sm" data-tvs="editar">Editar</button>`:""}</span><div class="r"><button type="button" class="btn" data-x>Fechar</button></div></div></div>`;
@@ -775,9 +861,9 @@ function blockers(pid){
   const P=S.people[pid],out={plan:"",checks:[],esc:[],plans:[]};
   if(!P||P.role==="diretor")return out;
   const w=wkStart(today());
-  if(isSubject(pid)){if(!absentWeek(pid,w)&&planOf(pid,w)?.status!=="aprovado")out.plan=w;out.checks=pendingChecks(pid)}
+  if(isSubject(pid)){if(!absentWeek(pid,w)&&!planSent(planOf(pid,w)))out.plan=w;out.checks=pendingChecks(pid)}
   out.esc=escOf(pid);
-  out.plans=Object.values(S.plans).filter(p=>p.status==="enviado"&&p.week<=w&&bossOf(p.personId)===pid);
+  out.plans=[];
   return out;
 }
 const isBlocked=b=>!!(b.plan||b.checks.length||b.esc.length||b.plans.length);
@@ -788,10 +874,8 @@ function blockedNow(){
 function vBlock(b){
   const P=S.people[me],n=String(P.name).split(" ")[0],other=canSwitch()&&me!==myPerson();
   const steps=[];
-  if(b.plan){const p=planOf(me,b.plan),bo=bossOf(me),wa=bo?waTo(bo,`Olá ${pName(bo).split(" ")[0]}, enviei meu 5W2H da semana de ${wkLabel(b.plan)} no app. Pode aprovar? Sem a aprovação o app fica travado para nós dois.`):"";
-    steps.push(p?.status==="enviado"?`<section class="panel"><h3>5W2H desta semana esperando aprovação</h3><p>Seu 5W2H está com ${esc(pName(bo))} para aprovar. A semana já começou, então o app fica travado para você e para ${esc(pName(bo).split(" ")[0])} até a aprovação. Fale com ${esc(pName(bo).split(" ")[0])}.</p><div class="acts">${wa?`<a class="btn pri" href="${esc(wa)}" target="_blank" rel="noopener">Chamar no WhatsApp</a>`:""}<button class="btn" data-goplan="${esc(b.plan)}">Ver meu 5W2H</button></div></section>`
-    :`<section class="panel"><h3>5W2H desta semana</h3><p>${p?.status==="devolvido"?"Seu 5W2H foi devolvido: "+esc(p.note||"veja o que falta")+".":"Você ainda não fez o 5W2H da semana de "+esc(wkLabel(b.plan))+"."} Sem ele aprovado o app não abre.</p><div class="acts"><button class="btn pri" data-goplan="${esc(b.plan)}">${p?"Corrigir meu 5W2H":"Fazer meu 5W2H agora"}</button></div></section>`)}
-  if(b.checks.length)steps.push(`<section class="panel"><h3>Tarefas que já venceram (${b.checks.length})</h3><p class="sub">Diga o que aconteceu com cada uma: feita, ainda fazendo, passar para outro dia ou pedir para o seu chefe excluir.</p>${b.checks.map(checkRow).join("")}</section>`);
+  if(b.plan){const n=planSaved(planOf(me,b.plan)).length;steps.push(`<section class="panel"><h3>5W2H desta semana: ${n} de 3 atividades</h3><p>Salve pelo menos 3 atividades do 5W2H da semana de ${esc(wkLabel(b.plan))} para o app abrir.</p><div class="acts"><button class="btn pri" data-goplan="${esc(b.plan)}">${n?"Completar meu 5W2H":"Fazer meu 5W2H agora"}</button></div></section>`)}
+  if(b.checks.length)steps.push(`<section class="panel"><h3>Tarefas que já venceram (${b.checks.length})</h3><p class="sub">Diga o que aconteceu com cada uma: feita, ainda fazendo, passar para outro dia ou excluir (com o motivo).</p>${b.checks.map(checkRow).join("")}</section>`);
   if(b.esc.length)steps.push(`<section class="panel"><h3>Tarefas travadas da sua equipe (${b.esc.length})</h3><p class="sub">Converse com a pessoa e registre o que foi combinado.</p>${b.esc.map(t=>`<div class="row late">${dayCell(t.due)}<div><b>${esc(t.what)}</b><div class="meta"><span><em>${esc(pName(t.ownerId))}</em></span><span class="flag r">${esc(t.esc?.motivo||"")}</span></div></div><div class="st"><button class="btn sm pri" data-escack="${esc(t.id)}">Verifiquei</button></div></div>`).join("")}</section>`);
   if(b.plans.length)steps.push(`<section class="panel"><h3>5W2H da equipe esperando você (${b.plans.length})</h3><p class="sub">A semana já começou. Aprove ou devolva para liberar o seu app.</p>${b.plans.map(p=>`<div class="row wait">${dayCell(p.week)}<div><b>${esc(pName(p.personId))}</b><div class="meta"><span>semana de ${esc(wkLabel(p.week))}</span><span>${(p.items||[]).length} tarefas</span></div></div><div class="st"><button class="btn sm pri" data-openplan="${esc(p.id)}">Abrir e aprovar</button></div></div>`).join("")}</section>`);
   const fe=Object.values(S.tasks).filter(t=>t.status==="aguardando"&&canApprove(t));
@@ -839,7 +923,8 @@ function vReview(p){
 }
 async function planBuild(){
   const p=planDoc(),txt=String(PL.trans[p.id]||$("#plTrans")?.value||"").trim(),P=S.people[p.personId];
-  if(txt.length<20){toast("Grave ou escreva o seu plano antes.");return}
+  if(txt.length<8){toast("Fale ou escreva a atividade antes.");return}
+  if(!sample){const it={...newItem(),draft:true,what:txt.split(/[.!?\n]/)[0].slice(0,200),how:txt.slice(0,1000)};const cur=planDoc();planSave({items:(cur.items||[]).concat([it])});PL.trans[p.id]="";PL.open=it.id;render();return}
   const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>"- "+goalName(g)+": "+fmtVal(goalProg(g).alvo,g.unidade)+" até "+g.fim).join("\n")||"(nenhuma marcada)";
   const team=people().filter(q=>q.id===p.personId||teamOf(p.personId).has(q.id)).map(q=>`${q.id}: ${q.name}`).join("\n");
   const prompt=`Você organiza o 5W2H semanal de ${P?pLabel(P):"um líder"} de supermercado. Semana de segunda ${p.week} a sábado ${addDays(p.week,5)}.
@@ -848,12 +933,12 @@ Pessoas da equipe (id: nome):
 ${team}
 O texto abaixo é o que a pessoa falou (pode ter erros de reconhecimento de voz):
 """${txt.slice(-15000)}"""
-Transforme em tarefas 5W2H usando somente o que a pessoa falou, sem inventar tarefas novas. Cada atividade que a pessoa citar vira uma tarefa separada: se ela falar em três atividades (primeira, segunda, terceira…), devolva três itens no array, nunca junte atividades diferentes numa só. Escreva o quê começando com verbo. No como, organize em passos numerados o que ela disse. Se ela não disse algo, deixe vazio.
+Normalmente a pessoa fala de uma atividade só. Transforme em tarefas 5W2H usando somente o que a pessoa falou, sem inventar tarefas novas. Cada atividade que a pessoa citar vira uma tarefa separada: se ela falar em três atividades (primeira, segunda, terceira…), devolva três itens no array, nunca junte atividades diferentes numa só. Escreva o quê começando com verbo. No como, organize em passos numerados o que ela disse. Se ela não disse algo, deixe vazio.
 Responda apenas com um array JSON assim: [{"oQue":"","porQue":"","onde":"","quemId":"id ou vazio","quando":"AAAA-MM-DD ou vazio","como":"","quanto":""}]`;
   PL.aiBusy=true;PL.ctl=new AbortController();render();
   try{const r=await sample.json(prompt,{signal:PL.ctl.signal}),days=wkDays(p.week);
-    const arr=(Array.isArray(r)?r:[]).slice(0,15).map(x=>({id:uid(),what:String(x.oQue||"").slice(0,200),why:String(x.porQue||"").slice(0,300),where:String(x.onde||"").slice(0,120),ownerId:S.people[String(x.quemId||"")]?String(x.quemId):p.personId,when:days.includes(String(x.quando))?String(x.quando):p.week,how:String(x.como||"").slice(0,1000),cost:String(x.quanto||"").slice(0,80)})).filter(x=>x.what);
-    if(arr.length){const cur=planDoc();planSave({items:(cur.items||[]).filter(i=>String(i.what).trim()).concat(arr),transcript:txt});PL.trans[p.id]="";toast(arr.length+" tarefa(s) montada(s). Confira e complete.")}else toast("Não encontrei tarefas na fala.");
+    const arr=(Array.isArray(r)?r:[]).slice(0,15).map(x=>({id:uid(),draft:true,what:String(x.oQue||"").slice(0,200),why:String(x.porQue||"").slice(0,300),where:String(x.onde||"").slice(0,120),ownerId:S.people[String(x.quemId||"")]?String(x.quemId):p.personId,when:days.includes(String(x.quando))&&String(x.quando)>=today()?String(x.quando):firstDay(),how:String(x.como||"").slice(0,1000),cost:String(x.quanto||"").slice(0,80)})).filter(x=>x.what);
+    if(arr.length){const cur=planDoc();planSave({items:(cur.items||[]).concat(arr),transcript:txt});PL.trans[p.id]="";PL.open=arr[0].id;toast(arr.length>1?arr.length+" atividades preenchidas. Confira e salve uma por vez.":"Atividade preenchida. Confira e toque em Salvar atividade.")}else toast("Não encontrei tarefas na fala.");
   }catch(e){aiErr(e,"montar")}
   PL.aiBusy=false;render();
 }
@@ -911,12 +996,12 @@ function vPainel(){
 
 /* microfone em todo campo de texto */
 let micSel="";
-const micTarget=()=>(micSel&&$(micSel))||$("#trans")||$("#agTrans")||$("#plTrans")||$("#rvTrans");
+const micTarget=()=>(micSel&&$(micSel))||$("#trans")||$("#agTrans")||$("#plTrans")||$("#rvTrans")||$("#dyTrans")||$("#avTrans");
 function micSelOf(el){if(el.id)return"#"+el.id;if(el.dataset.pi)return`[data-pi="${el.dataset.pi}"][data-pf="${el.dataset.pf}"]`;if(el.name&&el.closest("#dlg"))return`#dlg [name="${el.name}"]`;return""}
 function addMics(root){
   if(!dict||!root)return;
   for(const el of root.querySelectorAll('textarea,input:not([type]),input[type=text]')){
-    if(el.closest(".mwrap")||el.readOnly||["login","password","phone","alvo","v"].includes(el.name)||el.classList.contains("money")||["trans","agTrans","plTrans","rvTrans"].includes(el.id))continue;
+    if(el.closest(".mwrap")||el.readOnly||["login","password","phone","alvo","v"].includes(el.name)||el.classList.contains("money")||["trans","agTrans","plTrans","rvTrans","dyTrans","avTrans"].includes(el.id)||el.dataset.dy)continue;
     const sel=micSelOf(el);if(!sel)continue;
     const w=document.createElement("span");w.className="mwrap";el.replaceWith(w);w.append(el);
     const b=document.createElement("button");b.type="button";b.className="mic"+(micSel===sel&&recState!=="idle"?" on":"");b.dataset.mic=sel;b.setAttribute("aria-label",micSel===sel&&recState!=="idle"?"Parar de gravar":"Gravar em vez de digitar");b.textContent=micSel===sel&&recState!=="idle"?"■":"🎤";w.append(b);
@@ -926,30 +1011,30 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-mic]");if(
   if(recState!=="idle"){const same=micSel===b.dataset.mic;dict.stop().catch(()=>{});if(same)return;setTimeout(()=>{micSel=b.dataset.mic;toggleRec();b.classList.add("on");b.textContent="■"},400);return}
   micSel=b.dataset.mic;toggleRec();b.classList.add("on");b.textContent="■"},true);
 
-function view(){const h=location.hash.slice(1);return h==="semana"||NAV.some(n=>n[0]===h)?h:"meudia"}
+function view(){const h=location.hash.slice(1);return ["semana","dia","avulsa"].includes(h)||NAV.some(n=>n[0]===h)?h:"meudia"}
 // 5W2H da semana e lista de tarefas ficam na mesma aba, com dois botões no topo.
 // Explicação curta de como cada parte funciona (abre e fecha).
 const HOW={
-semana:["Como funciona o 5W2H",["Toda semana cada pessoa faz o seu 5W2H com pelo menos 3 tarefas, ligadas a uma meta da loja ou do departamento.","Para cada tarefa: o quê, por quê, onde, quem, quando (um dia da semana), como (o passo a passo) e quanto custa.","Pode falar no microfone e tocar em \"Montar as tarefas pela fala\", ou escrever à mão em \"+ Tarefa\". Tudo é salvo sozinho; o botão Salvar garante.","Depois toque em Enviar. O chefe aprova ou devolve com uma observação. Quem não tem chefe (diretoria) já fica valendo.","Aprovado, cada tarefa vai para o dia dela em Meu dia e em Tarefas.","Prazo: até sexta-feira para a semana seguinte. Sem o 5W2H aprovado, o app trava na segunda para a pessoa e para o chefe."]],
-tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Pedir exclusão pedem um motivo. A exclusão vai para o chefe decidir.","Todo dia, as tarefas de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
+semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui em cima: 5W2H da semana, Atividades do dia e Atividade avulsa. Tudo vai para Todas as atividades.","5W2H: uma atividade por vez. Segure o botão e fale; ao soltar, a atividade é preenchida. Confira e toque em Salvar atividade. Ela já vale, sem aprovação.","Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte. Sem as 3, o app trava na segunda.","Atividades do dia: fale a rotina com os horários, confira as horas e salve. Atividade avulsa: para o mês ou mais adiante.","O chefe só confere o Feito. Quem pode excluir é o dono da atividade ou o chefe, sempre com o motivo."]],
+tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Toque numa categoria para ver o dia a dia."]],
-block:["Por que o app travou",["O app abre quando o 5W2H da semana está aprovado e as tarefas vencidas têm resposta.","Chefe: também trava se tiver 5W2H da equipe esperando aprovação ou tarefa da equipe avisada (passada 2 vezes ou 2 dias em Fazendo).","A diretoria nunca trava."]]};
+block:["Por que o app travou",["O app abre quando o 5W2H da semana tem 3 atividades salvas e as atividades vencidas têm resposta.","Chefe: também trava se tiver atividade da equipe avisada (passada 2 vezes ou 2 dias em Fazendo).","A diretoria nunca trava."]]};
 const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
-const subTabs=v=>`<div class="chips seg" role="group" aria-label="Mostrar">${[["semana","5W2H da semana"],["tarefas","Tarefas"]].map(([k,n])=>`<a class="chip" href="#${k}" aria-current="${v===k?"page":"false"}">${n}</a>`).join("")}</div>`+howBox(v==="semana"?"semana":"tarefas");
+const subTabs=v=>`<div class="chips seg" role="group" aria-label="Mostrar">${[["semana","5W2H da semana"],["dia","Atividades do dia"],["avulsa","Atividade avulsa"],["tarefas","Todas as atividades"]].map(([k,n])=>`<a class="chip" href="#${k}" aria-current="${v===k?"page":"false"}">${n}</a>`).join("")}</div>`+howBox(v==="semana"?"semana":v==="tarefas"?"tarefas":"");
 let GOT={};const loadedAll=()=>mode!=="db"||!!(GOT.people&&GOT.tasks&&GOT.plans&&GOT.ausencias&&GOT.goals);
 let ptrDown=false,pendR=false;
-addEventListener("pointerdown",()=>{ptrDown=true},true);
+addEventListener("pointerdown",e=>{if(!(e.target.closest&&e.target.closest("[data-hold]")))ptrDown=true},true);
 addEventListener("pointerup",()=>{ptrDown=false;if(pendR)setTimeout(()=>{if(pendR){pendR=false;render()}},0)},true);
 addEventListener("pointercancel",()=>{ptrDown=false},true);
 function render(){
   if($("#app").hidden)return;
   if(ptrDown){pendR=true;return}pendR=false;
   stats();const v=view();
-  const ae=document.activeElement,keep=ae&&ae.id&&(ae.id==="fq"||ae.id==="trans"||ae.id==="agTrans"||ae.id==="plTrans"||ae.id==="rvTrans")?[ae.id,ae.selectionStart,ae.selectionEnd,ae.scrollTop]:null;
+  const ae=document.activeElement,keep=ae&&ae.id&&(ae.id==="fq"||ae.id==="trans"||ae.id==="agTrans"||ae.id==="plTrans"||ae.id==="rvTrans"||ae.id==="dyTrans"||ae.id==="avTrans")?[ae.id,ae.selectionStart,ae.selectionEnd,ae.scrollTop]:null;
   const pf=ae&&ae.dataset&&ae.dataset.pf&&$("#main").contains(ae)?[`[data-pi="${ae.dataset.pi}"][data-pf="${ae.dataset.pf}"]`,ae.value,ae.selectionStart,ae.selectionEnd]:null;
   const tr=$("#trans");const draft=tr?tr.value:null;const atr=$("#agTrans"),adraft=atr&&agDirty?atr.value:null;
   autoApprove();const blk=blockedNow();
-  $("#main").innerHTML=blk&&v!=="semana"?vBlock(blk):v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="painel"?vPainel():v==="agenda"?vAgenda():v==="metas"?vGoals()+vMetas()+vLojas():v==="reunioes"?vMeets():v==="pessoas"?vPeople():subTabs(v)+vTasks();
+  $("#main").innerHTML=blk&&v!=="semana"?vBlock(blk):v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="agenda"?vAgenda():v==="metas"?vGoals()+vMetas()+vLojas():v==="reunioes"?vMeets():v==="pessoas"?vPeople():subTabs(v)+vTasks();
   $("#bTask").hidden=$("#bMeet").hidden=!!blk;
   if(pf){const e=$(pf[0]);if(e){if(e.tagName!=="SELECT")e.value=pf[1];e.focus();try{e.setSelectionRange(pf[2],pf[3])}catch(x){}}}
   addMics($("#main"));
@@ -1145,6 +1230,18 @@ function addSugg(){const m=S.meetings[openMeet];let n=0;
   sugg=[];render();toast(n+" tarefa(s) criada(s)")}
 
 /* gravação */
+// Segure para falar: ao soltar, para de gravar e já escreve a atividade. Um toque rápido começa; outro toque para.
+let holdAfter="",holdDown=0,holdLive=false;
+const holdRec=(sel,what,after)=>{if(!dict)return `<p class="sub">Para falar, toque no microfone do teclado dentro da caixa abaixo.</p>`;const live=recState!=="idle"&&micSel===sel;
+  return `<button type="button" class="hold ${live?"live":""}" data-hold="${esc(sel)}" data-after="${esc(after)}">${live?`<b id="recT">${recClock()}</b><span>Solte (ou toque de novo) para terminar</span>`:`<b>🎤 Segure para falar</b><span>${esc(what)}</span>`}</button>${live?`<p class="partial" id="partial">${esc(partial)}</p>`:`<p class="reccap">Segure enquanto fala e solte no fim. Ou toque uma vez para começar e outra para parar.</p>`}`};
+function afterRec(){if(!holdAfter)return;const f=holdAfter;holdAfter="";setTimeout(()=>{if(f==="plan")planBuild();else if(f==="dia")dayBuild();else if(f==="avulsa")avBuild()},500)}
+document.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-hold]");if(!b)return;e.preventDefault();
+  if(!dict){toast("Gravação indisponível aqui: use o microfone do teclado.");return}
+  if(recState!=="idle"){holdLive=false;dict.stop().catch(()=>{});return}
+  micSel=b.dataset.hold;holdAfter=b.dataset.after||"";holdDown=Date.now();holdLive=true;toggleRec()});
+const holdUp=()=>{if(!holdLive)return;holdLive=false;if(Date.now()-holdDown<450){toast("Gravando. Toque de novo para parar.");return}dict&&dict.stop().catch(()=>{})};
+document.addEventListener("pointerup",holdUp);document.addEventListener("pointercancel",holdUp);
+document.addEventListener("contextmenu",e=>{if(e.target.closest("[data-hold]"))e.preventDefault()});
 function recBtn(what,sel){sel=sel||"";const live=recState!=="idle"&&micSel===sel;return `<button class="recbig ${live?"":"idle"}" data-rec="${esc(sel)}" ${sel?"":`id="bRec"`} aria-label="${live?"Parar gravação":"Gravar "+what}">${live?`<b id="recT">${recClock()}</b><span>Parar</span>`:"<b>● Gravar</b><span>"+what+"</span>"}</button><p class="reccap">${live?"Gravando. Fale normalmente; o texto aparece abaixo.":"Toque para gravar. A fala vira texto automaticamente."}</p>${live?`<div class="partial" id="partial">${esc(partial)}</div>`:""}`}
 let recStart=0,recTick=null;
 const recClock=()=>{const s=recStart?Math.floor((Date.now()-recStart)/1000):0;return (s>=3600?Math.floor(s/3600)+":":"")+pad(Math.floor(s/60)%60)+":"+pad(s%60)};
@@ -1164,7 +1261,7 @@ $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.s
 const main=$("#main");
 main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   const gp=e.target.closest("[data-goplan]");if(gp){e.preventDefault();PL.pid=me;PL.week=gp.dataset.goplan;location.hash="semana";render();scrollTo(0,0);return}
-  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const tv=e.target.closest("[data-tv]");if(tv){taskView(tv.dataset.tv);return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const tv=e.target.closest("[data-tv]");if(tv){taskView(tv.dataset.tv);return}const po=e.target.closest("[data-plopen]");if(po){planSaveNow(true);PL.open=po.dataset.plopen;render();$("#plOpen")?.scrollIntoView({block:"start"});return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if(d.edit)taskForm(d.edit);else if(d.scope){F.scope=d.scope;render()}
   else if(d.meet!==undefined){if(openMeet)saveTrans();openMeet=d.meet||null;sugg=[];render();scrollTo(0,0)}
   else if(d.emeet)meetForm(d.emeet);else if(d.addt)taskForm(null,d.addt);
@@ -1190,8 +1287,10 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}else if(d.gfeedm)feedManyForm(d.gfeedm);
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
-  else if(b.id==="plAdd")planItems(it=>it.concat([newItem()]));
-  else if(d.pdel)planItems(it=>it.filter(i=>i.id!==d.pdel));
+  else if(b.id==="plAdd"){const it={...newItem(),draft:true};planItems(i=>i.concat([it]));PL.open=it.id;render()}
+  else if(b.id==="dyBuild")dayBuild();else if(b.id==="dyAdd"){DY.rows.push({id:uid(),hora:"",what:""});render()}else if(d.dydel){DY.rows=DY.rows.filter(r=>r.id!==d.dydel);render()}else if(b.id==="dySave")daySave();
+  else if(b.id==="avBuild")avBuild();else if(b.id==="avSave")avSave();
+  else if(d.pdel)planItemDel(d.pdel);else if(d.plsavei)planItemSave(d.plsavei);else if(d.plclose){planSaveNow(true);PL.open="";render()}
   else if(d.plsave){planSaveNow();toast("5W2H salvo. Ele aparece em Tarefas, no topo.")}
   else if(b.id==="plSend"){planSaveNow(true);planSend()}else if(b.id==="plBack"){planSave({status:"rascunho"});toast("Voltou para rascunho")}
   else if(b.id==="plAI")planAI();else if(b.id==="plAIStop"||b.id==="bPlStop")PL.ctl?.abort();else if(b.id==="plBuild")planBuild();
@@ -1207,6 +1306,7 @@ main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   if(t.id==="agP"){saveAgTrans();AG.pid=t.value;render();return}if(t.id==="agD"){saveAgTrans();if(okDate(t.value))AG.date=t.value;render();return}if(t.id==="agTrans"){saveAgTrans();return}
   if(d.ah){agItems(it=>it.map(i=>i.id===d.ah?{...i,hora:t.value}:i));return}if(d.at){agItems(it=>it.map(i=>i.id===d.at?{...i,txt:t.value.trim()}:i));return}
   if(t.id==="gLoja"){GL=t.value;render();return}
+  if(t.id==="dyDay"){if(okDate(t.value))DY.day=t.value;render();return}if(t.id==="avOwner"){AV.ownerId=t.value;return}
   if(t.id==="mMonth"){if(/^\d{4}-\d{2}$/.test(t.value))metaMonth=t.value;render();return}if(t.id==="mResp"){metaSave({respId:t.value});return}
   if(t.id==="mGlobal"){metaSave({global:parseBRL(t.value)});return}
   if(d.mm||d.mr){const l=d.mm||d.mr,m=metaDoc(),L={...(m.lojas||{})};L[l]={...(L[l]||{}),[d.mm?"meta":"real"]:parseBRL(t.value)};metaSave({lojas:L});return}
@@ -1219,7 +1319,9 @@ main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   const map={floja:"loja",fsetor:"setor",fwho:"who"};if(map[t.id]){F[map[t.id]]=t.value;render()}
   else if(t.id==="fteam"){F.team=t.checked;render()}else if(t.id==="fdone"){F.done=t.checked;render()}else if(t.id==="trans")saveTrans()});
 main.addEventListener("submit",e=>{if(e.target.id==="agAdd"){e.preventDefault();const f=e.target;const h=f.h.value,t=f.t.value.trim();if(!t)return;agItems(it=>it.concat([{id:uid(),hora:h,txt:t,key:false,done:false}]));setTimeout(()=>$("#agAdd [name=t]")?.focus(),0)}});
-main.addEventListener("input",e=>{const t=e.target;if(t.id==="plTrans"||(t.dataset.pf&&t.dataset.pi)){if(t.id==="plTrans")PL.trans[planDoc().id]=t.value;clearTimeout(plSaveT);plSaveT=setTimeout(()=>{if($("#plTrans")||$("#main [data-pf]"))planSaveNow(true)},1200);return}if(t.id==="rvTrans"){PL.rv[t.dataset.rv]=t.value;return}if(t.id==="fq"){F.q=t.value;render()}else if(t.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,2500)}else if(t.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,2500)}else if(t.dataset.sf)sugg[+t.dataset.i][t.dataset.sf]=t.value});
+main.addEventListener("input",e=>{const t=e.target;
+  if(t.id==="dyTrans"){DY.trans=t.value;return}if(t.dataset.dy){const r=DY.rows.find(x=>x.id===t.dataset.dy);if(r)r[t.dataset.dyf]=t.value;return}
+  if(t.id==="avTrans"){AV.trans=t.value;return}const avk={avWhat:"what",avDue:"due",avHora:"hora",avFim:"fim",avOwner:"ownerId"}[t.id];if(avk){AV[avk]=t.value;return}if(t.id==="plTrans"||(t.dataset.pf&&t.dataset.pi)){if(t.id==="plTrans")PL.trans[planDoc().id]=t.value;clearTimeout(plSaveT);plSaveT=setTimeout(()=>{if($("#plTrans")||$("#main [data-pf]"))planSaveNow(true)},1200);return}if(t.id==="rvTrans"){PL.rv[t.dataset.rv]=t.value;return}if(t.id==="fq"){F.q=t.value;render()}else if(t.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,2500)}else if(t.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,2500)}else if(t.dataset.sf)sugg[+t.dataset.i][t.dataset.sf]=t.value});
 addEventListener("hashchange",()=>{if(view()!=="reunioes"&&openMeet){saveTrans()}saveAgTrans();render();scrollTo(0,0)});
 
 /* instalar no celular */
@@ -1268,7 +1370,7 @@ async function enter(){
   gate.hidden=true;appEl.hidden=false;if(started){render();return}started=true;
   db=B.db;sample=B.configured?B.sample:null;dict=B.dict;mode="db";
   if(dict){
-    dict.onState(({state})=>{if(state==="listening"&&!recStart){recStart=Date.now();clearInterval(recTick);recTick=setInterval(()=>{const e=$("#recT");if(e)e.textContent=recClock()},1000)}if(state==="idle"){recStart=0;clearInterval(recTick);partial="";saveTrans();saveAgTrans();micSel=""}recState=state;if(!micSel||/Trans$/.test(micSel)||state==="idle")render()});
+    dict.onState(({state})=>{if(state==="listening"&&!recStart){recStart=Date.now();clearInterval(recTick);recTick=setInterval(()=>{const e=$("#recT");if(e)e.textContent=recClock()},1000)}if(state==="idle"){afterRec();recStart=0;clearInterval(recTick);partial="";saveTrans();saveAgTrans();micSel=""}recState=state;if(!micSel||/Trans$/.test(micSel)||state==="idle")render()});
     dict.onPartial(({text})=>{partial=text;const p=$("#partial");if(p)p.textContent=text});
     dict.onFinal(({text})=>{const e=micTarget();if(!e)return;e.value=(e.value?e.value:"")+(e.value?text:text.trimStart());e.scrollTop=e.scrollHeight;if(e.id==="plTrans"||e.dataset.pf)e.dispatchEvent(new Event("input",{bubbles:true}));if(e.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,4000)}else if(e.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,4000)}else{e.dispatchEvent(new Event("input",{bubbles:true}));if(e.dataset.pf)e.dispatchEvent(new Event("change",{bubbles:true}))}});
   }
@@ -1288,7 +1390,7 @@ async function enter(){
 if(!B.configured){
   // Sem Supabase configurado: modo de demonstração, dados só neste aparelho.
   gate.hidden=true;appEl.hidden=false;isAdmin=true;isManager=true;loadLocal();try{me=localStorage.getItem(LK+"-me")||""}catch(e){}dict=B.dict;
-  if(dict){dict.onState(({state})=>{recState=state;if(state==="listening"&&!recStart){recStart=Date.now();recTick=setInterval(()=>{const e=$("#recT");if(e)e.textContent=recClock()},1000)}if(state==="idle"){recStart=0;clearInterval(recTick);partial="";micSel=""}if(!micSel||/Trans$/.test(micSel)||state==="idle")render()});dict.onPartial(({text})=>{partial=text;const p=$("#partial");if(p)p.textContent=text});dict.onFinal(({text})=>{const e=micTarget();if(e){e.value+=text;e.dispatchEvent(new Event("input",{bubbles:true}));if(e.dataset.pf)e.dispatchEvent(new Event("change",{bubbles:true}))}})}
+  if(dict){dict.onState(({state})=>{recState=state;if(state==="listening"&&!recStart){recStart=Date.now();recTick=setInterval(()=>{const e=$("#recT");if(e)e.textContent=recClock()},1000)}if(state==="idle"){afterRec();recStart=0;clearInterval(recTick);partial="";micSel=""}if(!micSel||/Trans$/.test(micSel)||state==="idle")render()});dict.onPartial(({text})=>{partial=text;const p=$("#partial");if(p)p.textContent=text});dict.onFinal(({text})=>{const e=micTarget();if(e){e.value+=text;e.dispatchEvent(new Event("input",{bubbles:true}));if(e.dataset.pf)e.dispatchEvent(new Event("change",{bubbles:true}))}})}
   $("#bOut").hidden=true;const bar=$("#statusBar");bar.hidden=false;bar.textContent="Modo de demonstração: o banco ainda não foi ligado, então os dados ficam só neste aparelho.";
   render();
 }else{
