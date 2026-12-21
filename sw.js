@@ -1,7 +1,7 @@
 // Guarda as telas do app no celular para abrir rápido e mesmo com internet fraca.
 // Os dados vêm sempre do Supabase; este arquivo só cuida dos arquivos do próprio app.
-const VERSION = "castelo-v10";
-const SHELL = ["./", "index.html", "style.css", "manifest.webmanifest", "js/config.js", "js/backend.js", "js/app.js", "js/vendor/supabase.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+const VERSION = "castelo-v12";
+const SHELL = ["./", "index.html", "style.css", "manifest.webmanifest", "js/config.js", "js/backend.js", "js/app.js", "js/vendor/supabase.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/logo.svg"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));

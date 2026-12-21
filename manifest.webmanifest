@@ -1,6 +1,6 @@
 {
-  "name": "Castelo Tarefas",
-  "short_name": "Castelo",
+  "name": "Elite do Varejo",
+  "short_name": "Elite Varejo",
   "description": "Tarefas das reuniões, agenda do dia e metas do Castelo Supermercados.",
   "lang": "pt-BR",
   "start_url": "./#meudia",
@@ -8,7 +8,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#ffffff",
-  "theme_color": "#e4002b",
+  "theme_color": "#0b4da2",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
