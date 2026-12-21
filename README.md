@@ -1,4 +1,4 @@
-# Castelo Tarefas
+# Elite do Varejo
 
 App das tarefas das reuniões, agenda do dia e metas do Castelo Supermercados. Abre no navegador do celular e pode ser instalado na tela inicial, como um aplicativo (PWA).
 
