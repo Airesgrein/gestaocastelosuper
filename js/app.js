@@ -511,8 +511,11 @@ function vPlan(){
   const p=planDoc(),mine=PL.pid===me,edit=mine&&(p.status==="rascunho"||p.status==="devolvido"),w0=wkStart(today());
   const weeks=[addDays(w0,-7),w0,addDays(w0,7),addDays(w0,14)];
   const st=PST[p.status]||PST.rascunho,goals=activeGoals(),sel=new Set(p.goalIds||[]);
-  const near=g=>!g.loja||g.loja==="Rede"||g.loja===P.loja?0:1;
-  const goalBox=edit?(goals.length?[...goals].sort((a,b)=>near(a)-near(b)).map(g=>`<label class="chk gl"><input type="checkbox" data-pg="${esc(g.id)}" ${sel.has(g.id)?"checked":""}> ${esc(goalName(g))} <span class="sub">· ${esc(fmtVal(goalProg(g).alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></label>`).join(""):`<p class="empty" style="padding:8px 0">Ainda não há metas ativas. Peça para a diretoria cadastrar.</p>`)
+  // Só aparecem as metas da loja da pessoa e as da rede toda; quem é da rede (escritório) vê todas. As do setor dela vêm primeiro.
+  const rede=!P.loja||P.loja==="Rede",ps=nrm(P.setor).replace(/^\d+\s*[–-]\s*/,"");
+  const mySetor=g=>ps&&nrm(g.setor).replace(/^\d+\s*[–-]\s*/,"").startsWith(ps.split(" ")[0])?0:1;
+  const goalsP=goals.filter(g=>rede||!g.loja||g.loja==="Rede"||g.loja===P.loja||sel.has(g.id));
+  const goalBox=edit?(goalsP.length?[...goalsP].sort((a,b)=>mySetor(a)-mySetor(b)).map(g=>`<label class="chk gl"><input type="checkbox" data-pg="${esc(g.id)}" ${sel.has(g.id)?"checked":""}> ${esc(goalName(g))} <span class="sub">· ${esc(fmtVal(goalProg(g).alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></label>`).join(""):`<p class="empty" style="padding:8px 0">Ainda não há metas ativas${rede?"":" da "+esc(LJN(P.loja))}. Peça para a diretoria cadastrar.</p>`)
     :(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(g=>`<p style="margin:4px 0"><b>${esc(goalName(g))}</b> <span class="sub">· ${esc(fmtVal(goalProg(g).alvo,g.unidade))} até ${esc(fmt(g.fim))}</span></p>`).join("")||`<p class="sub">Nenhuma meta ligada.</p>`;
   const ai=PL.ai[p.id]||[],gen=ai.find(a=>+a.tarefa===0);
   const items=(p.items||[]).map((x,i)=>{const fb=ai.find(a=>+a.tarefa===i+1);
@@ -988,7 +991,7 @@ function toggleRec(){
 /* eventos */
 $("#bTask").onclick=()=>taskForm(null,view()==="reunioes"&&openMeet?openMeet:"");
 $("#bMeet").onclick=()=>meetForm();
-$("#meSel").onchange=e=>{me=e.target.value;try{localStorage.setItem(LK+"-me",me)}catch(x){}F.scope="";AG.pid=me;alerted=false;render();maybeAlert()};
+$("#meSel").onchange=e=>{me=e.target.value;try{localStorage.setItem(LK+"-me",me)}catch(x){}F.scope="";AG.pid=me;PL.pid=me;alerted=false;render();maybeAlert()};
 $("#bOut").onclick=async()=>{try{await B.auth.signOut()}catch(e){}try{for(const k of Object.keys(localStorage))if(k.startsWith("castelo-"))localStorage.removeItem(k)}catch(e){}location.reload()};
 $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Confirmar: apagar exemplos";return}
   for(const c in S)for(const x of Object.values(S[c]))if(x.sample)del(c,x.id);if(me&&!S.people[me])me="";b.textContent="Apagar exemplos";delete b.dataset.sure;toast("Exemplos apagados")};
