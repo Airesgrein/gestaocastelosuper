@@ -1,6 +1,7 @@
 {
 const LV=[["diretor","Diretor"],["gerente_geral","Gerente geral"],["comprador","Comprador"],["gerente","Gerente"],["lider","Líder"],["coordenador","Coordenador"],["supervisor","Supervisor"],["colaborador","Colaborador"]];
 const LVN=Object.fromEntries(LV);
+const ROLE_COR={diretor:"#111111",gerente_geral:"#e4002b",comprador:"#7a3db8",gerente:"#1f4fbf",lider:"#1f7a3d",coordenador:"#c26a00",supervisor:"#0f7c8a",colaborador:"#9a9a9a"};
 const LOJAS=["F01","F03","F05","F07","F09","F11","Rede"];
 const LJN=l=>l==="F07"?"F07 · CD":l;
 const SET_PADRAO={rede:["Comercial","Administrativo","Operacional"],loja:["Gerência","Frente de caixa","Reposição","Açougue","Padaria"],cd:["Gerência","Expedição","CPD"]};
@@ -247,10 +248,14 @@ function vPeople(){
   const ps=people();
   const head=isManager?`<div class="filters"><button class="btn pri" id="bPerson">Nova pessoa</button><button class="btn" id="bImport">Importar planilha</button><button class="btn" id="bSetores">Setores</button></div><p class="sub">Só entra no app quem tem usuário e senha cadastrados aqui. Se alguém esquecer a senha, abra a ficha da pessoa e defina uma nova.</p>`:`<p class="sub">Só a gerência (diretores e gerente geral) cadastra pessoas e senhas.</p>`;
   if(!ps.length)return head+`<p class="empty">Cadastre a equipe: usuário e senha, cargo, loja, setor, a quem responde e o WhatsApp.</p>`;
-  return head+LV.map(([k,n])=>{const l=ps.filter(p=>p.role===k);if(!l.length)return"";
-    return `<h2 class="lvl-h">${n}</h2>`+l.map(p=>{const t=Object.values(S.tasks).filter(x=>x.ownerId===p.id&&(x.status==="afazer"||x.status==="andamento")),late=t.filter(isLate).length;
-    return `<div class="person"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta">${p.titulo?`<span>${esc(p.titulo)}</span>`:""}<span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.login?`<span>usuário: ${esc(p.login)}</span>`:`<span class="flag r">sem usuário: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}</div></div>
-    <button class="btn sm" data-seep="${esc(p.id)}">${t.length} aberta${t.length===1?"":"s"}${late?`, <span style="color:var(--red)">${late} atrasada${late===1?"":"s"}</span>`:""}</button></div>`}).join("")}).join("");
+  const ORD=["diretor","gerente_geral","coordenador","gerente","supervisor","comprador","lider","colaborador"];
+  const areaOf=p=>nivel(p.loja)==="rede"?(setCfg().rede.includes(p.setor)?p.setor:"Sem setor"):"Operacional";
+  const areas=[...setCfg().rede,"Sem setor"],lojaRank=l=>{const i=LOJAS.indexOf(l||"Rede");return l==="Rede"||!l?-1:i};
+  return head+areas.map(ar=>{const l=ps.filter(p=>areaOf(p)===ar).sort((x,y)=>ORD.indexOf(x.role)-ORD.indexOf(y.role)||lojaRank(x.loja)-lojaRank(y.loja)||String(x.name).localeCompare(String(y.name),"pt"));if(!l.length)return"";
+    return `<h2 class="lvl-h">${esc(ar)} <small class="sub">${l.length}</small></h2>`+l.map(p=>{const t=Object.values(S.tasks).filter(x=>x.ownerId===p.id&&(x.status==="afazer"||x.status==="andamento")),late=t.filter(isLate).length;
+    return `<div class="person" style="border-left:6px solid ${ROLE_COR[p.role]||"var(--line)"};padding-left:12px"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta"><span class="rl" style="color:${ROLE_COR[p.role]||"inherit"}">${esc(p.titulo||LVN[p.role]||"")}</span><span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.login?`<span>usuário: ${esc(p.login)}</span>`:`<span class="flag r">sem usuário: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}</div></div>
+    <button class="btn sm" data-seep="${esc(p.id)}">${t.length} aberta${t.length===1?"":"s"}${late?`, <span style="color:var(--red)">${late} atrasada${late===1?"":"s"}</span>`:""}</button></div>`}).join("")}).join("")
+    +`<p class="sub" style="margin-top:18px">${ORD.map(k=>[k,LVN[k]]).map(([k,n])=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><i style="width:12px;height:12px;background:${ROLE_COR[k]};display:inline-block"></i>${n}</span>`).join("")}</p>`;
 }
 
 function view(){const h=location.hash.slice(1);return NAV.some(n=>n[0]===h)?h:"meudia"}

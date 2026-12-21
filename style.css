@@ -125,3 +125,4 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(2){border:0}.stat:nth-child(3){padding-left:0;border-top:1px solid var(--line)}.stat:nth-child(4){border-top:1px solid var(--line)}
 .row,.card{grid-template-columns:60px minmax(0,1fr)}.day b{font-size:30px}.row>.st,.card>.st{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.st>*{flex:1 1 140px}.two{grid-template-columns:minmax(0,1fr)}.top .acts{width:100%}.top .acts .btn{flex:1}}
+.rl{font-weight:700}
