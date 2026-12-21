@@ -329,7 +329,7 @@ function vGoals(){
   const prop=l.filter(g=>g.status==="proposta"),act=l.filter(g=>g.status==="ativa").sort((a,b)=>String(a.fim).localeCompare(b.fim)),off=l.filter(g=>g.status==="recusada");
   const grp=(c,h,x)=>x.length?`<section class="grp ${c}"><h2><span>${h}</span><span>${x.length}</span></h2>${x.map(goalRow).join("")}</section>`:"";
   return `<p class="hello">Metas</p><p class="sub">Toda meta tem número, responsável e data. Só a diretoria cria e altera metas. O gerente de cada loja lança o resultado do dia, e a diretoria confere e corrige. O 5W2H da semana precisa estar ligado a pelo menos uma meta.</p>
-  ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button></div>`:""}
+  ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>`:""}
   <div class="chips" role="group" aria-label="Mostrar metas">${[["minhas","Minhas"],["equipe","Minha equipe"],["todas","Todas"]].map(([k,n])=>`<button class="chip" data-gf="${k}" aria-pressed="${GF===k}">${n}</button>`).join("")}</div>`
   +(grp("wait","Esperando validação",prop)+grp("","Metas ativas",act)+grp("late","Devolvidas",off)||`<p class="empty">Nenhuma meta aqui ainda.${GF!=="todas"?" Veja em Todas.":""}</p>`)
   +`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`;
@@ -376,6 +376,50 @@ function feedForm(g){
     if(!fix&&(d.d<ont||d.d>today())){toast("Lance só o dia de hoje ou de ontem.");return false}
     if(!fix&&(g.real||{})[d.d]!==undefined){toast("Esse dia já foi lançado. Peça para a diretoria corrigir.");return false}
     put("goals",{...g,real:{...(g.real||{}),[d.d]:v},realBy:{...(g.realBy||{}),[d.d]:me}});toast("Resultado lançado")});
+}
+
+/* importar metas de uma planilha (colar do Excel ou arquivo .csv) */
+const GCOLS={tipo:["tipo","meta"],loja:["loja","unidade","filial"],setor:["setor"],valor:["valor","valor da meta","meta (r$)"],pct:["% quebra","%","percentual","% de quebra"],de:["de","inicio","início","data inicial"],ate:["ate","até","fim","data final"],resp:["responsavel","responsável","usuario","usuário"],nome:["nome"]};
+const dateOf=v=>{const t=String(v||"").trim();let m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(m){const y=m[3].length===2?"20"+m[3]:m[3];return y+"-"+pad(+m[2])+"-"+pad(+m[1])}m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+"-"+m[2]+"-"+m[3];if(/^\d{5}$/.test(t)){const d=new Date(Date.UTC(1899,11,30)+(+t)*864e5);return d.toISOString().slice(0,10)}return""};
+function parseGoals(txt){
+  txt=String(txt||"").replace(/^\uFEFF/,"").replace(/\r/g,"");const lines=txt.split("\n").filter(l=>l.trim());if(lines.length<2)return{rows:[],err:"Cole o cabeçalho e pelo menos uma linha."};
+  const sep=lines[0].includes("\t")?"\t":lines[0].split(";").length>lines[0].split(",").length?";":",";
+  const split=l=>{const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===sep&&!q){out.push(cur);cur=""}else cur+=c}out.push(cur);return out.map(x=>x.trim())};
+  const head=split(lines[0]).map(nrm),idx={};
+  for(const k in GCOLS)idx[k]=head.findIndex(h=>GCOLS[k].some(n=>h===nrm(n)));
+  if(idx.tipo<0||idx.loja<0||idx.de<0||idx.ate<0)return{rows:[],err:"A primeira linha precisa ter as colunas Tipo, Loja, Valor, De e Até."};
+  const g=(r,k)=>idx[k]>=0?(r[idx[k]]||""):"";
+  const tipoOf=v=>{const t=nrm(v);if(!t)return"";const f=GT.find(x=>nrm(x[1])===t||x[0]===t||nrm(x[1]).startsWith(t)||t.startsWith(nrm(x[1]).split(" ")[0]));return f?f[0]:t.startsWith("lucr")?"lucratividade":t.startsWith("cliente")?"clientes":t.startsWith("ticket")?"ticket":t.startsWith("sacola")?"sacola":t.startsWith("despesa")?"despesa":""};
+  const lojaOf=v=>{const t=String(v||"").toUpperCase().replace(/\s/g,"");if(!t||t.startsWith("REDE")||t==="TODAS")return"";const m=t.match(/^F?0*(\d{1,2})/);if(m){const c="F"+String(+m[1]).padStart(2,"0");if(LOJAS.includes(c)&&c!=="F07")return c}return null};
+  const who=v=>{const t=nrm(v);if(!t)return"";const p=Object.values(S.people).find(p=>normLogin(p.login)===normLogin(v)||nrm(p.name)===t||nrm(p.name).startsWith(t+" "));return p?p.id:null};
+  const rows=lines.slice(1).map(l=>{const r=split(l),e=[];
+    const o={tipo:tipoOf(g(r,"tipo")),loja:lojaOf(g(r,"loja")),setor:g(r,"setor"),valor:parseNum(g(r,"valor")),pct:parseNum(g(r,"pct")),de:dateOf(g(r,"de")),ate:dateOf(g(r,"ate")),resp:who(g(r,"resp")),nome:g(r,"nome"),tipoTxt:g(r,"tipo"),lojaTxt:g(r,"loja")};
+    if(!o.tipo)e.push("tipo não reconhecido: "+(o.tipoTxt||"vazio"));if(o.loja===null)e.push("loja não reconhecida: "+o.lojaTxt);
+    if(o.tipo==="quebra"){if(!(o.pct>0))o.pct=2}else if(!(o.valor>0))e.push("sem valor da meta");
+    if(!o.de||!o.ate)e.push("datas De e Até (dd/mm/aaaa)");else if(o.ate<o.de)e.push("Até antes de De");
+    if(o.tipo==="sacola"&&!o.setor)e.push("sacola precisa do setor");if(o.resp===null)e.push("responsável não encontrado");
+    if(!o.resp&&o.loja){const gm=people().find(p=>p.role==="gerente"&&p.loja===o.loja);if(gm)o.resp=gm.id}
+    o.e=e;return o});
+  return{rows};
+}
+function goalImportForm(){
+  if(!isDir()){toast("Só a diretoria importa metas.");return}
+  let parsed={rows:[]};
+  dlg.innerHTML=`<form class="f"><h3>Importar metas</h3>
+  <p class="sub">Use a planilha <b>modelo-metas.xlsx</b>. No Excel, selecione o cabeçalho e as linhas, copie e cole abaixo (ou salve como CSV e escolha o arquivo). Colunas: <b>Tipo, Loja, Setor, Valor, % quebra, De, Até, Responsável, Nome</b>. Sem responsável, fica o gerente da loja. Quebra usa o % (2% se vazio).</p>
+  <textarea id="gImpTxt" rows="7" placeholder="Tipo&#9;Loja&#9;Setor&#9;Valor&#9;% quebra&#9;De&#9;Até&#9;Responsável&#9;Nome"></textarea>
+  <input type="file" id="gImpFile" accept=".csv,.txt,text/csv,text/plain" aria-label="Arquivo CSV">
+  <div id="gImpPrev"></div><p class="err" id="gImpErr" role="alert" style="color:var(--red);font-weight:600;margin:0"></p>
+  <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri" id="gImpGo" disabled>Importar</button></div></div></form>`;
+  dlg.showModal();const f=dlg.querySelector("form");f.querySelector("[data-x]").onclick=()=>dlg.close();
+  const show=()=>{parsed=parseGoals($("#gImpTxt").value);$("#gImpErr").textContent=parsed.err||"";const r=parsed.rows,ok=r.filter(o=>!o.e.length),bad=r.filter(o=>o.e.length);
+    $("#gImpPrev").innerHTML=r.length?`<p class="sub"><b>${ok.length}</b> meta(s) prontas${bad.length?`, <b style="color:var(--red)">${bad.length} com problema</b> (não entram)`:""}.</p><div class="scroll" style="max-height:240px;overflow:auto"><table class="lt"><tbody>${r.map(o=>`<tr><td>${esc(GTN[o.tipo]?.[1]||o.tipoTxt)}</td><td>${esc(o.loja?LJN(o.loja):"Rede")}${o.setor?" · "+esc(o.setor):""}</td><td class="n">${o.tipo==="quebra"?esc(String(o.pct).replace(".",","))+"%":esc(fmtVal(o.valor,GTN[o.tipo]?.[2]||""))}</td><td>${o.e.length?`<span class="flag r">${esc(o.e.join("; "))}</span>`:esc(fmt(o.de)+" a "+fmt(o.ate))}</td></tr>`).join("")}</tbody></table></div>`:"";
+    $("#gImpGo").disabled=!ok.length};
+  $("#gImpTxt").addEventListener("input",show);
+  $("#gImpFile").onchange=e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{let t=String(rd.result||"");if(/\uFFFD/.test(t)){const r2=new FileReader();r2.onload=()=>{$("#gImpTxt").value=String(r2.result||"");show()};r2.readAsText(file,"windows-1252");return}$("#gImpTxt").value=t;show()};rd.readAsText(file,"utf-8")};
+  f.addEventListener("submit",e=>{e.preventDefault();const ok=parsed.rows.filter(o=>!o.e.length);if(!ok.length)return;
+    for(const o of ok){const t=GTN[o.tipo];put("goals",{id:uid(),tipo:o.tipo,titulo:o.nome,loja:o.loja,setor:o.tipo==="sacola"?o.setor:"",categoria:"",alvo:o.tipo==="quebra"?0:o.valor,pctVenda:o.tipo==="quebra"?o.pct:0,unidade:t[2],dir:t[4],agg:t[3],ownerId:o.resp||"",inicio:o.de,fim:o.ate,status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}},true)}
+    dlg.close();render();toast(ok.length+" meta(s) importada(s)")});
 }
 
 /* 5W2H da semana */
@@ -912,7 +956,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.exok){del("tasks",d.exok);toast("Tarefa excluída")}
   else if(d.exno){const t=S.tasks[d.exno];if(t)put("tasks",{...t,status:"afazer",due:t.due<today()?today():t.due,excReason:"",hist:hist(t,"mantida")});toast("Tarefa mantida")}
   else if(b.id==="bSkipBlock"){skipBlock=true;render()}
-  else if(b.id==="bGoal")goalForm();else if(d.gedit)goalForm(d.gedit);else if(d.gf){GF=d.gf;render()}
+  else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(d.gedit)goalForm(d.gedit);else if(d.gf){GF=d.gf;render()}
   else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
