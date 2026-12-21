@@ -3,7 +3,7 @@ const LV=[["diretor","Diretor"],["gerente_geral","Gerente geral"],["comprador","
 const LVN=Object.fromEntries(LV);
 const LOJAS=["F01","F03","F05","F07","F09","F11","Rede"];
 const LJN=l=>l==="F07"?"F07 · CD":l;
-const SETORES=["Gerência","Comercial","Frente de caixa","Reposição","Padaria","Açougue"];
+const SETORES=["Gerência","Administrativo","Comercial","Operação","Frente de caixa","Reposição","Padaria","Açougue"];
 const CARTEIRAS=["Açougue","Perecíveis e padaria","Frente de caixa","Indústria (fornecedores diretos)"];
 const LOJAS_META=["F01","F03","F05","F09","F11"];
 const ST=[["afazer","A fazer"],["andamento","Em andamento"],["aguardando","Aguardando aprovação"],["concluida","Concluída"]];
@@ -28,7 +28,7 @@ function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clea
 const rank=r=>LV.findIndex(l=>l[0]===r);
 const people=()=>Object.values(S.people).sort((a,b)=>rank(a.role)-rank(b.role)||String(a.name).localeCompare(String(b.name),"pt"));
 const pName=id=>S.people[id]?.name||"Sem responsável";
-const pLabel=p=>p.name+" · "+(LVN[p.role]||"")+(p.loja?" "+LJN(p.loja):"");
+const pLabel=p=>p.name+" · "+(p.titulo||LVN[p.role]||"")+(p.loja?" "+LJN(p.loja):"");
 const isLate=t=>(t.status==="afazer"||t.status==="andamento")&&okDate(t.due)&&t.due<today();
 const approverOf=t=>S.people[t.ownerId]?.managerId||"";
 function teamOf(id){const out=new Set([id]);let g=true;while(g){g=false;for(const p of Object.values(S.people))if(p.managerId&&out.has(p.managerId)&&!out.has(p.id)){out.add(p.id);g=true}}return out}
@@ -245,7 +245,7 @@ function vPeople(){
   if(!ps.length)return head+`<p class="empty">Cadastre a equipe: usuário e senha, cargo, loja, setor, a quem responde e o WhatsApp.</p>`;
   return head+LV.map(([k,n])=>{const l=ps.filter(p=>p.role===k);if(!l.length)return"";
     return `<h2 class="lvl-h">${n}</h2>`+l.map(p=>{const t=Object.values(S.tasks).filter(x=>x.ownerId===p.id&&(x.status==="afazer"||x.status==="andamento")),late=t.filter(isLate).length;
-    return `<div class="person"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta"><span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.login?`<span>usuário: ${esc(p.login)}</span>`:`<span class="flag r">sem usuário: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}</div></div>
+    return `<div class="person"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta">${p.titulo?`<span>${esc(p.titulo)}</span>`:""}<span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.login?`<span>usuário: ${esc(p.login)}</span>`:`<span class="flag r">sem usuário: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}</div></div>
     <button class="btn sm" data-seep="${esc(p.id)}">${t.length} aberta${t.length===1?"":"s"}${late?`, <span style="color:var(--red)">${late} atrasada${late===1?"":"s"}</span>`:""}</button></div>`}).join("")}).join("");
 }
 
@@ -361,7 +361,7 @@ function parseSheet(txt){
   const head=split(lines[0]).map(nrm),idx={};
   for(const k in COLS)idx[k]=head.findIndex(h=>COLS[k].some(n=>h===n||h.startsWith(n)));
   if(idx.name<0||idx.login<0)return{rows:[],err:"A primeira linha precisa ter pelo menos as colunas Nome e Usuário."};
-  const roleOf=v=>{const t=nrm(v);if(!t)return"colaborador";const f=LV.find(([k,n])=>nrm(n)===t||k===t.replace(/\s+/g,"_"));if(f)return f[0];if(t.includes("geral"))return"gerente_geral";for(const[k,n]of LV)if(t.startsWith(nrm(n).slice(0,5)))return k;return null};
+  const roleOf=v=>{const t=nrm(v);if(!t)return"colaborador";const f=LV.find(([k,n])=>nrm(n)===t||k===t.replace(/\s+/g,"_"));if(f)return f[0];if(t.includes("gerente geral"))return"gerente_geral";for(const[k,n]of LV)if(k!=="gerente_geral"&&t.startsWith(nrm(n).slice(0,5)))return k;return null};
   const lojaOf=v=>{const t=String(v||"").toUpperCase().replace(/\s/g,"");if(!t)return"";const m=t.match(/^F?0*(\d{1,2})/);if(t.startsWith("REDE"))return"Rede";if(m){const c="F"+String(+m[1]).padStart(2,"0");if(LOJAS.includes(c))return c}return null};
   const setorOf=v=>{const t=nrm(v);if(!t)return"";if(t.includes("caixa"))return"Frente de caixa";if(t.includes("repos"))return"Reposição";const f=SETORES.find(x=>nrm(x)===t||nrm(x).startsWith(t)||t.startsWith(nrm(x).split(" ")[0]));return f||null};
   const cartOf=v=>{const t=nrm(v);if(!t)return"";return CARTEIRAS.find(x=>nrm(x).startsWith(t.slice(0,5)))||null};
@@ -369,7 +369,7 @@ function parseSheet(txt){
   const rows=lines.slice(1).map(l=>{const r=split(l),e=[],w=[];
     const o={name:g(r,"name"),login:normLogin(g(r,"login")),password:g(r,"password"),roleTxt:g(r,"role"),role:roleOf(g(r,"role")),loja:lojaOf(g(r,"loja")),setor:setorOf(g(r,"setor")),chefe:g(r,"chefe"),phone:g(r,"phone"),carteira:cartOf(g(r,"carteira"))};
     if(!o.name)e.push("sem nome");if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(o.login))e.push("usuário inválido");
-    if(o.password&&o.password.length<6)e.push("senha com menos de 6");if(o.role===null){w.push("cargo \""+o.roleTxt+"\" virou Colaborador");o.role="colaborador"}
+    if(o.password&&o.password.length<6)e.push("senha com menos de 6");if(o.role===null){w.push("cargo "+o.roleTxt+" conta como Colaborador");o.role="colaborador"}
     if(o.loja===null){w.push("loja em branco");o.loja=""}if(o.setor===null){w.push("setor em branco");o.setor=""}if(o.carteira===null)o.carteira="";
     o.e=e;o.w=w;return o}).filter(o=>o.name||o.login);
   const seen={};for(const o of rows){if(seen[o.login])o.e.push("usuário repetido");seen[o.login]=1}
@@ -395,12 +395,12 @@ function importForm(){
     const go=$("#impGo");go.disabled=true;let n=0,logins=0,fail=[];
     const byLogin={};for(const p of Object.values(S.people))if(p.login)byLogin[normLogin(p.login)]=p.id;
     for(const o of ok)if(!byLogin[o.login])byLogin[o.login]=uid();
-    const findBoss=c=>{const t=normLogin(c);if(!t)return"";if(byLogin[t])return byLogin[t];const nn=nrm(c);const byName=ok.find(x=>nrm(x.name)===nn);if(byName)return byLogin[byName.login];const p=Object.values(S.people).find(x=>nrm(x.name)===nn);return p?p.id:""};
+    const findBoss=c=>{const t=normLogin(c);if(!t)return"";if(byLogin[t])return byLogin[t];const nn=nrm(c),hit=x=>nrm(x.name)===nn||nrm(x.name).startsWith(nn+" ");const byName=ok.find(hit);if(byName)return byLogin[byName.login];const p=Object.values(S.people).find(hit);return p?p.id:""};
     for(const o of ok){
       $("#impProg").textContent=`Cadastrando ${n+1} de ${ok.length}…`;
       if(o.password&&mode==="db"){try{await B.users.set(o.login,o.password);logins++}catch(err){fail.push(o.name);continue}}
       const id=byLogin[o.login],old=S.people[id]||{};const boss=findBoss(o.chefe);
-      put("people",{...old,id,name:o.name,login:o.login,role:o.role,loja:o.loja||old.loja||"",setor:o.setor||old.setor||"",carteira:o.carteira||old.carteira||"",phone:o.phone||old.phone||"",managerId:boss&&boss!==id?boss:(old.managerId||"")},true);n++;
+      put("people",{...old,id,name:o.name,login:o.login,role:o.role,titulo:o.roleTxt&&nrm(o.roleTxt)!==nrm(LVN[o.role])?o.roleTxt:(old.titulo||""),loja:o.loja||old.loja||"",setor:o.setor||old.setor||"",carteira:o.carteira||old.carteira||"",phone:o.phone||old.phone||"",managerId:boss&&boss!==id?boss:(old.managerId||"")},true);n++;
     }
     render();dlg.close();
     toast(`${n} pessoa(s) cadastrada(s), ${logins} login(s) criado(s)`+(fail.length?`. Falhou: ${fail.slice(0,3).join(", ")}${fail.length>3?"…":""}`:""));
