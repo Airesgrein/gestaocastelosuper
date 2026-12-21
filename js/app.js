@@ -363,16 +363,46 @@ function goalRow(g){
   ${p.pct!==null?`<div class="meter ${STC[p.st]||""}"><i style="width:${Math.min(100,Math.max(0,p.pct))}%"></i></div>`:""}
   <div class="meta"><span>${esc(GTN[g.tipo]?.[1]||"")}</span>${Object.keys(g.diaria||{}).length?`<span class="tag">meta por dia</span>`:""}<span>Responsável: <em>${esc(pName(g.ownerId))}</em></span>${g.inicio?`<span>de ${esc(fmt(g.inicio))} a ${esc(fmt(g.fim))}</span>`:""}${flag}</div></div><div class="st">${side}</div></div>`;
 }
-// Metas de uma loja: as da loja toda soltas; as de departamento em grupos que abrem e fecham (categorias aparecem ao abrir).
+// Metas de uma loja, enxutas: as da loja toda numa tabela; cada departamento é um bloco que abre e fecha,
+// com uma tabela de categorias (meta, realizado, ritmo) e um botão só para lançar o dia de todas as categorias.
+const pctTxt=p=>p&&p.ritmo!==null?`<b class="${STC[p.st]}">${String(Math.round(p.ritmo))}%</b>`:`<span class="sub">–</span>`;
+function goalTable(l){
+  const by={};for(const g of l)(by[g.tipo]=by[g.tipo]||[]).push(g);const tipos=Object.keys(by).sort((a,b)=>tipoIdx(a)-tipoIdx(b));
+  return `<table class="lt gt"><thead><tr><th>${tipos.length===1&&l.some(g=>g.categoria)?esc(GTN[tipos[0]]?.[1]||""):"Indicador"}</th><th class="n">${l.every(g=>g.dir==="<")?"Limite":"Meta"}</th><th class="n">Realizado</th><th class="n" title="Comparado ao que já devia ter sido feito até o último dia lançado">Ritmo</th></tr></thead><tbody>`
+  +tipos.map(t=>(tipos.length>1&&by[t].some(g=>g.categoria)?`<tr class="gth"><td colspan="4">${esc(GTN[t]?.[1]||t)}</td></tr>`:"")+by[t].sort((a,b)=>String(a.categoria||"").localeCompare(b.categoria||"")||String(a.fim).localeCompare(b.fim)).map(g=>{const p=goalProg(g),u=g.unidade||GTN[g.tipo]?.[2]||"";
+    return `<tr data-gedit="${esc(g.id)}"><td><span class="gc">${esc(g.categoria||g.titulo||GTN[g.tipo]?.[1]||"Meta")}</span>${g.tipo==="quebra"&&g.pctVenda?` <span class="sub">${esc(String(g.pctVenda).replace(".",","))}%</span>`:""}</td><td class="n">${esc(fmtVal(p.alvo,u))}</td><td class="n">${esc(fmtVal(p.real,u))}</td><td class="n">${pctTxt(p)}</td></tr>`}).join("")).join("")+`</tbody></table>`;
+}
+const commonInfo=l=>{const per=[...new Set(l.map(g=>g.inicio+"|"+g.fim))],own=[...new Set(l.map(g=>g.ownerId||""))];
+  return [per.length===1&&l[0].inicio?"de "+fmt(l[0].inicio)+" a "+fmt(l[0].fim):"",own.length===1&&own[0]?"responsável "+pName(own[0]):""].filter(Boolean).join(" · ")};
 function storeGoals(loja,l,myDep,showOthers){
-  const top=l.filter(g=>!depKey(g.setor)).sort((a,b)=>tipoIdx(a.tipo)-tipoIdx(b.tipo));
+  const top=l.filter(g=>!depKey(g.setor));
   const by={};for(const g of l){const k=depKey(g.setor);if(k)(by[k]=by[k]||{raw:g.setor,l:[]}).l.push(g)}
   let ks=Object.keys(by).sort((a,b)=>depOrder(a)-depOrder(b));
   if(myDep)ks=ks.filter(k=>k===myDep||showOthers).sort((a,b)=>(b===myDep)-(a===myDep));
-  const box=k=>{const x=by[k],dk="g|"+loja+"|"+k,mine=k===myDep;
-    const rows=x.l.sort((a,b)=>tipoIdx(a.tipo)-tipoIdx(b.tipo)||String(a.categoria).localeCompare(b.categoria||"")).map(goalRow).join("");
-    return `<details class="dep${mine?" mine":""}" data-dk="${esc(dk)}" ${dOpen(dk,mine)?"open":""}><summary><span class="dn">${esc(depName(k,x.raw))}${mine?` <span class="tag">meu departamento</span>`:""}</span><span class="sub">${x.l.length} meta${x.l.length>1?"s":""} · toque para ver as categorias</span>${sumLines(x.l)}</summary>${rows}</details>`};
-  return (top.length?`<section class="grp"><h2><span>Loja toda</span><span>${top.length}</span></h2>${top.map(goalRow).join("")}</section>`:"")+ks.map(box).join("");
+  const feedBtn=(x,key)=>{const f=x.filter(g=>g.status==="ativa"&&canFeed(g));return f.length?`<button class="btn sm ok" data-gfeedm="${esc(key)}">Lançar o dia${f.length>1?` (${f.length} ${f.some(g=>g.categoria)?"categorias":"metas"})`:""}</button>`:""};
+  const box=k=>{const x=by[k],dk="g|"+loja+"|"+k,mine=k===myDep,s=depSum(x.l)[0],ci=commonInfo(x.l);
+    return `<details class="dep${mine?" mine":""}" data-dk="${esc(dk)}" ${dOpen(dk,mine)?"open":""}><summary><span class="dn">${esc(depName(k,x.raw))}${mine?` <span class="tag">meu</span>`:""}</span>
+    <span class="dl">${s&&s.p?`${esc(GTN[s.t]?.[1]||"")}: ${esc(fmtVal(s.p.real,s.u))} de ${esc(fmtVal(s.p.alvo,s.u))} · ${pctTxt(s.p)}`:`${x.l.length} metas`}</span>
+    ${s&&s.p&&s.p.pct!==null?`<div class="meter ${STC[s.p.st]||""}"><i style="width:${Math.min(100,Math.max(0,s.p.pct))}%"></i></div>`:""}</summary>
+    <div class="dtop"><span class="sub">${esc(ci)}</span>${feedBtn(x.l,loja+"|"+k)}</div>${goalTable(x.l)}</details>`};
+  return (top.length?`<div class="dep flat"><div class="dtop"><span class="dn">Loja toda</span>${feedBtn(top,loja+"|")}</div>${goalTable(top)}</div>`:"")+ks.map(box).join("");
+}
+// Lança o dia de várias metas de uma vez (todas as categorias de um departamento).
+function feedManyForm(key){
+  const[loja,k]=key.split("|"),fix=canFixFeed(),ont=addDays(today(),-1);
+  const l=Object.values(S.goals).filter(g=>g.status==="ativa"&&(g.loja||"Rede")===loja&&depKey(g.setor)===k&&inMonth(g,metaMonth)&&canFeed(g)).sort((a,b)=>tipoIdx(a.tipo)-tipoIdx(b.tipo)||String(a.categoria||"").localeCompare(b.categoria||""));
+  if(!l.length)return;const d0=fix?today():ont;
+  const rows=day=>l.map(g=>{const v=(g.real||{})[day],lock=!fix&&v!==undefined;return `<label class="fm"><span>${esc(g.categoria||GTN[g.tipo]?.[1]||"Meta")}${l.some(x=>x.tipo!==g.tipo)?` <span class="sub">· ${esc(GTN[g.tipo]?.[1]||"")}</span>`:""}</span><input name="v_${esc(g.id)}" inputmode="decimal" placeholder="${esc(g.unidade||"")}" value="${v!==undefined?esc(String(v).replace(".",",")):""}" ${lock?"disabled":""}></label>`}).join("");
+  openForm(`<form class="f"><h3>Lançar o dia</h3><p class="sub">${esc(LJN(loja))}${k?" · "+esc(depName(k)):""} · só o número deste dia, não o acumulado</p>
+  <label>Dia<input type="date" name="d" id="fmDay" required value="${d0}" max="${today()}" ${fix?"":`min="${ont}"`}></label>
+  ${fix?"":`<p class="sub">Você lança hoje ou ontem. O que já foi lançado aparece travado; só a diretoria corrige.</p>`}
+  <div id="fmRows" class="fmrows">${rows(d0)}</div>${actions(false)}</form>`,
+  d=>{if(!fix&&(d.d<ont||d.d>today())){toast("Lance só o dia de hoje ou de ontem.");return false}
+    let n=0;for(const g of l){const raw=d["v_"+g.id];if(raw===undefined||String(raw).trim()==="")continue;const v=parseNum(raw);if(v===null)continue;
+      if(!fix&&(g.real||{})[d.d]!==undefined)continue;if((g.real||{})[d.d]===v)continue;
+      put("goals",{...g,real:{...(g.real||{}),[d.d]:v},realBy:{...(g.realBy||{}),[d.d]:me}},true);n++}
+    if(!n){toast("Nada novo para lançar.");return false}render();toast(n+" resultado(s) lançado(s)")});
+  const di=$("#fmDay");if(di)di.addEventListener("change",()=>{if(okDate(di.value))$("#fmRows").innerHTML=rows(di.value)});
 }
 let GL=null,GLme=null,GO=false;
 function vGoals(){
@@ -1052,7 +1082,7 @@ $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.s
 const main=$("#main");
 main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   const gp=e.target.closest("[data-goplan]");if(gp){e.preventDefault();PL.pid=me;PL.week=gp.dataset.goplan;location.hash="semana";render();scrollTo(0,0);return}
-  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if(d.edit)taskForm(d.edit);else if(d.scope){F.scope=d.scope;render()}
   else if(d.meet!==undefined){if(openMeet)saveTrans();openMeet=d.meet||null;sugg=[];render();scrollTo(0,0)}
   else if(d.emeet)meetForm(d.emeet);else if(d.addt)taskForm(null,d.addt);
@@ -1075,7 +1105,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.exno){const t=S.tasks[d.exno];if(t)put("tasks",{...t,status:"afazer",due:t.due<today()?today():t.due,excReason:"",hist:hist(t,"mantida")});toast("Tarefa mantida")}
   else if(b.id==="bSkipBlock"){skipBlock=true;render()}
   else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(b.id==="bGoalDedup")goalDedup();else if(d.gedit)goalForm(d.gedit);else if(d.gm){const x=pd(metaMonth+"-01");x.setMonth(x.getMonth()+(+d.gm));metaMonth=iso(x).slice(0,7);render()}else if(b.id==="bGoalOthers"){GO=!GO;render()}
-  else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}
+  else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}else if(d.gfeedm)feedManyForm(d.gfeedm);
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
   else if(b.id==="plAdd")planItems(it=>it.concat([newItem()]));

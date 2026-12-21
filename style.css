@@ -148,9 +148,9 @@ h1{color:var(--navy)}
 .row .meter.g i{background:var(--ok)}.row .meter.y i{background:#e8a400}.row .meter.r i{background:var(--red)}
 details.dep{border:1px solid var(--line);border-left:5px solid var(--navy);background:var(--bg);margin:12px 0;padding:0 12px}
 details.dep.mine{border-left-color:var(--ok)}
-details.dep>summary{cursor:pointer;list-style:none;padding:12px 0;display:grid;gap:4px}
+details.dep>summary{cursor:pointer;list-style:none;padding:10px 0;display:grid;gap:2px}
 details.dep>summary::-webkit-details-marker{display:none}
-details.dep>summary .dn{font-weight:800;font-size:18px}
+details.dep>summary .dn,.dep .dn{font-weight:800;font-size:17px}
 details.dep>summary .dn::before{content:"▸ ";color:var(--navy)}
 details.dep[open]>summary .dn::before{content:"▾ "}
 details.dep>summary .sub{font-size:13px}
@@ -161,3 +161,11 @@ details.dep[open]>summary{border-bottom:1px solid var(--line)}
 details.pdep{margin:6px 0;border-left:4px solid var(--navy);padding-left:10px}
 details.pdep>summary{cursor:pointer;font-weight:700;padding:6px 0}
 .pgh{font-weight:700;margin:12px 0 4px;font-size:14px;color:var(--navy)}
+details.dep>summary .dl{font-size:14px}details.dep>summary .meter{height:5px;background:var(--soft);max-width:none}details.dep>summary .meter i{display:block;height:100%;background:var(--ok)}
+details.dep>summary .meter.y i{background:#e8a400}details.dep>summary .meter.r i{background:var(--red)}
+.dep.flat{border:1px solid var(--line);border-left:5px solid var(--navy);margin:12px 0;padding:10px 12px}
+.dtop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0 0}
+.lt.gt{margin-top:6px;font-size:14px}.lt.gt th{padding:6px 4px;font-size:12px}.lt.gt td{padding:8px 4px}.lt.gt tr[data-gedit]{cursor:pointer}.lt.gt tr[data-gedit]:hover{background:var(--soft)}
+.lt.gt td:first-child{width:42%}.lt.gt .gc{font-weight:600}.lt.gt tr.gth td{font-weight:800;color:var(--navy);padding-top:12px;font-size:13px}
+.lt b.g{color:var(--ok)}.lt b.y,.dl b.y{color:var(--warn)}.dl b.g{color:var(--ok)}.dl b.r{color:var(--red)}
+.fmrows{display:grid;gap:6px;margin:8px 0}.fm{display:grid!important;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:8px;font-weight:600}.fm input{text-align:right}
