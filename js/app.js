@@ -11,7 +11,7 @@ const setores=l=>{const c=setCfg();return l===undefined?[...new Set([...c.rede,.
 const setOpts=(loja,cur)=>{const l=setores(loja);return opt("","—",cur)+(cur&&!l.includes(cur)?opt(cur,cur,cur):"")+l.map(x=>opt(x,x,cur)).join("")};
 const CARTEIRAS=["Açougue","Perecíveis e padaria","Frente de caixa","Indústria (fornecedores diretos)"];
 const LOJAS_META=["F01","F03","F05","F09","F11"];
-const ST=[["afazer","A fazer"],["andamento","Em andamento"],["aguardando","Aguardando aprovação"],["concluida","Concluída"]];
+const ST=[["afazer","A fazer"],["andamento","Fazendo"],["aguardando","Feito, esperando o chefe"],["concluida","Feito e aprovado"]];
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],SEM=["dom","seg","ter","qua","qui","sex","sáb"];
 const S={people:{},meetings:{},tasks:{},agendas:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{}};
 const AG={pid:"",date:"",busy:false,ctl:null};let metaMonth="";
@@ -92,7 +92,7 @@ function vLojas(){
 function taskRow(t,small){
   const p=S.people[t.ownerId],m=S.meetings[t.meetingId],wa=waLink(t);
   let side="";
-  if(t.status==="afazer"||t.status==="andamento")side=`<select class="pill" data-st="${esc(t.id)}" data-s="${esc(t.status)}" aria-label="Andamento">${ST.slice(0,2).map(([k,n])=>`<option value="${k}" ${t.status===k?"selected":""}>${n}</option>`).join("")}</select><button class="btn sm ok" data-fin="${esc(t.id)}">Concluí</button>${isLate(t)&&wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}`;
+  if(t.status==="afazer"||t.status==="andamento")side=`<select class="pill" data-st="${esc(t.id)}" data-s="${esc(t.status)}" aria-label="Andamento">${ST.slice(0,2).map(([k,n])=>`<option value="${k}" ${t.status===k?"selected":""}>${n}</option>`).join("")}</select><button class="btn sm ok" data-fin="${esc(t.id)}">Feito</button>${t.ownerId===me?`<button class="btn sm" data-ck="adiar" data-t="${esc(t.id)}">Passar para outro dia</button><button class="btn sm" data-ck="excluir" data-t="${esc(t.id)}">Pedir exclusão</button>`:""}${isLate(t)&&wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}`;
   else if(t.status==="aguardando")side=canApprove(t)?`<button class="btn sm pri" data-apr="${esc(t.id)}">Aprovar</button><button class="btn sm" data-rej="${esc(t.id)}">Devolver</button>`:`<span class="flag b">Aguardando ${esc(approverOf(t)?pName(approverOf(t)):"aprovação")}</span>`;
   else if(t.status==="exclusao")side=canApprove(t)?`<button class="btn sm del" data-exok="${esc(t.id)}">Excluir</button><button class="btn sm" data-exno="${esc(t.id)}">Manter</button>`:`<span class="flag b">Pedido de exclusão com ${esc(approverOf(t)?pName(approverOf(t)):"a diretoria")}</span>`;
   else side=`<span class="flag g">Aprovada${t.approvedBy?" por "+esc(pName(t.approvedBy)):""}</span>`;
@@ -422,7 +422,7 @@ function vGoals(){
     :`<p class="empty">Nenhuma meta em ${esc(MESL(mo))}${loja!=="todas"?" para "+esc(loja==="Rede"?"a Rede":LJN(loja)):""}. Use as setas para ver outro mês.</p>`;
   return `<p class="hello">Metas</p><p class="sub">${intro}</p>
   ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>${goalDups().length?`<div class="warnbox"><b>Há ${goalDups().reduce((a,l)=>a+l.length-1,0)} meta(s) duplicada(s).</b> <button class="btn sm" id="bGoalDedup">Remover duplicadas</button> <span class="sub">Fica uma de cada, com todos os lançamentos.</span></div>`:""}`:""}
-  ${ctl}${body}`
+  ${howBox("metas")}${ctl}${body}`
   +`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`;
 }
 // A meta não é editada: para mudar, a diretoria exclui e lança de novo.
@@ -704,11 +704,11 @@ const escOf=pid=>Object.values(S.tasks).filter(t=>t.esc&&!t.escAck&&bossOf(t.own
 const hist=(t,a,m)=>[...(t.hist||[]),{d:today(),a,m:m||""}];
 function escalate(t,why){return bossOf(t.ownerId)?{esc:{date:today(),motivo:why},escAck:false}:{}}
 function checkDo(t,kind){
-  if(kind==="feito"){put("tasks",{...t,status:"aguardando",requestedAt:today(),returnNote:"",checkedOn:today(),hist:hist(t,"feito")});toast(bossOf(t.ownerId)?"Enviada para "+pName(bossOf(t.ownerId))+" aprovar":"Enviada para aprovação");return}
+  if(kind==="feito"){if(!bossOf(t.ownerId)){put("tasks",{...t,status:"concluida",approvedBy:t.ownerId,doneAt:today(),checkedOn:today(),hist:hist(t,"feito")});toast("Tarefa feita");return}put("tasks",{...t,status:"aguardando",requestedAt:today(),returnNote:"",checkedOn:today(),hist:hist(t,"feito")});toast("Feito! Enviada para "+pName(bossOf(t.ownerId))+" conferir");return}
   if(kind==="fazendo"){const n=(t.fazendoDias||0)+1;put("tasks",{...t,status:"andamento",due:today(),fazendoDias:n,checkedOn:today(),hist:hist(t,"fazendo"),...(n>=2?escalate(t,`Ficou ${n} dias em "Fazendo"`):{})});if(n>=2&&bossOf(t.ownerId))toast("Já são "+n+" dias fazendo: "+pName(bossOf(t.ownerId))+" foi avisado(a)");return}
   const amanha=kind==="adiar";
   openForm(`<form class="f"><h3>${amanha?"Passar para outro dia":"Pedir para excluir"}</h3><p class="sub">${esc(t.what)}</p>
-  ${amanha?`<label>Para qual dia<input type="date" name="d" required min="${today()}" value="${today()}"></label>`:""}
+  ${amanha?`<label>Para qual dia<input type="date" name="d" required min="${today()}" value="${addDays(today(),1)}"></label>`:""}
   <label>Motivo <small>obrigatório</small><input name="m" required minlength="5" maxlength="300"></label>${actions(false)}</form>`,
   d=>{const m=d.m.trim();if(m.length<5){toast("Escreva o motivo.");return false}
     if(amanha){const n=(t.adiada||0)+1;put("tasks",{...t,due:d.d,adiada:n,checkedOn:today(),hist:hist(t,"adiada",m),...(n>=2?escalate(t,`Passada ${n} vezes para frente. Último motivo: ${m}`):{})});toast(n>=2&&bossOf(t.ownerId)?"Passada "+n+" vezes: "+pName(bossOf(t.ownerId))+" foi avisado(a)":"Tarefa passada para "+fmt(d.d))}
@@ -750,7 +750,7 @@ function vBlock(b){
   if(b.checks.length)steps.push(`<section class="panel"><h3>Tarefas que já venceram (${b.checks.length})</h3><p class="sub">Diga o que aconteceu com cada uma: feita, ainda fazendo, passar para outro dia ou pedir para o seu chefe excluir.</p>${b.checks.map(checkRow).join("")}</section>`);
   if(b.esc.length)steps.push(`<section class="panel"><h3>Tarefas travadas da sua equipe (${b.esc.length})</h3><p class="sub">Converse com a pessoa e registre o que foi combinado.</p>${b.esc.map(t=>`<div class="row late">${dayCell(t.due)}<div><b>${esc(t.what)}</b><div class="meta"><span><em>${esc(pName(t.ownerId))}</em></span><span class="flag r">${esc(t.esc?.motivo||"")}</span></div></div><div class="st"><button class="btn sm pri" data-escack="${esc(t.id)}">Verifiquei</button></div></div>`).join("")}</section>`);
   if(b.plans.length)steps.push(`<section class="panel"><h3>5W2H da equipe esperando você (${b.plans.length})</h3><p class="sub">A semana já começou. Aprove ou devolva para liberar o seu app.</p>${b.plans.map(p=>`<div class="row wait">${dayCell(p.week)}<div><b>${esc(pName(p.personId))}</b><div class="meta"><span>semana de ${esc(wkLabel(p.week))}</span><span>${(p.items||[]).length} tarefas</span></div></div><div class="st"><button class="btn sm pri" data-openplan="${esc(p.id)}">Abrir e aprovar</button></div></div>`).join("")}</section>`);
-  return `<p class="hello">Antes de começar, ${esc(n)}</p><p class="sub">O app libera assim que estes pontos estiverem resolvidos.</p>${steps.join("")}
+  return `<p class="hello">Antes de começar, ${esc(n)}</p><p class="sub">O app libera assim que estes pontos estiverem resolvidos.</p>${howBox("block")}${steps.join("")}
   ${other?`<div class="acts" style="margin-top:20px"><button class="btn" id="bSkipBlock">Continuar só olhando (diretoria)</button></div>`:""}`;
 }
 
@@ -871,7 +871,14 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-mic]");if(
 
 function view(){const h=location.hash.slice(1);return h==="semana"||NAV.some(n=>n[0]===h)?h:"meudia"}
 // 5W2H da semana e lista de tarefas ficam na mesma aba, com dois botões no topo.
-const subTabs=v=>`<div class="chips seg" role="group" aria-label="Mostrar">${[["semana","5W2H da semana"],["tarefas","Tarefas"]].map(([k,n])=>`<a class="chip" href="#${k}" aria-current="${v===k?"page":"false"}">${n}</a>`).join("")}</div>`;
+// Explicação curta de como cada parte funciona (abre e fecha).
+const HOW={
+semana:["Como funciona o 5W2H",["Toda semana cada pessoa faz o seu 5W2H com pelo menos 3 tarefas, ligadas a uma meta da loja ou do departamento.","Para cada tarefa: o quê, por quê, onde, quem, quando (um dia da semana), como (o passo a passo) e quanto custa.","Pode falar no microfone e tocar em \"Montar as tarefas pela fala\", ou escrever à mão em \"+ Tarefa\". Tudo é salvo sozinho; o botão Salvar garante.","Depois toque em Enviar. O chefe aprova ou devolve com uma observação. Quem não tem chefe (diretoria) já fica valendo.","Aprovado, cada tarefa vai para o dia dela em Meu dia e em Tarefas.","Prazo: até sexta-feira para a semana seguinte. Sem o 5W2H aprovado, o app trava na segunda para a pessoa e para o chefe."]],
+tarefas:["Como funcionam as tarefas",["A fazer: ainda não começou. Fazendo: já começou e continua.","Feito: vai para o chefe conferir e aprovar. Quem não tem chefe já fica feito.","Passar para outro dia e Pedir exclusão pedem um motivo. A exclusão vai para o chefe decidir.","Todo dia, as tarefas de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe, que fica travado até conversar com a pessoa e registrar o combinado."]],
+metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Toque numa categoria para ver o dia a dia."]],
+block:["Por que o app travou",["O app abre quando o 5W2H da semana está aprovado e as tarefas vencidas têm resposta.","Chefe: também trava se tiver 5W2H da equipe esperando aprovação ou tarefa da equipe avisada (passada 2 vezes ou 2 dias em Fazendo).","A diretoria nunca trava."]]};
+const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
+const subTabs=v=>`<div class="chips seg" role="group" aria-label="Mostrar">${[["semana","5W2H da semana"],["tarefas","Tarefas"]].map(([k,n])=>`<a class="chip" href="#${k}" aria-current="${v===k?"page":"false"}">${n}</a>`).join("")}</div>`+howBox(v==="semana"?"semana":"tarefas");
 let GOT={};const loadedAll=()=>mode!=="db"||!!(GOT.people&&GOT.tasks&&GOT.plans&&GOT.ausencias&&GOT.goals);
 let ptrDown=false,pendR=false;
 addEventListener("pointerdown",()=>{ptrDown=true},true);
@@ -1103,7 +1110,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   if(d.edit)taskForm(d.edit);else if(d.scope){F.scope=d.scope;render()}
   else if(d.meet!==undefined){if(openMeet)saveTrans();openMeet=d.meet||null;sugg=[];render();scrollTo(0,0)}
   else if(d.emeet)meetForm(d.emeet);else if(d.addt)taskForm(null,d.addt);
-  else if(d.fin){const t=S.tasks[d.fin];put("tasks",{...t,status:"aguardando",requestedAt:today(),returnNote:""});toast(approverOf(t)?"Enviada para "+pName(approverOf(t))+" aprovar":"Enviada para aprovação")}
+  else if(d.fin){const t=S.tasks[d.fin];if(!approverOf(t)){put("tasks",{...t,status:"concluida",approvedBy:t.ownerId,doneAt:today(),hist:hist(t,"feito")});toast("Tarefa feita")}else{put("tasks",{...t,status:"aguardando",requestedAt:today(),returnNote:"",hist:hist(t,"feito")});toast("Feito! Enviada para "+pName(approverOf(t))+" conferir")}}
   else if(d.apr){const t=S.tasks[d.apr];put("tasks",{...t,status:"concluida",approvedBy:me,doneAt:today()});toast("Conclusão aprovada")}
   else if(d.rej)rejectForm(S.tasks[d.rej]);
   else if(b.id==="bPerson")personForm();else if(b.id==="bImport")importForm();else if(b.id==="bSetores")setoresForm();else if(d.eperson)personForm(d.eperson);
@@ -1147,7 +1154,7 @@ main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   if(d.mm||d.mr){const l=d.mm||d.mr,m=metaDoc(),L={...(m.lojas||{})};L[l]={...(L[l]||{}),[d.mm?"meta":"real"]:parseBRL(t.value)};metaSave({lojas:L});return}
   if(d.st){const x=S.tasks[d.st];if(x)put("tasks",{...x,status:t.value});return}
   if(t.id==="plP"){PL.pid=t.value;render();return}if(t.id==="plW"){PL.week=t.value;render();return}if(t.id==="pnMonth"){if(/^\d{4}-\d{2}$/.test(t.value))painelMonth=t.value;render();return}
-  if(d.pf){const v=t.tagName==="SELECT"?t.value:t.value.trim();const p=planDoc();planSave({items:(p.items||[]).map(i=>i.id===d.pi?{...i,[d.pf]:v}:i)},true);const pb=$("#plProb");if(pb)pb.innerHTML=probHTML(planDoc());return}
+  if(d.pf){const v=t.tagName==="SELECT"?t.value:t.value.trim();const p=planDoc();planSave({items:(p.items||[]).map(i=>i.id===d.pi?{...i,[d.pf]:v}:i)},true);return}
   if(d.pg){const p=planDoc(),g=new Set(p.goalIds||[]);t.checked?g.add(d.pg):g.delete(d.pg);planSave({goalIds:[...g]},true);const pb=$("#plProb");if(pb)pb.innerHTML=probHTML(planDoc());return}
   if(d.son!==undefined){sugg[+d.son].on=t.checked;render();return}
   if(d.sf){sugg[+d.i][d.sf]=t.value;return}

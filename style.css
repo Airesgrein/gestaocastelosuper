@@ -170,3 +170,5 @@ details.dep>summary .meter.y i{background:#e8a400}details.dep>summary .meter.r i
 .lt b.g{color:var(--ok)}.lt b.y,.dl b.y{color:var(--warn)}.dl b.g{color:var(--ok)}.dl b.r{color:var(--red)}
 .fmrows{display:grid;gap:6px;margin:8px 0}.fm{display:grid!important;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:8px;font-weight:600}.fm input{text-align:right}
 .pcard{margin:0 0 16px}.pcard h3 .flag{font-size:14px}.pitems{margin:8px 0 10px;padding-left:22px;display:grid;gap:4px}.savedat{align-self:center}
+.howto{margin:12px 0;border:1px solid var(--line);background:var(--soft);padding:0 12px}.howto>summary{cursor:pointer;font-weight:700;padding:10px 0;color:var(--brand-t)}.howto>summary::before{content:"ⓘ  "}.howto ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;font-size:15px}
+.row .st .btn.sm{white-space:normal}
