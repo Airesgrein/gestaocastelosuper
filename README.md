@@ -3,7 +3,7 @@
 App das tarefas das reuniões, agenda do dia e metas do Castelo Supermercados. Abre no navegador do celular e pode ser instalado na tela inicial, como um aplicativo (PWA).
 
 - **Telas:** Meu dia, Agenda, Tarefas (5W2H enxuto), Reuniões, Metas e Lojas, Equipe.
-- **Login:** cada pessoa entra com o próprio e-mail e uma senha. Só entra quem está cadastrado na aba Equipe com aquele e-mail (ou na lista de administradores).
+- **Login:** cada pessoa entra com um usuário e uma senha que a gerência cadastra na aba Equipe. Ninguém precisa de e-mail. Diretores, gerente geral e administradores criam logins e trocam senhas.
 - **Banco de dados:** Supabase, um só para o time inteiro, com atualização ao vivo entre os celulares.
 - **IA:** a função `ia` no Supabase chama o Claude para sugerir as tarefas da reunião e montar a agenda pela fala.
 - **Voz:** reconhecimento de voz do navegador (Chrome no Android). No iPhone, o microfone do teclado.
@@ -13,12 +13,12 @@ Sem o Supabase configurado, o app abre em **modo de demonstração**, com os dad
 ## Como ligar (uma vez)
 
 1. **Criar o projeto no Supabase** (supabase.com, plano gratuito), região São Paulo.
-2. **Criar o banco:** em *SQL Editor*, cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em *Run*. Depois rode, com o seu e-mail:
+2. **Criar o banco:** em *SQL Editor*, cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em *Run*. Depois rode, trocando `aires` pelo seu usuário:
    ```sql
-   insert into public.admins (email) values ('seu-email@exemplo.com');
+   insert into public.admins (login) values ('aires');
    ```
-3. **Login por senha sem confirmar e-mail:** em *Authentication > Sign In / Providers > Email*, desligue *Confirm email*. Assim a pessoa cria a senha e já entra. (O envio de e-mail grátis do Supabase é limitado a poucos por hora.)
-4. **Endereço do app para "Esqueci a senha":** em *Authentication > URL Configuration*, coloque o endereço do app em *Site URL*.
+3. **Criar o seu login:** em *Authentication > Users > Add user > Create new user*, use o e-mail `aires@castelo.app` (seu usuário + `@castelo.app`; é só um endereço interno, não recebe nada), a sua senha, e marque *Auto Confirm User*. Os logins do resto do time você cria pelo próprio app, na aba Equipe.
+4. **Publicar a função `usuarios`** (é ela que cria os logins e troca senhas): *Edge Functions > Deploy a new function*, nome `usuarios`, colando [`supabase/functions/usuarios/index.ts`](supabase/functions/usuarios/index.ts).
 5. **Ligar o app ao banco:** em *Settings > API*, copie o *Project URL* e a chave *anon public* para [`js/config.js`](js/config.js).
 6. **Ligar a IA:**
    - crie uma chave em console.anthropic.com e defina um limite de gasto mensal;

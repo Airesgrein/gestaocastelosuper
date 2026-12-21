@@ -18,13 +18,13 @@
 <section class="gate" id="gate" hidden>
   <div class="logo" aria-hidden="true">C</div>
   <h1>Castelo Tarefas</h1>
-  <p class="sub" id="gateSub">Entre com o e-mail que você passou para a gerência.</p>
+  <p class="sub" id="gateSub">Entre com o usuário e a senha que a gerência cadastrou para você.</p>
   <form id="gateForm" novalidate>
-    <label>E-mail<input type="email" id="gEmail" autocomplete="email" inputmode="email" required></label>
+    <label>Usuário<input id="gEmail" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: paulo.f01" required></label>
     <label id="gPassL">Senha<input type="password" id="gPass" autocomplete="current-password" minlength="6" required></label>
     <p class="err" id="gErr" role="alert"></p>
     <button class="btn pri" id="gGo">Entrar</button>
-    <div class="alt"><button type="button" class="linkbtn" id="gMode">Primeiro acesso? Criar senha</button><button type="button" class="linkbtn" id="gForgot">Esqueci a senha</button></div>
+    <p class="sub" id="gHelp">Esqueceu a senha? Peça para a gerência trocar na aba Equipe.</p>
   </form>
   <button type="button" class="btn inst" id="bInstall2" style="margin-top:20px">Instalar o app neste celular</button>
 </section>

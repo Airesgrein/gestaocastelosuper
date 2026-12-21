@@ -12,7 +12,7 @@ const S={people:{},meetings:{},tasks:{},agendas:{},metas:{}};
 const AG={pid:"",date:"",busy:false,ctl:null};let metaMonth="";
 const F={scope:"",q:"",loja:"",setor:"",who:"",team:true,mt:"",done:false};
 const B=window.Backend;
-let db=null,mode="local",dict=null,sample=null,openMeet=null,me="",myEmail="",isAdmin=false,alerted=false,sugg=[],sugBusy=false,sugCtl=null,recState="idle",partial="";
+let db=null,mode="local",dict=null,sample=null,openMeet=null,me="",myLogin="",isAdmin=false,isManager=false,alerted=false,sugg=[],sugBusy=false,sugCtl=null,recState="idle",partial="";
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
@@ -54,12 +54,13 @@ function stats(){
   $("#bnav").innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${v===k?'aria-current="page"':""}><i></i>${n}${k==="meudia"&&nAp?`<span class="bd">${nAp}</span>`:""}</a>`).join("");
   $("#sampleBar").hidden=!Object.values(S).some(c=>Object.values(c).some(x=>x.sample));
   const sw=canSwitch();$("#meSel").hidden=!sw;$("#meLbl").hidden=!sw;
-  $("#meWho").textContent=myEmail?(S.people[myPerson()]?.name||myEmail):"";
+  $("#meWho").textContent=myLogin?(S.people[myPerson()]?.name||myLogin):"";
   $("#meSel").innerHTML=`<option value="">Escolha a pessoa</option>`+people().map(p=>`<option value="${esc(p.id)}" ${p.id===me?"selected":""}>${esc(pLabel(p))}</option>`).join("");
 }
-const myPerson=()=>{if(!myEmail)return"";const p=Object.values(S.people).find(p=>String(p.email||"").trim().toLowerCase()===myEmail);return p?p.id:""};
+const normLogin=v=>String(v||"").trim().toLowerCase();
+const myPerson=()=>{if(!myLogin)return"";const p=Object.values(S.people).find(p=>normLogin(p.login)===myLogin);return p?p.id:""};
 function vHome(){
-  if(!me||!S.people[me])return `<p class="hello">Bom dia!</p><p class="empty" style="padding-top:8px">${isAdmin?`Seu e-mail ainda não está ligado a ninguém da Equipe. Cadastre-se na aba Equipe com o e-mail ${esc(myEmail)}, ou escolha uma pessoa em "Ver como".`:`Escolha seu nome em "Ver como", lá em cima.`}${people().length?"":" Antes, cadastre a equipe na aba Equipe."}</p>`;
+  if(!me||!S.people[me])return `<p class="hello">Bom dia!</p><p class="empty" style="padding-top:8px">${isAdmin?`Seu usuário ainda não está ligado a ninguém da Equipe. Cadastre-se na aba Equipe com o usuário ${esc(myLogin)}, ou escolha uma pessoa em "Ver como".`:`Escolha seu nome em "Ver como", lá em cima.`}${people().length?"":" Antes, cadastre a equipe na aba Equipe."}</p>`;
   const P=S.people[me],t=Object.values(S.tasks),td=today(),wk=addDays(td,7),srt=(a,b)=>(a.due||"9999").localeCompare(b.due||"9999");
   const mine=t.filter(x=>x.ownerId===me&&act(x)).sort(srt),team=teamOf(me);
   const late=mine.filter(isLate),week=mine.filter(x=>!isLate(x)&&okDate(x.due)&&x.due<=wk),later=mine.filter(x=>!isLate(x)&&!(okDate(x.due)&&x.due<=wk));
@@ -240,11 +241,11 @@ function metaDistribute(kind){
 
 function vPeople(){
   const ps=people();
-  const head=`<div class="filters"><button class="btn pri" id="bPerson">Nova pessoa</button></div><p class="sub">Só entra no app quem está cadastrado aqui com e-mail. A pessoa cria a própria senha no primeiro acesso.</p>`;
-  if(!ps.length)return head+`<p class="empty">Cadastre a equipe: e-mail, cargo, loja, setor, a quem responde e o WhatsApp.</p>`;
+  const head=isManager?`<div class="filters"><button class="btn pri" id="bPerson">Nova pessoa</button></div><p class="sub">Só entra no app quem tem usuário e senha cadastrados aqui. Se alguém esquecer a senha, abra a ficha da pessoa e defina uma nova.</p>`:`<p class="sub">Só a gerência (diretores e gerente geral) cadastra pessoas e senhas.</p>`;
+  if(!ps.length)return head+`<p class="empty">Cadastre a equipe: usuário e senha, cargo, loja, setor, a quem responde e o WhatsApp.</p>`;
   return head+LV.map(([k,n])=>{const l=ps.filter(p=>p.role===k);if(!l.length)return"";
     return `<h2 class="lvl-h">${n}</h2>`+l.map(p=>{const t=Object.values(S.tasks).filter(x=>x.ownerId===p.id&&(x.status==="afazer"||x.status==="andamento")),late=t.filter(isLate).length;
-    return `<div class="person"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta"><span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.email?"":`<span class="flag r">sem e-mail: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}</div></div>
+    return `<div class="person"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta"><span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.login?`<span>usuário: ${esc(p.login)}</span>`:`<span class="flag r">sem usuário: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}</div></div>
     <button class="btn sm" data-seep="${esc(p.id)}">${t.length} aberta${t.length===1?"":"s"}${late?`, <span style="color:var(--red)">${late} atrasada${late===1?"":"s"}</span>`:""}</button></div>`}).join("")}).join("");
 }
 
@@ -322,19 +323,32 @@ function meetForm(id){
   ()=>{del("meetings",id);openMeet=null;toast("Reunião excluída. As tarefas continuam na lista.")});
 }
 function personForm(id){
-  const p=S.people[id]||{name:"",email:"",role:"colaborador",loja:"",setor:"",managerId:"",phone:""},ex=id?teamOf(id):new Set();
+  const p=S.people[id]||{name:"",login:"",role:"colaborador",loja:"",setor:"",managerId:"",phone:""},ex=id?teamOf(id):new Set();
+  if(!isManager){toast("Só a gerência altera a Equipe.");return}
+  const online=mode==="db";
   openForm(`<form class="f"><h3>${id?"Editar pessoa":"Nova pessoa"}</h3>
   <label>Nome<input name="name" required maxlength="100" value="${esc(p.name)}"></label>
-  <label>E-mail <small>é com ele que a pessoa entra no app</small><input name="email" type="email" inputmode="email" maxlength="120" value="${esc(p.email||"")}"></label>
+  <div class="two"><label>Usuário <small>para entrar no app</small><input name="login" required maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: paulo.f01" value="${esc(p.login||"")}" ${p.login&&online?"readonly":""}></label>
+  <label>${p.login?"Nova senha <small>deixe em branco para manter</small>":"Senha inicial <small>mínimo 6</small>"}<input name="password" type="text" autocomplete="off" autocapitalize="none" minlength="6" maxlength="72" ${p.login||!online?"":"required"}></label></div>
   <div class="two"><label>Cargo<select name="role">${LV.map(([k,n])=>opt(k,n,p.role)).join("")}</select></label><label>WhatsApp <small>com DDD</small><input name="phone" inputmode="tel" maxlength="20" value="${esc(p.phone)}" placeholder="(41) 99999-0000"></label></div>
   <div class="two"><label>Loja<select name="loja">${opt("","—",p.loja)}${LOJAS.map(l=>opt(l,LJN(l),p.loja)).join("")}</select></label><label>Setor<select name="setor">${opt("","—",p.setor)}${SETORES.map(l=>opt(l,l,p.setor)).join("")}</select></label></div>
   <label>Carteira de compras <small>só para compradores</small><select name="carteira">${opt("","—",p.carteira||"")}${CARTEIRAS.map(c=>opt(c,c,p.carteira||"")).join("")}</select></label>
   <label>Responde a <small>é quem aprova as tarefas desta pessoa</small><select name="managerId">${opt("","Ninguém (topo)",p.managerId)}${people().filter(x=>!ex.has(x.id)).map(x=>opt(x.id,pLabel(x),p.managerId)).join("")}</select></label>
+  <p class="err" id="pErr" role="alert" style="color:var(--red);font-weight:600;margin:0"></p>
   ${actions(!!id)}</form>`,
-  d=>{const email=d.email.trim().toLowerCase();if(email&&Object.values(S.people).some(x=>x.id!==id&&String(x.email||"").toLowerCase()===email)){toast("Esse e-mail já é de outra pessoa.");return false}
-    const nid=id||uid();put("people",{...p,id:nid,name:d.name.trim(),email,role:d.role,phone:d.phone.trim(),loja:d.loja,setor:d.setor,carteira:d.carteira||"",managerId:d.managerId});
-    if(email&&email===myEmail){me=nid;AG.pid=nid}toast("Pessoa salva")},
-  ()=>{del("people",id);toast("Pessoa excluída")});
+  d=>{const login=normLogin(d.login),pw=d.password||"";
+    const err=t=>{$("#pErr").textContent=t;return false};
+    if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(login))return err("Usuário: de 3 a 40 letras sem acento, números, ponto ou traço.");
+    if(Object.values(S.people).some(x=>x.id!==id&&normLogin(x.login)===login))return err("Esse usuário já é de outra pessoa.");
+    if(pw&&pw.length<6)return err("A senha precisa ter pelo menos 6 caracteres.");
+    const nid=id||uid();
+    const save=()=>{put("people",{...p,id:nid,name:d.name.trim(),login,role:d.role,phone:d.phone.trim(),loja:d.loja,setor:d.setor,carteira:d.carteira||"",managerId:d.managerId});if(login===myLogin){me=nid;AG.pid=nid}};
+    if(!online||!pw){save();toast("Pessoa salva");return}
+    const btn=dlg.querySelector("button.pri");btn.disabled=true;btn.textContent="Salvando…";
+    B.users.set(login,pw).then(r=>{save();dlg.close();toast(r.created?"Login criado. Passe o usuário e a senha para "+d.name.trim().split(" ")[0]+".":"Senha trocada")})
+      .catch(e=>{btn.disabled=false;btn.textContent="Salvar";err(e.code==="not_manager"?"Só a gerência pode criar logins.":"Não foi possível criar o login agora. Tente de novo.")});
+    return false},
+  ()=>{del("people",id);if(online&&p.login)B.users.remove(p.login).catch(()=>{});toast("Pessoa excluída")});
 }
 function rejectForm(t){
   openForm(`<form class="f"><h3>Devolver tarefa</h3><p class="sub">${esc(t.what)}</p><label>O que falta<input name="note" required maxlength="200"></label>${actions(false)}</form>`,
@@ -436,27 +450,23 @@ if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWor
 const gate=$("#gate"),appEl=$("#app");
 let gMode="in";
 function showGate(msg){appEl.hidden=true;gate.hidden=false;$("#gErr").textContent=msg||"";}
-function setMode(m){gMode=m;$("#gGo").textContent=m==="up"?"Criar senha e entrar":m==="new"?"Salvar nova senha":"Entrar";$("#gMode").textContent=m==="up"?"Já tenho senha":"Primeiro acesso? Criar senha";$("#gPass").autocomplete=m==="in"?"current-password":"new-password";$("#gateSub").textContent=m==="up"?"Use o e-mail que você passou para a gerência e crie uma senha de pelo menos 6 letras ou números.":m==="new"?"Escolha a nova senha.":"Entre com o e-mail que você passou para a gerência.";$("#gEmail").closest("label").hidden=m==="new";$("#gForgot").hidden=m==="new";$("#gMode").hidden=m==="new"}
-$("#gMode").onclick=()=>setMode(gMode==="up"?"in":"up");
-$("#gForgot").onclick=async()=>{const em=$("#gEmail").value.trim();if(!em){$("#gErr").textContent="Escreva seu e-mail primeiro.";return}try{await B.auth.reset(em);$("#gErr").textContent="Mandamos um link para "+em+". Abra o e-mail neste celular."}catch(e){$("#gErr").textContent="Não foi possível enviar agora. Tente mais tarde."}};
-$("#gateForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("#gEmail").value.trim().toLowerCase(),pw=$("#gPass").value;
-  if(gMode!=="new"&&!/^\S+@\S+\.\S+$/.test(em)){$("#gErr").textContent="Confira o e-mail.";return}
-  if(pw.length<6){$("#gErr").textContent="A senha precisa ter pelo menos 6 caracteres.";return}
+function setMode(m){gMode=m;$("#gGo").textContent=m==="new"?"Salvar nova senha":"Entrar";$("#gPass").autocomplete=m==="in"?"current-password":"new-password";$("#gateSub").textContent=m==="new"?"Escolha a nova senha.":"Entre com o usuário e a senha que a gerência cadastrou para você.";$("#gEmail").closest("label").hidden=m==="new"}
+$("#gateForm").addEventListener("submit",async e=>{e.preventDefault();const lg=normLogin($("#gEmail").value),pw=$("#gPass").value;
+  if(gMode!=="new"&&lg.length<3){$("#gErr").textContent="Escreva seu usuário.";return}
+  if(pw.length<6){$("#gErr").textContent="A senha tem pelo menos 6 caracteres.";return}
   const b=$("#gGo");b.disabled=true;$("#gErr").textContent="";
   try{
     if(gMode==="new"){await B.auth.setPassword(pw);history.replaceState(null,"",location.pathname);setMode("in");await enter();return}
-    if(gMode==="up"){const r=await B.auth.signUp(em,pw);if(!r.session){$("#gErr").textContent="Conta criada. Confirme pelo link que chegou no seu e-mail e depois entre.";setMode("in");return}}
-    else await B.auth.signIn(em,pw);
-    await enter();
-  }catch(err){const m=String(err&&err.message||"");$("#gErr").textContent=/Invalid login/i.test(m)?"E-mail ou senha não conferem.":/already registered/i.test(m)?"Esse e-mail já tem senha. Toque em \"Já tenho senha\".":/Email not confirmed/i.test(m)?"Confirme o e-mail pelo link que chegou e tente de novo.":navigator.onLine?"Não foi possível entrar agora. Tente de novo.":"Sem internet agora."}
+    await B.auth.signIn(lg,pw);await enter();
+  }catch(err){const m=String(err&&err.message||"");$("#gErr").textContent=/Invalid login/i.test(m)?"Usuário ou senha não conferem.":navigator.onLine?"Não foi possível entrar agora. Tente de novo.":"Sem internet agora."}
   finally{b.disabled=false}});
 
 let started=false;
 async function enter(){
   const s=await B.auth.session();if(!s){showGate();return}
-  myEmail=String(s.user.email||"").toLowerCase();
+  const em=String(s.user.email||"").toLowerCase();myLogin=em.endsWith("@castelo.app")?em.split("@")[0]:em.split("@")[0];
   let ok=false;try{ok=await B.auth.isMember()}catch(e){ok=navigator.onLine?false:true}
-  if(!ok){await B.auth.signOut();showGate("Seu e-mail ainda não está cadastrado no app. Peça para a gerência cadastrar "+myEmail+" na Equipe.");return}
+  if(!ok){await B.auth.signOut();showGate("O usuário "+myLogin+" ainda não está cadastrado na Equipe. Fale com a gerência.");return}
   gate.hidden=true;appEl.hidden=false;if(started){render();return}started=true;
   db=B.db;sample=B.configured?B.sample:null;dict=B.dict;mode="db";
   if(dict){
@@ -464,7 +474,7 @@ async function enter(){
     dict.onPartial(({text})=>{partial=text;const p=$("#partial");if(p)p.textContent=text});
     dict.onFinal(({text})=>{const e=$("#trans")||$("#agTrans");if(!e)return;e.value=(e.value?e.value:"")+(e.value?text:text.trimStart());e.scrollTop=e.scrollHeight;if(e.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,4000)}else{agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,4000)}});
   }
-  isAdmin=false;
+  isAdmin=false;B.auth.isManager().then(v=>{isManager=v;render()});
   const bar=$("#statusBar");const got={};const timer=setTimeout(()=>{bar.hidden=false;bar.textContent="Ainda carregando os dados. Se demorar, verifique a internet."},10000);
   render();
   for(const c of["people","meetings","tasks","agendas","metas"])db.collection(c).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]={id:d.id,...d.data()};
@@ -479,7 +489,7 @@ async function enter(){
 /* início */
 if(!B.configured){
   // Sem Supabase configurado: modo de demonstração, dados só neste aparelho.
-  gate.hidden=true;appEl.hidden=false;isAdmin=true;loadLocal();try{me=localStorage.getItem(LK+"-me")||""}catch(e){}dict=B.dict;
+  gate.hidden=true;appEl.hidden=false;isAdmin=true;isManager=true;loadLocal();try{me=localStorage.getItem(LK+"-me")||""}catch(e){}dict=B.dict;
   if(dict){dict.onState(({state})=>{recState=state;if(state==="listening"&&!recStart){recStart=Date.now();recTick=setInterval(()=>{const e=$("#recT");if(e)e.textContent=recClock()},1000)}if(state==="idle"){recStart=0;clearInterval(recTick);partial=""}render()});dict.onPartial(({text})=>{partial=text;const p=$("#partial");if(p)p.textContent=text});dict.onFinal(({text})=>{const e=$("#trans")||$("#agTrans");if(e){e.value+=text;e.dispatchEvent(new Event("input",{bubbles:true}))}})}
   $("#bOut").hidden=true;const bar=$("#statusBar");bar.hidden=false;bar.textContent="Modo de demonstração: o banco ainda não foi ligado, então os dados ficam só neste aparelho.";
   render();

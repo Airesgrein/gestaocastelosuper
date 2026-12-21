@@ -12,12 +12,30 @@
     configured,
     async session() { if (!sb) return null; const { data } = await sb.auth.getSession(); return data.session; },
     onChange(fn) { if (sb) sb.auth.onAuthStateChange((_e, s) => fn(s)); },
-    async signIn(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; },
-    async signUp(email, password) { const { data, error } = await sb.auth.signUp({ email, password }); if (error) throw error; return data; },
-    async reset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) throw error; },
+    // O usuário (ex.: paulo.f01) vira o e-mail interno paulo.f01@castelo.app, que nunca recebe mensagens.
+    toEmail(login) { login = String(login || "").trim().toLowerCase(); return login.includes("@") ? login : login + "@castelo.app"; },
+    async signIn(login, password) { const { error } = await sb.auth.signInWithPassword({ email: auth.toEmail(login), password }); if (error) throw error; },
     async setPassword(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw error; },
     async signOut() { await sb.auth.signOut(); },
     async isMember() { const { data, error } = await sb.rpc("is_member"); if (error) throw error; return !!data; },
+    async isManager() { const { data, error } = await sb.rpc("is_manager"); if (error) return false; return !!data; },
+  };
+
+  /* ---------- logins da equipe (só gerência) ---------- */
+  async function callFn(name, body) {
+    const s = await auth.session();
+    const r = await fetch(cfg.SUPABASE_URL + "/functions/v1/" + name, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + (s?.access_token || "") },
+      body: JSON.stringify(body),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) { const x = new Error(out.error || "erro"); x.code = out.error || "error"; throw x; }
+    return out;
+  }
+  const users = {
+    set: (login, password) => callFn("usuarios", { action: "set", login, password }),
+    remove: login => callFn("usuarios", { action: "delete", login }),
   };
 
   /* ---------- banco: uma tabela "docs" (col, id, data) ---------- */
@@ -132,5 +150,5 @@
     };
   })() : null;
 
-  window.Backend = { auth, db, sample, dict, configured };
+  window.Backend = { auth, db, sample, dict, users, configured };
 })();
