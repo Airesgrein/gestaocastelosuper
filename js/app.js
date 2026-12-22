@@ -29,7 +29,7 @@ const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
 const fmt=s=>okDate(s)?pd(s).getDate()+" "+MES[pd(s).getMonth()]+" "+pd(s).getFullYear():"";
 const dayCell=s=>okDate(s)?`<div class="day"><b>${pd(s).getDate()}</b><span>${MES[pd(s).getMonth()]} · ${SEM[pd(s).getDay()]}</span></div>`:`<div class="day"><b>–</b><span>sem prazo</span></div>`;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2800)}
+function toast(t,undo){const e=$("#toast");e.textContent=t;if(undo){const b=document.createElement("button");b.type="button";b.textContent="Desfazer";b.onclick=()=>{e.classList.remove("on");undo()};e.append(b)}e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),undo?6000:2800)}
 const rank=r=>LV.findIndex(l=>l[0]===r);
 const people=()=>Object.values(S.people).sort((a,b)=>rank(a.role)-rank(b.role)||String(a.name).localeCompare(String(b.name),"pt"));
 const pName=id=>S.people[id]?.name||"Sem responsável";
@@ -186,14 +186,73 @@ function vAgenda(){
   <button class="btn sm" data-agd="-1" aria-label="Dia anterior">←</button><input type="date" id="agD" value="${esc(AG.date)}" aria-label="Data"><button class="btn sm" data-agd="1" aria-label="Próximo dia">→</button>${AG.date!==today()?`<button class="btn sm" data-agd="0">Hoje</button>`:""}</div>`;
   if(!AG.pid||!S.people[AG.pid])return head+`<p class="empty">Escolha a pessoa para ver ou montar a agenda.</p>`;
   const a=agDoc(),items=[...(a.items||[])].sort((x,y)=>String(x.hora).localeCompare(String(y.hora))),nk=items.filter(i=>i.key).length;
-  const rows=items.map(i=>`<div class="ag ${i.key?"key":""} ${i.done?"ok":""}"><input type="time" data-ah="${esc(i.id)}" value="${esc(i.hora)}" aria-label="Hora"><input class="agt" data-at="${esc(i.id)}" value="${esc(i.txt)}" aria-label="Atividade" maxlength="200">
+  const rows=items.map(i=>`<div class="ag ${i.key?"key":""} ${i.done?"ok":""}"><input type="time" data-ah="${esc(i.id)}" value="${esc(i.hora)}" aria-label="Hora"><textarea class="agt" rows="1" data-at="${esc(i.id)}" aria-label="Atividade" maxlength="200">${esc(i.txt)}</textarea>
   <div class="agb"><button class="ib" data-akey="${esc(i.id)}" aria-pressed="${!!i.key}" title="Tarefa do dia" aria-label="Tarefa do dia">★</button><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button><button class="ib" data-adel="${esc(i.id)}" aria-label="Remover">×</button></div></div>`).join("");
-  const msg=!items.length?"":nk<2?`<div class="warnbox">Marque com ★ de 2 a 4 atividades como tarefas do dia (agora: ${nk}).</div>`:nk>4?`<div class="warnbox">São ${nk} tarefas do dia. O combinado é de 2 a 4.</div>`:`<div class="okbox">${nk} tarefas do dia escolhidas, ${items.filter(i=>i.key&&i.done).length} feitas.</div>`;
+  const msg=!items.length?"":nk<2?`<div class="warnbox">Marque com ★ de 2 a 4 atividades como tarefas do dia (agora: ${nk}).</div>`:nk>4?`<div class="warnbox">São ${nk} tarefas do dia. O combinado é de 2 a 4.</div>`:`<div class="okbox">${nk} tarefas do dia escolhidas, ${(n=>n+(n===1?" feita":" feitas"))(items.filter(i=>i.key&&i.done).length)}.</div>`;
   return head+`<section class="panel"><h3>Fale o seu dia</h3>${dict?recBtn("meu dia"):`<p class="sub">No iPhone, use o microfone do teclado dentro da caixa abaixo.</p>`}
   <textarea id="agTrans" rows="4" placeholder="Ex.: Às 7h confiro a abertura dos caixas, às 8h reviso a ruptura da mercearia, às 10h reunião com o açougue…">${esc(a.transcript||"")}</textarea>
   <div class="acts" style="margin-top:8px">${sample?`<button class="btn pri" id="bAgSug" ${AG.busy?"disabled":""}>${AG.busy?"Montando a agenda…":"Montar agenda pela fala"}</button>${AG.busy?`<button class="btn" id="bAgStop">Parar</button>`:""}`:noAI}</div></section>
-  <section class="panel"><h3>Agenda de ${esc(pName(AG.pid))} · ${esc(fmt(AG.date))}</h3>${msg}${rows||`<p class="empty" style="padding:8px 0">Nenhuma atividade ainda. Fale o seu dia ou adicione abaixo.</p>`}
-  <form class="agadd" id="agAdd"><input type="time" name="h" required value="${esc(nextHour(items))}" aria-label="Hora"><input name="t" required maxlength="200" placeholder="Nova atividade" aria-label="Nova atividade"><button class="btn">Adicionar</button></form></section>`;
+  <section class="panel agp"><h3>Agenda de ${esc(pName(AG.pid))} · ${esc(fmt(AG.date).replace(/ \d{4}$/,""))}</h3>${msg}${rows||`<p class="empty" style="padding:8px 0">Nenhuma atividade ainda. Fale o seu dia ou adicione abaixo.</p>`}
+  <form class="agadd" id="agAdd"><input type="time" name="h" required value="${esc(nextHour(items))}" aria-label="Hora"><input name="t" required maxlength="200" placeholder="Nova atividade" aria-label="Nova atividade"><button class="btn" aria-label="Adicionar">+</button></form>${items.length?`<button class="btn pri agshare" id="bAgShare">Compartilhar no WhatsApp</button>`:""}</section>`;
+}
+// A caixa do texto cresce com o conteúdo, para nada sair cortado no print.
+const fitAg=e=>{e.style.height="auto";e.style.height=e.scrollHeight+e.offsetHeight-e.clientHeight+"px"};
+const fitAgs=()=>document.querySelectorAll("#main textarea.agt").forEach(fitAg);
+addEventListener("resize",fitAgs);document.fonts?.addEventListener?.("loadingdone",fitAgs);
+// Aparelho em relógio de 12 horas mostra AM/PM: a coluna da hora precisa de mais espaço.
+if(new Intl.DateTimeFormat(undefined,{hour:"numeric"}).resolvedOptions().hour12)document.documentElement.classList.add("h12");
+
+/* compartilhar a agenda: imagem pela folha de compartilhar do celular, ou texto pelo link do WhatsApp */
+const agSorted=()=>[...(agDoc().items||[])].sort((x,y)=>String(x.hora).localeCompare(String(y.hora)));
+const agDay=()=>SEM[pd(AG.date).getDay()]+", "+fmt(AG.date);
+const agWho=()=>{const p=S.people[AG.pid];return [p.titulo||LVN[p.role],p.loja&&LJN(p.loja)].filter(Boolean).join(" · ")};
+const agSum=items=>{const k=items.filter(i=>i.key),n=k.filter(i=>i.done).length;return k.length?`★ ${k.length} tarefa${k.length>1?"s":""} do dia · ${n} feita${n===1?"":"s"}`:""};
+function agText(){
+  const items=agSorted(),sum=agSum(items);
+  return [`*Planejamento do dia · ${agDay()}*`,[pName(AG.pid),agWho()].filter(Boolean).join(" · "),"",...items.map(i=>`${i.done?"✅":i.key?"⭐":"▫️"} ${i.hora?i.hora+" ":""}${i.key?`*${i.txt.trim()}*`:i.txt}`),...(sum?["",sum.replace("★","⭐")]:[])].join("\n");
+}
+async function agImage(){
+  const items=agSorted(),W=1080,M=56,HD=214,LH=46,TX=M+178,TW=W-M-70-TX,F="Archivo, system-ui, sans-serif";
+  try{await Promise.all(["400 36px Archivo","700 36px Archivo","800 54px Archivo"].map(f=>document.fonts.load(f)))}catch(e){}
+  const logo=await new Promise(res=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src="icons/icon-192.png"});
+  const c=document.createElement("canvas");let x=c.getContext("2d");
+  const wrap=(t,w)=>{const out=[];let l="";for(let p of String(t).split(/\s+/)){
+    while(x.measureText(p).width>w){let n=p.length;while(n>1&&x.measureText(p.slice(0,n)).width>w)n--;if(l){out.push(l);l=""}out.push(p.slice(0,n));p=p.slice(n)}
+    const j=l?l+" "+p:p;if(l&&x.measureText(j).width>w){out.push(l);l=p}else l=j}
+    out.push(l);return out};
+  const cut=(t,w)=>{if(x.measureText(t).width<=w)return t;while(t&&x.measureText(t+"…").width>w)t=t.slice(0,-1);return t.trimEnd()+"…"};
+  const rows=items.map(i=>{x.font=`${i.key?700:400} 36px ${F}`;const ls=wrap(i.txt,TW);return{i,ls,h:ls.length*LH+30}});
+  const sum=agSum(items),FT=sum?92:28;
+  c.width=W;c.height=HD+16+rows.reduce((a,r)=>a+r.h,0)+FT;x=c.getContext("2d");x.textBaseline="middle";
+  x.fillStyle="#fff";x.fillRect(0,0,W,c.height);x.fillStyle="#0b4da2";x.fillRect(0,0,W,HD);
+  const hx=logo?M+140:M;if(logo)x.drawImage(logo,M,47,120,120);
+  x.fillStyle="#fff";x.font=`800 54px ${F}`;x.fillText("Planejamento do dia",hx,66);
+  x.font=`700 36px ${F}`;x.fillText(cut(pName(AG.pid),W-M-hx),hx,120);
+  x.font=`400 32px ${F}`;x.fillText(cut([agDay(),agWho()].filter(Boolean).join(" · "),W-M-hx),hx,166);
+  let y=HD+16;
+  for(const{i,ls,h}of rows){
+    if(i.key){x.fillStyle="#eef4fc";x.fillRect(0,y,W,h);x.fillStyle="#0b4da2";x.fillRect(0,y,14,h)}
+    x.fillStyle="#dde5f0";x.fillRect(M,y+h-1,W-2*M,2);
+    const c1=y+15+LH/2;x.font=`700 36px ${F}`;x.fillStyle="#0b4da2";if(i.key)x.fillText("★",M-10,c1);x.fillStyle=i.done?"#5b6678":"#0a2a5e";x.fillText(i.hora||"",M+38,c1);
+    x.font=`${i.key?700:400} 36px ${F}`;x.fillStyle=i.done?"#5b6678":"#0f1b2d";ls.forEach((l,n)=>x.fillText(l,TX,c1+n*LH));
+    if(i.done){x.font=`800 40px ${F}`;x.fillStyle="#1f7a3d";x.fillText("✓",W-M-36,c1)}
+    y+=h}
+  if(sum){x.font=`700 34px ${F}`;x.fillStyle="#0a2a5e";x.fillText(sum,M,y+48)}
+  const blob=await new Promise(res=>c.toBlob(res,"image/png"));if(!blob)throw new Error("imagem");
+  return new File([blob],`planejamento-${AG.date}.png`,{type:"image/png"});
+}
+async function agShare(){
+  // Texto ainda em edição entra na imagem mesmo sem sair do campo.
+  const ae=document.activeElement;if(ae&&ae.dataset&&(ae.dataset.at||ae.dataset.ah))ae.blur();
+  let file;try{file=await agImage()}catch(e){toast("Não foi possível montar a imagem. Tente de novo.");return}
+  if(dlg.open)return;
+  const url=URL.createObjectURL(file),wa="https://wa.me/?text="+encodeURIComponent(agText()),can=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+  dlg.innerHTML=`<div class="f"><h3>Compartilhar planejamento</h3><p class="sub">${can?"Toque em Enviar imagem, escolha o WhatsApp e depois o grupo.":"Este navegador não envia a imagem direto. Baixe e anexe no grupo, ou envie como texto."}</p>
+  <img class="agimg" src="${url}" alt="Imagem do planejamento do dia">
+  <div class="agsend"><a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Enviar texto</a>${can?`<button type="button" class="btn pri" id="agSend">Enviar imagem</button>`:`<a class="btn pri" href="${url}" download="${esc(file.name)}">Baixar imagem</a>`}<button type="button" class="linkbtn" data-x>Fechar</button></div></div>`;
+  dlg.showModal();dlg.addEventListener("close",()=>URL.revokeObjectURL(url),{once:true});
+  dlg.querySelector("[data-x]").onclick=()=>dlg.close();
+  const s=$("#agSend");if(s)s.onclick=async()=>{try{await navigator.share({files:[file]});dlg.close()}catch(e){if(e&&e.name!=="AbortError")toast("Não foi possível abrir o compartilhamento. Use Enviar texto.")}};
 }
 function nextHour(items){const l=items.length?String(items[items.length-1].hora||"07:00"):"06:00";const h=Math.min(23,(parseInt(l)||6)+1);return pad(h)+":00"}
 function agItems(fn){const a=agDoc();agSave({items:fn([...(a.items||[]).map(i=>({...i}))])})}
@@ -1105,7 +1164,7 @@ function render(){
   $("#main").innerHTML=blk&&!one?vBlock(blk):one?(blk?vBlockTop(blk):"")+vAtiv():v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="agenda"?vAgenda():v==="metas"?vGoals()+vMetas()+vLojas():v==="reunioes"?vMeets():v==="pessoas"?vPeople():subTabs(v)+vTasks();
   $("#bTask").hidden=$("#bMeet").hidden=!!blk;
   if(pf){const e=$(pf[0]);if(e){if(e.tagName!=="SELECT")e.value=pf[1];e.focus();try{e.setSelectionRange(pf[2],pf[3])}catch(x){}}}
-  addMics($("#main"));
+  addMics($("#main"));fitAgs();
   const tr2=$("#trans");if(tr2&&draft!==null&&transDirty)tr2.value=draft;const atr2=$("#agTrans");if(atr2&&adraft!==null)atr2.value=adraft;
   if(keep){const e=$("#"+keep[0]);if(e){e.focus();try{e.setSelectionRange(keep[1],keep[2])}catch(x){}e.scrollTop=keep[3]}}
 }
@@ -1343,8 +1402,9 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.agd!==undefined){saveAgTrans();AG.date=d.agd==="0"?today():addDays(AG.date||today(),+d.agd);render()}
   else if(d.akey)agItems(it=>it.map(i=>i.id===d.akey?{...i,key:!i.key}:i));
   else if(d.hdone){const pid=view()==="meudia"?me:(AG.pid||me),date=view()==="meudia"?today():(AG.date||today());const k=pid+"_"+date,a=S.agendas[k];if(a)put("agendas",{...a,items:(a.items||[]).map(i=>i.id===d.hdone?{...i,done:!i.done}:i)})}
-  else if(d.adel)agItems(it=>it.filter(i=>i.id!==d.adel));
-  else if(b.id==="bAgSug")agSuggest();else if(b.id==="bAgStop")AG.ctl?.abort();
+  else if(d.adel){const k=agKey(),it=(agDoc().items||[]).find(i=>i.id===d.adel);agItems(l=>l.filter(i=>i.id!==d.adel));
+    if(it)toast("Atividade removida",()=>{const a=S.agendas[k];if(a&&!(a.items||[]).some(i=>i.id===it.id))put("agendas",{...a,items:[...(a.items||[]),it],updatedAt:new Date().toISOString()})})}
+  else if(b.id==="bAgShare")agShare();else if(b.id==="bAgSug")agSuggest();else if(b.id==="bAgStop")AG.ctl?.abort();
   else if(b.id==="mEq")metaDistribute("eq");else if(b.id==="mPrev")metaDistribute("prev");
   else if(d.ck){const t=S.tasks[d.t];if(t)checkDo(t,d.ck)}
   else if(d.escack){const t=S.tasks[d.escack];if(t)escAckForm(t)}
@@ -1374,7 +1434,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
 main.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.dk)DOPEN[me+"|"+d.dataset.dk]=d.open},true);
 main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   if(t.id==="agP"){saveAgTrans();AG.pid=t.value;render();return}if(t.id==="agD"){saveAgTrans();if(okDate(t.value))AG.date=t.value;render();return}if(t.id==="agTrans"){saveAgTrans();return}
-  if(d.ah){agItems(it=>it.map(i=>i.id===d.ah?{...i,hora:t.value}:i));return}if(d.at){agItems(it=>it.map(i=>i.id===d.at?{...i,txt:t.value.trim()}:i));return}
+  if(d.ah){agItems(it=>it.map(i=>i.id===d.ah?{...i,hora:t.value}:i));return}if(d.at){agItems(it=>it.map(i=>i.id===d.at?{...i,txt:t.value.replace(/\s+/g," ").trim()}:i));return}
   if(t.id==="gLoja"){GL=t.value;render();return}
   if(t.id==="dyDay"){if(okDate(t.value))DY.day=t.value;render();return}if(t.id==="avOwner"){AV.ownerId=t.value;return}
   if(t.id==="mMonth"){if(/^\d{4}-\d{2}$/.test(t.value))metaMonth=t.value;render();return}if(t.id==="mResp"){metaSave({respId:t.value});return}
@@ -1389,7 +1449,8 @@ main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   const map={floja:"loja",fsetor:"setor",fwho:"who"};if(map[t.id]){F[map[t.id]]=t.value;render()}
   else if(t.id==="fteam"){F.team=t.checked;render()}else if(t.id==="fdone"){F.done=t.checked;render()}else if(t.id==="trans")saveTrans()});
 main.addEventListener("submit",e=>{if(e.target.id==="agAdd"){e.preventDefault();const f=e.target;const h=f.h.value,t=f.t.value.trim();if(!t)return;agItems(it=>it.concat([{id:uid(),hora:h,txt:t,key:false,done:false}]));setTimeout(()=>$("#agAdd [name=t]")?.focus(),0)}});
-main.addEventListener("input",e=>{const t=e.target;
+main.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.at){e.preventDefault();e.target.blur()}});
+main.addEventListener("input",e=>{const t=e.target;if(t.dataset.at){fitAg(t);return}
   if(t.id==="atTrans"){AT.trans=t.value;return}if(t.dataset.ar&&t.dataset.arf){const r=AT.rows.find(x=>x.id===t.dataset.ar);if(r)r[t.dataset.arf]=t.value;return}
   if(t.id==="dyTrans"){DY.trans=t.value;return}if(t.dataset.dy){const r=DY.rows.find(x=>x.id===t.dataset.dy);if(r)r[t.dataset.dyf]=t.value;return}
   if(t.id==="avTrans"){AV.trans=t.value;return}const avk={avWhat:"what",avDue:"due",avHora:"hora",avFim:"fim",avOwner:"ownerId"}[t.id];if(avk){AV[avk]=t.value;return}if(t.id==="plTrans"||(t.dataset.pf&&t.dataset.pi)){if(t.id==="plTrans")PL.trans[planDoc().id]=t.value;clearTimeout(plSaveT);plSaveT=setTimeout(()=>{if($("#plTrans")||$("#main [data-pf]"))planSaveNow(true)},1200);return}if(t.id==="rvTrans"){PL.rv[t.dataset.rv]=t.value;return}if(t.id==="fq"){F.q=t.value;render()}else if(t.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,2500)}else if(t.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,2500)}else if(t.dataset.sf)sugg[+t.dataset.i][t.dataset.sf]=t.value});
