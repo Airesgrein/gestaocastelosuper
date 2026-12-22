@@ -13,7 +13,7 @@ const CARTEIRAS=["Açougue","Perecíveis e padaria","Frente de caixa","Indústri
 const LOJAS_META=["F01","F03","F05","F09","F11"];
 const ST=[["afazer","A fazer"],["andamento","Fazendo"],["aguardando","Feito, esperando o chefe"],["concluida","Feito e aprovado"]];
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],SEM=["dom","seg","ter","qua","qui","sex","sáb"];
-const S={people:{},meetings:{},tasks:{},agendas:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{}};
+const S={people:{},meetings:{},tasks:{},agendas:{},agpes:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{}};
 const AG={pid:"",date:"",busy:false,ctl:null};let metaMonth="";
 const F={scope:"",q:"",loja:"",setor:"",who:"",team:true,mt:"",done:false};
 const B=window.Backend;
@@ -78,11 +78,11 @@ function vHome(){
   const mineWait=t.filter(x=>x.ownerId===me&&x.status==="aguardando");
   const D=["domingo","segunda","terça","quarta","quinta","sexta","sábado"][new Date().getDay()];
   const g=[["late","Minhas atrasadas",late],["","Minhas para esta semana",week],["wait","Para eu conferir",ap],["late","Atrasadas da minha equipe",tLate],["","Minhas mais adiante",later],["wait","Feitas, o chefe confere",mineWait]].filter(x=>x[2].length);
-  const agd=S.agendas[me+"_"+td],keys=agSee(agd?.items,me).filter(i=>i.key).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
+  const agd=agGet(me,td),keys=agSee(agd?.items,me).filter(i=>i.key).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
   const agBox=`<section class="grp"><h2><span>Minhas tarefas do dia (agenda)</span><span>${keys.filter(i=>i.done).length}/${keys.length}</span></h2>${keys.length?keys.map(i=>`<div class="ag key ${i.done?"ok":""}"><b>${esc(i.hora)}</b><span class="agt">${esc(i.txt)}</span><div class="agb"><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button></div></div>`).join(""):`<p class="empty" style="padding:12px 0">${agd&&(agd.items||[]).length?"Marque de 2 a 4 atividades da agenda como tarefas do dia.":"Você ainda não planejou seu dia."} <a href="#agenda">Abrir minha agenda</a></p>`}</section>`;
   return `<p class="hello">Olá, ${esc(String(P.name).split(" ")[0])}</p><p class="sub">${esc(LVN[P.role]||"")}${P.loja?" · "+esc(LJN(P.loja)):""} · ${D}, ${esc(fmt(td))}</p>
   <div class="stats"><div class="stat late"><b>${late.length}</b><span>atrasadas</span></div><div class="stat"><b>${week.length}</b><span>vencem na semana</span></div><div class="stat wait"><b>${ap.length}</b><span>para conferir</span></div><div class="stat late"><b>${tLate.length}</b><span>atrasadas da equipe</span></div></div>`
-  +vAvisos()+vRoutineHome()+agBox+(g.length?g.map(([c,h,l])=>`<section class="grp ${c}"><h2><span>${h}</span><span>${l.length}</span></h2>${l.map(x=>taskRow(x)).join("")}</section>`).join(""):`<p class="empty">Tudo em dia. Nenhuma tarefa 5W2H aberta para você.</p>`);
+  +vAvisos()+vRoutineHome()+(agCan(me)?agBox:"")+(g.length?g.map(([c,h,l])=>`<section class="grp ${c}"><h2><span>${h}</span><span>${l.length}</span></h2>${l.map(x=>taskRow(x)).join("")}</section>`).join(""):`<p class="empty">Tudo em dia. Nenhuma tarefa 5W2H aberta para você.</p>`);
 }
 function vLojas(){
   const t=Object.values(S.tasks);
@@ -175,20 +175,44 @@ function sugHTML(){
 /* agenda do dia */
 let agDirty=false,agTimer=null;
 const agKey=()=>(AG.pid||me)+"_"+(AG.date||today());
-const agDoc=()=>S.agendas[agKey()]||{id:agKey(),personId:AG.pid||me,date:AG.date||today(),transcript:"",items:[]};
-// Atividade pessoal: só o dono vê, e fica fora do WhatsApp a não ser que ele inclua. Vale a marca do dono; sem marca, o app deduz pelo texto.
+const agDoc=()=>agGet(AG.pid||me,AG.date||today());
+// Quem vê a agenda: a própria pessoa e os chefes acima dela. O banco aplica a mesma regra (supabase/agenda-privada.sql).
 const agOwn=pid=>mode!=="db"||(!!myPerson()&&pid===myPerson());
+const agCan=pid=>agOwn(pid)||(!!myPerson()&&teamOf(myPerson()).has(pid));
+// Atividade pessoal: só o dono vê, nem o chefe, e fica fora do WhatsApp a não ser que ele inclua. Vale a marca do dono; sem marca, o app deduz pelo texto.
+// As mesmas palavras estão em supabase/agenda-privada.sql: mude nos dois.
 const PES_RE=/\b(dormir|acordar|banho|caminhada|caminhar|corrida|academia|musculacao|pilates|natacao|futebol|familia|filh[oa]s?|espos[oa]|marido|namorad[oa]|igreja|missa|culto|orar|oracao|biblia|dentista|descansar|lazer|(para|pra) casa|em casa)\b|^(treinar?|treino|almoc(o|ar)|jantar|cafe da manha|tomar cafe|correr)( (n?[ao]s? )?(perna|braco|peito|costas)s?)?$/;
 const TRAB_RE=/\b(lojas?|cd|setor(es)?|equipe|time|clientes?|fornecedor(es)?|reuniao|gerentes?|lider(es)?|colaborador(es)?|gondolas?|estoque|vendas?|entregas?|pedidos?)\b/;
 const isPes=i=>{if(typeof i.pes==="boolean")return i.pes;const t=nrm(i.txt);return PES_RE.test(t)&&!TRAB_RE.test(t)};
-const agSee=(items,pid)=>(items||[]).filter(i=>agOwn(pid)||!isPes(i));
-function agSave(patch,quiet){const a=agDoc();put("agendas",{...a,...patch,id:agKey(),personId:AG.pid||me,date:AG.date||today(),updatedAt:new Date().toISOString()},quiet)}
+const agSee=(items,pid)=>agCan(pid)?(items||[]).filter(i=>agOwn(pid)||!isPes(i)):[];
+// A agenda fica em dois registros: "agendas" (trabalho, os chefes leem) e "agpes" (pessoais e o texto falado, só o dono lê). Para o dono, o app junta os dois.
+function agGet(pid,date){
+  const id=pid+"_"+date,a=S.agendas[id],x=agOwn(pid)?S.agpes[id]:null,b={id,personId:pid,date,transcript:"",items:[]};
+  if(!x)return a||b;
+  const ids=new Set((x.items||[]).map(i=>i.id));
+  return{...b,...a,transcript:x.transcript||a?.transcript||"",items:[...(a?.items||[]).filter(i=>!ids.has(i.id)),...(x.items||[])]};
+}
+function agPut(pid,date,patch,quiet){
+  if(!agCan(pid))return;
+  const id=pid+"_"+date,d={...agGet(pid,date),...patch,id,personId:pid,date,updatedAt:new Date().toISOString()};
+  if(!agOwn(pid)){put("agendas",d,quiet);return}
+  const{transcript,...w}=d,pes=(d.items||[]).filter(isPes);
+  if(pes.length||transcript||S.agpes[id])put("agpes",{id,personId:pid,date,transcript:transcript||"",items:pes,updatedAt:d.updatedAt},true);
+  put("agendas",{...w,items:(d.items||[]).filter(i=>!isPes(i))},quiet);
+}
+// Agendas antigas do dono, com tudo num registro só: separa ao abrir o app.
+let agSplitDone=false;
+function agSplitOld(){
+  if(agSplitDone||mode!=="db"||!myPerson()||!GOT.agendas||!GOT.agpes||!GOT.people)return;agSplitDone=true;
+  for(const a of Object.values(S.agendas))if(a.personId===myPerson()&&okDate(a.date)&&(a.transcript||(a.items||[]).some(isPes)))agPut(a.personId,a.date,{},true);
+}
+function agSave(patch,quiet){agPut(AG.pid||me,AG.date||today(),patch,quiet)}
 function saveAgTrans(){const e=$("#agTrans");if(!e)return;clearTimeout(agTimer);agDirty=false;if((agDoc().transcript||"")!==e.value)agSave({transcript:e.value},true)}
 function vAgenda(){
-  if(!AG.pid)AG.pid=me;if(!AG.date)AG.date=today();
+  if(!AG.pid||!agCan(AG.pid))AG.pid=agCan(me)?me:myPerson();if(!AG.date)AG.date=today();
   const o=(v,l,c)=>`<option value="${esc(v)}" ${c===v?"selected":""}>${esc(l)}</option>`;
   const head=`<p class="hello">Agenda do dia</p><p class="sub">Planeje o dia hora a hora logo cedo e escolha de 2 a 4 atividades como tarefas do dia.</p>
-  <div class="filters"><select id="agP" aria-label="Pessoa">${o("","Escolha a pessoa",AG.pid)}${people().map(p=>o(p.id,pLabel(p),AG.pid)).join("")}</select>
+  <div class="filters"><select id="agP" aria-label="Pessoa">${o("","Escolha a pessoa",AG.pid)}${people().filter(p=>agCan(p.id)).map(p=>o(p.id,pLabel(p),AG.pid)).join("")}</select>
   <button class="btn sm" data-agd="-1" aria-label="Dia anterior">←</button><input type="date" id="agD" value="${esc(AG.date)}" aria-label="Data"><button class="btn sm" data-agd="1" aria-label="Próximo dia">→</button>${AG.date!==today()?`<button class="btn sm" data-agd="0">Hoje</button>`:""}</div>`;
   if(!AG.pid||!S.people[AG.pid])return head+`<p class="empty">Escolha a pessoa para ver ou montar a agenda.</p>`;
   const own=agOwn(AG.pid),a=agDoc(),items=agSee(a.items,AG.pid).sort((x,y)=>String(x.hora).localeCompare(String(y.hora))),nk=items.filter(i=>i.key).length;
@@ -1416,9 +1440,9 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.agd!==undefined){saveAgTrans();AG.date=d.agd==="0"?today():addDays(AG.date||today(),+d.agd);render()}
   else if(d.apes)agItems(it=>it.map(i=>i.id===d.apes?{...i,pes:!isPes(i)}:i));
   else if(d.akey)agItems(it=>it.map(i=>i.id===d.akey?{...i,key:!i.key}:i));
-  else if(d.hdone){const pid=view()==="meudia"?me:(AG.pid||me),date=view()==="meudia"?today():(AG.date||today());const k=pid+"_"+date,a=S.agendas[k];if(a)put("agendas",{...a,items:(a.items||[]).map(i=>i.id===d.hdone?{...i,done:!i.done}:i)})}
-  else if(d.adel){const k=agKey(),it=(agDoc().items||[]).find(i=>i.id===d.adel);agItems(l=>l.filter(i=>i.id!==d.adel));
-    if(it)toast("Atividade removida",()=>{const a=S.agendas[k];if(a&&!(a.items||[]).some(i=>i.id===it.id))put("agendas",{...a,items:[...(a.items||[]),it],updatedAt:new Date().toISOString()})})}
+  else if(d.hdone){const pid=view()==="meudia"?me:(AG.pid||me),date=view()==="meudia"?today():(AG.date||today());agPut(pid,date,{items:(agGet(pid,date).items||[]).map(i=>i.id===d.hdone?{...i,done:!i.done}:i)})}
+  else if(d.adel){const pid=AG.pid||me,date=AG.date||today(),it=(agDoc().items||[]).find(i=>i.id===d.adel);agItems(l=>l.filter(i=>i.id!==d.adel));
+    if(it)toast("Atividade removida",()=>{const l=agGet(pid,date).items||[];if(!l.some(i=>i.id===it.id))agPut(pid,date,{items:[...l,it]})})}
   else if(b.id==="bAgShare")agShare();else if(b.id==="bAgSug")agSuggest();else if(b.id==="bAgStop")AG.ctl?.abort();
   else if(b.id==="mEq")metaDistribute("eq");else if(b.id==="mPrev")metaDistribute("prev");
   else if(d.ck){const t=S.tasks[d.t];if(t)checkDo(t,d.ck)}
@@ -1524,12 +1548,12 @@ async function enter(){
   isAdmin=false;B.auth.isManager().then(v=>{isManager=v;render()});
   const bar=$("#statusBar");const got={};const timer=setTimeout(()=>{bar.hidden=false;bar.textContent="Ainda carregando os dados. Se demorar, verifique a internet."},10000);
   render();
-  for(const c of["people","meetings","tasks","agendas","metas","config","goals","plans","ausencias","uso"])db.collection(c).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]={id:d.id,...d.data()};
+  for(const c of["people","meetings","tasks","agendas","agpes","metas","config","goals","plans","ausencias","uso"])db.collection(c).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]={id:d.id,...d.data()};
       if(c==="meetings"&&transDirty&&openMeet&&o[openMeet])o[openMeet]={...o[openMeet],transcript:$("#trans")?.value??o[openMeet].transcript};
-      if(c==="agendas"&&agDirty){const k=agKey();if(o[k])o[k]={...o[k],transcript:$("#agTrans")?.value??o[k].transcript}}
+      if(c==="agpes"&&agDirty){const k=agKey();if(o[k])o[k]={...o[k],transcript:$("#agTrans")?.value??o[k].transcript}}
       S[c]=o;
       if(c==="people"){const mp=myPerson();isAdmin=!mp;if(mp&&(!me||!canSwitch()))me=mp;if(!me){try{const sv=localStorage.getItem(LK+"-me");if(sv&&S.people[sv])me=sv}catch(e){}}if(me&&!S.people[me])me=mp;if(!AG.pid)AG.pid=me}
-      if(!snap.metadata.fromCache){got[c]=1;GOT[c]=1;if(c==="people")markUse();if(got.people&&got.meetings&&got.tasks&&got.agendas&&got.metas&&got.plans&&got.goals&&got.ausencias){clearTimeout(timer);bar.hidden=true;maybeAlert()}}render()},
+      if(!snap.metadata.fromCache){got[c]=1;GOT[c]=1;if(c==="people")markUse();agSplitOld();if(got.people&&got.meetings&&got.tasks&&got.agendas&&got.metas&&got.plans&&got.goals&&got.ausencias){clearTimeout(timer);bar.hidden=true;maybeAlert()}}render()},
     ()=>{clearTimeout(timer);bar.hidden=false;bar.textContent=navigator.onLine?"Não foi possível ler os dados agora. Recarregue mais tarde.":"Sem internet: mostrando o que estava salvo neste celular."});
 }
 

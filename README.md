@@ -6,6 +6,7 @@ App das tarefas das reuniões, agenda do dia e metas do Castelo Supermercados. A
 - **Rotina do líder:** todos, inclusive colaboradores. Sem o 5W2H da semana aprovado (mínimo 3 tarefas ligadas a uma meta) e sem dar retorno nas tarefas vencidas (Feito, Fazendo, Passar para outro dia ou Pedir exclusão), o app não abre. Tarefa passada 2 vezes ou 2 dias em "Fazendo" sobe para o chefe, que fica travado até registrar que verificou. Diretores não são travados.
 - **Login:** cada pessoa entra com um usuário e uma senha que a gerência cadastra na aba Equipe. Ninguém precisa de e-mail. Diretores, gerente geral e administradores criam logins e trocam senhas.
 - **Banco de dados:** Supabase, um só para o time inteiro, com atualização ao vivo entre os celulares.
+- **Agenda privada:** só a própria pessoa e os chefes acima dela veem o planejamento diário; as atividades pessoais (🔒) e o texto falado, só a própria pessoa. No banco, quem garante isso é [`supabase/agenda-privada.sql`](supabase/agenda-privada.sql), rodado uma vez depois do `schema.sql`.
 - **IA:** a função `ia` no Supabase chama o Claude para sugerir as tarefas da reunião e montar a agenda pela fala.
 - **Voz:** reconhecimento de voz do navegador (Chrome no Android). No iPhone, o microfone do teclado.
 
