@@ -11,6 +11,7 @@ App das tarefas das reuniões, agenda do dia e metas do Castelo Supermercados. A
 - **Agenda privada:** só a própria pessoa e os chefes acima dela veem o planejamento diário; as atividades pessoais (🔒) e o texto falado, só a própria pessoa. No banco, quem garante isso é [`supabase/agenda-privada.sql`](supabase/agenda-privada.sql), rodado uma vez depois do `schema.sql`.
 - **IA:** a função `ia` no Supabase chama o Claude para sugerir as tarefas da reunião e montar a agenda pela fala.
 - **Relatório da semana:** no dia da reunião dos líderes, antes dela, cada líder conta a semana por voz no Meu dia (resultado, equipe, cliente, apoio e ele mesmo) e marca o humor e quanto sente que avançou. A IA junta com os números do app e faz um resumo para a reunião, com pontos a elogiar, a melhorar e o dia a dia, visto por ele e pelos chefes acima. O chefe decide se chama o líder para uma conversa individual. O que ele falou só ele lê. O dia normal da reunião muda no Painel (padrão: quinta); o gerente pode trocar a data de uma semana só, para a loja dele. Só aparece depois de rodar [`supabase/evolucao.sql`](supabase/evolucao.sql), que cria as regras de privacidade.
+- **Visual:** letra pequena e poucas caixas; o microfone fica fixo no canto inferior direito (`#fab`) e grava conforme a tela (`fabFor` em `js/app.js`). O "Como" do 5W2H é guardado com um passo por linha e aparece como lista; os passos feitos ficam em `howOk`.
 - **Voz:** reconhecimento de voz do navegador (Chrome no Android). No iPhone, o microfone do teclado.
 
 Sem o Supabase configurado, o app abre em **modo de demonstração**, com os dados só no aparelho.
@@ -22,6 +23,7 @@ Sem o Supabase configurado, o app abre em **modo de demonstração**, com os dad
    ```sql
    insert into public.admins (login) values ('aires');
    ```
+   Em seguida, cole e rode [`supabase/tudo-de-uma-vez.sql`](supabase/tudo-de-uma-vez.sql): são as regras de privacidade e de acesso (agenda, convites, nível e relatório da semana), na ordem certa.
 3. **Criar o seu login:** em *Authentication > Users > Add user > Create new user*, use o e-mail `aires@castelo.app` (seu usuário + `@castelo.app`; é só um endereço interno, não recebe nada), a sua senha, e marque *Auto Confirm User*. Os logins do resto do time você cria pelo próprio app, na aba Equipe.
 4. **Publicar a função `usuarios`** (é ela que cria os logins e troca senhas): *Edge Functions > Deploy a new function*, nome `usuarios`, colando [`supabase/functions/usuarios/index.ts`](supabase/functions/usuarios/index.ts).
 5. **Ligar o app ao banco:** em *Settings > API*, copie o *Project URL* e a chave *anon public* para [`js/config.js`](js/config.js).
