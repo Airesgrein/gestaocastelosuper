@@ -14,6 +14,8 @@ const LOJAS_META=["F01","F03","F05","F09","F11"];
 const ST=[["afazer","A fazer"],["andamento","Fazendo"],["aguardando","Feito, esperando o chefe"],["concluida","Feito e aprovado"]];
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],SEM=["dom","seg","ter","qua","qui","sex","sáb"];
 const S={people:{},meetings:{},tasks:{},agendas:{},agpes:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{},convites:{},convresp:{}};
+// O que chegou do banco, antes de separar o que cada um pode ver. As telas usam S.
+const RAW=Object.fromEntries(Object.keys(S).map(k=>[k,{}]));
 const AG={pid:"",date:"",busy:false,ctl:null};let metaMonth="";
 const F={scope:"",q:"",loja:"",setor:"",who:"",team:true,mt:"",done:false};
 const B=window.Backend;
@@ -32,23 +34,66 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function toast(t,undo){const e=$("#toast");e.textContent=t;if(undo){const b=document.createElement("button");b.type="button";b.textContent="Desfazer";b.onclick=()=>{e.classList.remove("on");undo()};e.append(b)}e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),undo?6000:2800)}
 const rank=r=>LV.findIndex(l=>l[0]===r);
 const people=()=>Object.values(S.people).sort((a,b)=>rank(a.role)-rank(b.role)||String(a.name).localeCompare(String(b.name),"pt"));
-const pName=id=>S.people[id]?.name||"Sem responsável";
+const pName=id=>S.people[id]?.name||RAW.people[id]?.name||(id&&mode==="db"&&["gerente","setor"].includes(acc().nivel)?"Pessoa de outra loja":"Sem responsável");
 const pLabel=p=>p.name+" · "+(p.titulo||LVN[p.role]||"")+(p.loja?" "+LJN(p.loja):"");
 const isLate=t=>(t.status==="afazer"||t.status==="andamento")&&okDate(t.due)&&t.due<today();
 const approverOf=t=>S.people[t.ownerId]?.managerId||"";
-function teamOf(id){const out=new Set([id]);let g=true;while(g){g=false;for(const p of Object.values(S.people))if(p.managerId&&out.has(p.managerId)&&!out.has(p.id)){out.add(p.id);g=true}}return out}
+const teamOf=id=>teamIn(S.people,id);
 const canApprove=t=>me&&me!==t.ownerId&&(approverOf(t)===me||teamOf(me).has(t.ownerId)||(!approverOf(t)&&S.people[me]?.role==="diretor"));
 const waLink=(t)=>{const p=S.people[t.ownerId];const n=String(p?.phone||"").replace(/\D/g,"");if(!n)return"";const num=n.length<=11?"55"+n:n;
   const msg=`Olá ${p.name}, a tarefa "${t.what}" ${isLate(t)?"está atrasada (prazo "+fmt(t.due)+")":"vence em "+fmt(t.due)}. Pode me atualizar sobre o andamento?`;return "https://wa.me/"+num+"?text="+encodeURIComponent(msg)};
-const canSwitch=()=>isAdmin||S.people[me]?.role==="diretor"||!me;
+
+/* acesso por nível: as mesmas regras estão em supabase/acesso-por-nivel.sql. Mude nos dois. */
+// Reservado (tarefas e 5W2H): diretoria vê tudo; rede, os setores das lojas marcados na ficha (gerente geral, todos); gerente, a própria loja;
+// líder, o próprio setor na própria loja; colaborador, só o que é dele. Todos veem também a equipe abaixo deles.
+// Indicadores: quem é da loja vê todos os setores da própria loja, e só dela. Reuniões: quem participou, quem registrou e os chefes de quem conduziu.
+const NIVEL={diretoria:"Diretoria",rede:"Rede",gerente:"Gerente de loja",setor:"Setor"};
+const naRede=l=>!l||l==="Rede";
+const nivelDe=p=>p.role==="diretor"?"diretoria":p.role==="gerente_geral"||naRede(p.loja)?"rede":p.role==="gerente"?"gerente":"setor";
+function teamIn(P,id){const out=new Set([id]);let g=true;while(g){g=false;for(const p of Object.values(P))if(p.managerId&&out.has(p.managerId)&&!out.has(p.id)){out.add(p.id);g=true}}return out}
+const noAlcance=(a,q)=>{const loja=q.loja||"",k=depKey(q.setor);
+  return a.nivel==="diretoria"||(a.nivel==="gerente"?loja===a.loja:a.nivel==="setor"?loja===a.loja&&!!a.setor&&k===a.setor&&q.role!=="gerente":a.nivel==="rede"&&!naRede(loja)&&(a.setores.has("*")||a.setores.has(k)))};
+function acessoDe(P,id){
+  const p=P[id];if(!p)return{nivel:!id&&isAdmin?"diretoria":"nenhum",eu:"",loja:"",setor:"",setores:new Set(),equipe:new Set(),pessoas:new Set()};
+  const a={eu:id,nivel:nivelDe(p),loja:p.loja||"",setor:p.role==="colaborador"?"":depKey(p.setor),setores:new Set(p.role==="gerente_geral"?["*"]:(Array.isArray(p.setoresLojas)?p.setoresLojas:[]).map(depKey)),lanca:!!p.lancaResultado||LANCADORES.includes(normLogin(p.login)),equipe:teamIn(P,id)};
+  a.pessoas=new Set([...a.equipe,...Object.values(P).filter(q=>noAlcance(a,q)).map(q=>q.id)]);return a;
+}
+function podeVer(a,col,x){
+  if(a.nivel==="nenhum")return false;
+  if(col==="agendas")return !a.eu||a.equipe.has(x.id.slice(0,-11));
+  if(a.nivel==="diretoria")return true;const eq=id=>!!id&&a.equipe.has(id);
+  switch(col){
+    case"people":return a.nivel==="rede"||eq(x.id)||naRede(x.loja)||x.loja===a.loja;
+    case"tasks":return a.pessoas.has(x.ownerId)||eq(x.createdBy);
+    case"plans":return a.pessoas.has(x.personId);
+    case"ausencias":return eq(x.personId);
+    case"uso":return eq(x.id);
+    case"meetings":return eq(x.leaderId)||eq(x.createdBy)||(x.participants||[]).includes(a.eu);
+    case"goals":return a.lanca||(a.nivel==="rede"?naRede(x.loja)||a.setores.has("*")||a.setores.has(depKey(x.setor)):x.loja===a.loja);
+    case"metas":return verLojas(a);
+    default:return true}
+}
+// Vê as atividades e o 5W2H dessa pessoa?
+const veDados=pid=>{const a=acc();return a.nivel==="diretoria"||a.pessoas.has(pid)};
+// Enxerga todas as lojas por inteiro (resumo do faturamento da rede).
+const verLojas=a=>a.nivel==="diretoria"||!!a.lanca||(a.nivel==="rede"&&a.setores.has("*"));
+let ACC=null,ACCk="";
+const acc=()=>{const id=me||myPerson(),k=id+"|"+isAdmin;if(!ACC||ACCk!==k){ACC=mode==="db"?acessoDe(RAW.people,id):{...acessoDe({},""),nivel:"diretoria"};ACCk=k}return ACC};
+// Passa para S só o que a pessoa pode ver. A Equipe segue quem entrou de verdade, para "Ver como" e o cadastro continuarem completos.
+function applyView(cols){
+  if(mode!=="db")return;ACC=null;const a=acc(),real=acessoDe(RAW.people,myPerson());
+  for(const c of cols||Object.keys(RAW))S[c]=Object.fromEntries(Object.entries(RAW[c]).filter(([,x])=>podeVer(c==="people"?real:a,c,x)));
+}
+const setMe=id=>{me=id;applyView()};
+const canSwitch=()=>isAdmin||S.people[me]?.role==="diretor"||RAW.people[myPerson()]?.role==="diretor"||!me;
 
 /* armazenamento */
 const LK="castelo-tarefas-v2";
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
 function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LK)||"null");if(d)for(const k in S)S[k]=d[k]||{}}catch(e){}}
-async function put(col,obj,quiet){const{id,...body}=obj;S[col][id]={id,...body};if(CV_SRC.includes(col))cvSoon();if(!quiet)render();
+async function put(col,obj,quiet){const{id,...body}=obj;S[col][id]=RAW[col][id]={id,...body};if(col==="people")applyView();if(CV_SRC.includes(col))cvSoon();if(!quiet)render();
   if(mode==="db"){try{await db.collection(col).doc(id).set(body)}catch(e){toast(e&&e.code==="42501"?"Você não tem permissão para editar.":navigator.onLine?"Não foi possível salvar. Tente de novo.":"Sem internet: não foi salvo. Tente de novo quando voltar.")}}else saveLocal()}
-async function del(col,id){delete S[col][id];if(col==="tasks")cvGone(id);render();
+async function del(col,id){delete S[col][id];delete RAW[col][id];if(col==="tasks")cvGone(id);render();
   if(mode==="db"){try{await db.collection(col).doc(id).delete()}catch(e){toast("Não foi possível apagar.")}}else saveLocal()}
 
 const act=x=>x.status==="afazer"||x.status==="andamento";
@@ -63,7 +108,7 @@ function stats(){
   $("#meSel").innerHTML=`<option value="">Escolha a pessoa</option>`+people().map(p=>`<option value="${esc(p.id)}" ${p.id===me?"selected":""}>${esc(pLabel(p))}</option>`).join("");
 }
 const normLogin=v=>String(v||"").trim().toLowerCase();
-const myPerson=()=>{if(!myLogin)return"";const p=Object.values(S.people).find(p=>normLogin(p.login)===myLogin);return p?p.id:""};
+const myPerson=()=>{if(!myLogin)return"";const p=Object.values(mode==="db"?RAW.people:S.people).find(p=>normLogin(p.login)===myLogin);return p?p.id:""};
 // Avisos que não travam: 5W2H da semana e atividades vencidas sem resposta.
 function vAvisos(){const P=S.people[me];if(!P||P.role==="diretor"||!isSubject(me))return"";const w=wkStart(today()),n=planSaved(planOf(me,w)).length,ck=pendingChecks(me);let h="";
   if(n<3)h+=`<div class="warnbox"><b>5W2H desta semana: ${n} de 3.</b> Grave as principais atividades da semana em <a href="#tarefas">Atividades</a> e marque como 5W2H.</div>`;
@@ -116,10 +161,10 @@ function filtered(){
   return t.sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999"));
 }
 function vTasks(){
-  if(!F.scope)F.scope=me?"minhas":"todas";
+  if(!F.scope)F.scope=me?"minhas":"todas";const AC=acc(),umaLoja=["gerente","setor"].includes(AC.nivel);if(umaLoja)F.loja="";if(AC.nivel==="setor")F.setor="";
   const o=(v,l,c)=>`<option value="${esc(v)}" ${c===v?"selected":""}>${esc(l)}</option>`;
   const nAp=Object.values(S.tasks).filter(x=>x.status==="aguardando"&&(!me||canApprove(x))).length;
-  const chips=[["minhas","Minhas"],["equipe","Minha equipe"],["aprovar","Para conferir"+(nAp?" ("+nAp+")":"")],["todas","Todas"]].filter(c=>me||c[0]==="todas"||c[0]==="aprovar");
+  const chips=[["minhas","Minhas"],["equipe","Minha equipe"],["aprovar","Para conferir"+(nAp?" ("+nAp+")":"")],["todas",{diretoria:"Todas",rede:"Meus setores",gerente:"Toda a loja",setor:AC.setor?"Meu setor":""}[AC.nivel]??"Todas"]].filter(c=>c[1]&&(me||c[0]==="todas"||c[0]==="aprovar"));
   const t=filtered(),td=today(),wk=addDays(td,7),act=x=>x.status==="afazer"||x.status==="andamento";
   const we=addDays(wkStart(td),6),nx=addDays(we,14),A=t.filter(x=>act(x)).sort(byHora);
   const g=[["late","Atrasadas",A.filter(isLate)],["","Hoje",A.filter(x=>x.due===td)],["","Esta semana",A.filter(x=>okDate(x.due)&&x.due>td&&x.due<=we)],["","Próximas semanas",A.filter(x=>okDate(x.due)&&x.due>we&&x.due<=nx)],["","Mais adiante",A.filter(x=>okDate(x.due)&&x.due>nx)],["","Sem data",A.filter(x=>!okDate(x.due))],["wait","Feito, o chefe confere",t.filter(x=>x.status==="aguardando")],["wait","Pedido de exclusão",t.filter(x=>x.status==="exclusao")]];
@@ -128,9 +173,9 @@ function vTasks(){
   return `<div class="chips" role="group" aria-label="Mostrar">${chips.map(([k,n])=>`<button class="chip" data-scope="${k}" aria-pressed="${F.scope===k}">${n}</button>`).join("")}</div>
   <div class="srch"><input type="search" id="fq" placeholder="Buscar tarefa ou pessoa" value="${esc(F.q)}" aria-label="Buscar"><button class="btn" id="bFil" aria-expanded="${!!F.open}">Filtrar${nF?" ("+nF+")":""}</button></div>
   ${F.open?`<div class="fpanel"><div class="filters">
-  <select id="floja" aria-label="Loja">${o("","Todas as lojas",F.loja)}${LOJAS.map(l=>o(l,LJN(l),F.loja)).join("")}</select>
-  <select id="fsetor" aria-label="Setor">${o("","Todos os setores",F.setor)}${setores().map(l=>o(l,l,F.setor)).join("")}</select>
-  <select id="fwho" aria-label="Pessoa">${o("","Todas as pessoas",F.who)}${people().map(p=>o(p.id,pLabel(p),F.who)).join("")}</select>
+  ${umaLoja?"":`<select id="floja" aria-label="Loja">${o("","Todas as lojas",F.loja)}${LOJAS.map(l=>o(l,LJN(l),F.loja)).join("")}</select>`}
+  ${AC.nivel==="setor"?"":`<select id="fsetor" aria-label="Setor">${o("","Todos os setores",F.setor)}${setores(umaLoja?AC.loja:undefined).map(l=>o(l,l,F.setor)).join("")}</select>`}
+  <select id="fwho" aria-label="Pessoa">${o("","Todas as pessoas",F.who)}${people().filter(p=>veDados(p.id)).map(p=>o(p.id,pLabel(p),F.who)).join("")}</select>
   <label class="chk"><input type="checkbox" id="fteam" ${F.team?"checked":""}> e equipe</label>
   <label class="chk"><input type="checkbox" id="fdone" ${F.done?"checked":""}> mostrar concluídas</label></div>
   <div class="acts" style="padding-bottom:12px"><button class="btn pri sm" id="bFilOk">Aplicar</button><button class="btn sm" id="bFilClr">Limpar</button></div></div>`:""}`
@@ -359,8 +404,14 @@ function metaDistribute(kind){
   metaSave({lojas:L});toast("Meta distribuída entre as lojas");
 }
 
+// O que o cadastro dá de acesso, e o que falta preencher para ele valer.
+const depsRede=p=>(Array.isArray(p.setoresLojas)?p.setoresLojas:[]);
+function acessoTag(p){
+  const n=nivelDe(p),d=depsRede(p),falta=[!p.loja?"loja":"",n==="setor"&&!p.setor?"setor":"",n==="rede"&&p.role!=="gerente_geral"&&!d.length?"setores das lojas que acompanha":"",n!=="diretoria"&&!p.managerId?"chefe":""].filter(Boolean);
+  return `<span>Acesso: ${esc(n==="setor"?(p.role==="colaborador"?"só o que é dele":"Líder de setor"):NIVEL[n])}${n==="rede"&&(d.length||p.role==="gerente_geral")?" ("+esc(p.role==="gerente_geral"||d.includes("*")?"todos os setores das lojas":d.join(", "))+")":""}</span>${falta.length?`<span class="flag r">falta marcar: ${esc(falta.join(", "))}</span>`:""}`;
+}
 function vPeople(){
-  const ps=people();
+  const ps=people().filter(p=>podeVer(acc(),"people",p));
   const head=isManager?`<div class="filters"><button class="btn pri" id="bPerson">Nova pessoa</button><button class="btn" id="bImport">Importar planilha</button><button class="btn" id="bSetores">Setores</button></div><p class="sub">Só entra no app quem tem usuário e senha cadastrados aqui. Se alguém esquecer a senha, abra a ficha da pessoa e defina uma nova.</p>`:`<p class="sub">Só a gerência (diretores e gerente geral) cadastra pessoas e senhas.</p>`;
   if(!ps.length)return head+`<p class="empty">Cadastre a equipe: usuário e senha, cargo, loja, setor, a quem responde e o WhatsApp.</p>`;
   const ORD=["diretor","gerente_geral","coordenador","gerente","supervisor","comprador","lider","colaborador"];
@@ -368,8 +419,8 @@ function vPeople(){
   const areas=[...setCfg().rede,"Sem setor"],lojaRank=l=>{const i=LOJAS.indexOf(l||"Rede");return l==="Rede"||!l?-1:i};
   return head+areas.map(ar=>{const l=ps.filter(p=>areaOf(p)===ar).sort((x,y)=>ORD.indexOf(x.role)-ORD.indexOf(y.role)||lojaRank(x.loja)-lojaRank(y.loja)||String(x.name).localeCompare(String(y.name),"pt"));if(!l.length)return"";
     return `<h2 class="lvl-h">${esc(ar)} <small class="sub">${l.length}</small></h2>`+l.map(p=>{const t=Object.values(S.tasks).filter(x=>x.ownerId===p.id&&(x.status==="afazer"||x.status==="andamento")),late=t.filter(isLate).length;
-    return `<div class="person" style="border-left:6px solid ${ROLE_COR[p.role]||"var(--line)"};padding-left:12px"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta"><span class="rl" style="color:${ROLE_COR[p.role]||"inherit"}">${esc(p.titulo||LVN[p.role]||"")}</span><span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.login?`<span>usuário: ${esc(p.login)}</span>`:`<span class="flag r">sem usuário: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}</div></div>
-    <button class="btn sm" data-seep="${esc(p.id)}">${t.length} aberta${t.length===1?"":"s"}${late?`, <span style="color:var(--red)">${late} atrasada${late===1?"":"s"}</span>`:""}</button></div>`}).join("")}).join("")
+    return `<div class="person" style="border-left:6px solid ${ROLE_COR[p.role]||"var(--line)"};padding-left:12px"><div><button class="tt" data-eperson="${esc(p.id)}">${esc(p.name)}</button><div class="meta"><span class="rl" style="color:${ROLE_COR[p.role]||"inherit"}">${esc(p.titulo||LVN[p.role]||"")}</span><span class="tag">${esc([LJN(p.loja||""),p.setor].filter(Boolean).join(" · "))}</span>${p.carteira?`<span>Compras: ${esc(p.carteira)}</span>`:""}${S.people[p.managerId]?`<span>Responde a ${esc(pName(p.managerId))}</span>`:""}${p.login?`<span>usuário: ${esc(p.login)}</span>`:`<span class="flag r">sem usuário: não consegue entrar</span>`}${p.phone?"":`<span>sem WhatsApp</span>`}${isManager?acessoTag(p):""}</div></div>
+    ${!veDados(p.id)?"":`<button class="btn sm" data-seep="${esc(p.id)}">${t.length} aberta${t.length===1?"":"s"}${late?`, <span style="color:var(--red)">${late} atrasada${late===1?"":"s"}</span>`:""}</button>`}</div>`}).join("")}).join("")
     +`<p class="sub" style="margin-top:18px">${ORD.map(k=>[k,LVN[k]]).map(([k,n])=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><i style="width:12px;height:12px;background:${ROLE_COR[k]};display:inline-block"></i>${n}</span>`).join("")}</p>`;
 }
 
@@ -406,8 +457,10 @@ const goalName=g=>(g.titulo||GTN[g.tipo]?.[1]||"Meta")+(goalWhere(g)?" · "+goal
 // Quebra com % sobre a venda: o limite é esse % do faturamento lançado da mesma loja no mesmo período.
 // Cor: verde a partir de 100% do ritmo, amarelo de 97% a 99,99%, vermelho abaixo de 97%.
 const dayDiff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+// Quem é da rede e acompanha só alguns setores não tem a venda inteira da loja: sem ela, o limite da quebra não é calculado.
+const verTudoDaLoja=loja=>{const a=acc();return verLojas(a)||["gerente","setor"].includes(a.nivel)&&a.loja===(loja||"")};
 // Faturamento da mesma loja e período: a meta total da loja, ou a soma das metas por categoria quando não há total.
-const fatGoals=g=>{const l=Object.values(S.goals).filter(x=>x.tipo==="faturamento"&&x.status==="ativa"&&(x.loja||"")===(g.loja||"")&&x.inicio<=g.fim&&x.fim>=g.inicio),t=l.filter(x=>!x.categoria&&!x.setor);return t.length?t.slice(0,1):l};
+const fatGoals=g=>{const l=Object.values(S.goals).filter(x=>x.tipo==="faturamento"&&x.status==="ativa"&&(x.loja||"")===(g.loja||"")&&x.inicio<=g.fim&&x.fim>=g.inicio),t=l.filter(x=>!x.categoria&&!x.setor);return t.length?t.slice(0,1):verTudoDaLoja(g.loja)?l:[]};
 const fatGoalOf=g=>fatGoals(g).length?{alvo:fatGoals(g).reduce((a,x)=>a+(+x.alvo||0),0),real:fatGoals(g).reduce((o,x)=>{for(const[d,v]of Object.entries(x.real||{}))o[d]=(o[d]||0)+(+v);return o},{})}:null;
 function goalProg(g,upTo){
   const inP=d=>(!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)&&(!upTo||d<=upTo);
@@ -510,8 +563,8 @@ let GL=null,GLme=null,GO=false;
 function vGoals(){
   const P=S.people[me]||{},all=Object.values(S.goals).filter(g=>g.status==="ativa"||g.status==="proposta");
   if(!metaMonth){const cm=curMonth(),ms=[...new Set(all.map(g=>String(g.inicio||"").slice(0,7)).filter(Boolean))];metaMonth=all.some(g=>inMonth(g,cm))||!ms.length?cm:ms.sort((a,b)=>Math.abs(pd(a+"-01")-pd(cm+"-01"))-Math.abs(pd(b+"-01")-pd(cm+"-01")))[0]}
-  const myDep=depOfPerson(P),store=P.loja&&P.loja!=="Rede"&&P.loja!=="F07"?P.loja:"";
-  const pick=!store||isDir()||P.role==="gerente_geral"; // escolhe a loja: diretoria, gerente geral e quem é da rede
+  const myDep=depOfPerson(P),a=acc(),store=["gerente","setor"].includes(a.nivel)?a.loja:"";
+  const pick=!store||isDir()||a.lanca; // escolhe a loja: diretoria, quem é da rede e quem lança o resultado
   if(GLme!==me){GLme=me;GL=store||"todas";GO=false}
   const loja=pick?GL:store,mo=metaMonth;
   const l=all.filter(g=>inMonth(g,mo)&&(loja==="todas"||(g.loja||"")===loja||(!g.loja&&loja==="Rede")));
@@ -525,7 +578,7 @@ function vGoals(){
   return `<p class="hello">Metas</p><p class="sub">${intro}</p>
   ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>${goalDups().length?`<div class="warnbox"><b>Há ${goalDups().reduce((a,l)=>a+l.length-1,0)} meta(s) duplicada(s).</b> <button class="btn sm" id="bGoalDedup">Remover duplicadas</button> <span class="sub">Fica uma de cada, com todos os lançamentos.</span></div>`:""}`:""}
   ${howBox("metas")}${ctl}${body}`
-  +`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`;
+  +(verLojas(a)?`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`:"");
 }
 // A meta não é editada: para mudar, a diretoria exclui e lança de novo.
 function goalForm(id){
@@ -732,7 +785,7 @@ function vPlan(){
     <div class="acts" style="margin-top:10px"><button class="btn pri" data-plsavei="${esc(x.id)}">Salvar atividade</button><button class="btn" data-pdel="${esc(x.id)}">${x.draft?"Descartar":"Excluir do 5W2H"}</button>${x.draft?"":`<button class="btn" data-plclose="1">Fechar</button>`}</div></section>`};
   const row=(x,i)=>`<div class="trow" ${edit?`data-plopen="${esc(x.id)}" role="button" tabindex="0"`:""}><span class="td">${esc(okDate(x.when)?dayName(x.when).slice(0,3):"–")}</span><span class="tx"><span>${i+1}. ${esc(x.what)}${x.ownerId&&x.ownerId!==PL.pid?` <em>· ${esc(String(pName(x.ownerId)).split(" ")[0])}</em>`:""}</span></span><span class="ts g">Salva</span></div>`;
   return `<p class="hello">5W2H da semana</p><p class="sub">Uma atividade por vez: segure o botão e fale, confira e toque em <b>Salvar atividade</b>. Ela já vai para a lista de atividades. Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte.</p>
-  <div class="filters"><select id="plP" aria-label="Pessoa">${people().filter(q=>q.id===me||isSubject(q.id)||q.role==="diretor").filter(q=>q.id===me||teamOf(me).has(q.id)||canSwitch()).map(q=>opt(q.id,pLabel(q),PL.pid)).join("")}</select>
+  <div class="filters"><select id="plP" aria-label="Pessoa">${people().filter(q=>q.id===me||isSubject(q.id)||q.role==="diretor").filter(q=>q.id===me||veDados(q.id)).map(q=>opt(q.id,pLabel(q),PL.pid)).join("")}</select>
   <select id="plW" aria-label="Semana">${weeks.map(w=>opt(w,(w===w0?"Esta semana: ":w===addDays(w0,7)?"Próxima semana: ":"")+wkLabel(w),PL.week)).join("")}</select></div>
   <div class="${ok?"okbox":"warnbox"}"><b>${n} de 3 atividades salvas.</b> ${ok?"Semana pronta. Pode colocar mais, se quiser.":`Falta${3-n>1?"m":""} ${3-n}.`}</div>
   ${edit?(open?card(open):`<section class="panel"><h3>Nova atividade</h3>${holdRec("#plTrans","uma atividade do 5W2H","plan")}
@@ -1295,7 +1348,7 @@ const HOW={
 semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui em cima: 5W2H da semana, Atividades do dia e Atividade avulsa. Tudo vai para Todas as atividades.","5W2H: uma atividade por vez. Segure o botão e fale; ao soltar, a atividade é preenchida. Confira e toque em Salvar atividade. Ela já vale, sem aprovação.","Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte. Sem as 3, o app trava na segunda.","Atividades do dia: fale a rotina com os horários, confira as horas e salve. Atividade avulsa: para o mês ou mais adiante.","O chefe só confere o Feito. Quem pode excluir é o dono da atividade ou o chefe, sempre com o motivo."]],
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 ativ:["Como funciona",["Toque em Gravar (ou segure e solte no fim) e fale uma ou mais atividades, com o dia. Ao parar, elas aparecem escritas.","Em cada uma, escolha o tipo: Diária (simples: o quê, data e hora) ou Semanal ou mensal (5W2H: pede também por quê e como). Confira a data e toque em Salvar.","Tudo fica na mesma lista, da data mais próxima para a mais distante. Toque numa atividade para marcar A fazer, Fazendo ou Feito.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava.","Com quem: escreva o nome e toque na pessoa. Ela recebe o convite no Meu dia dela e aceita ou recusa; ela vê só essa atividade. Se a pessoa não usa o app, fica só o nome escrito.","O chefe só confere o Feito. Excluir pode o dono ou o chefe, com o motivo."]],
-metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Toque numa categoria para ver o dia a dia."]],
+metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê os indicadores de todos os departamentos dela, e só dela.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Toque numa categoria para ver o dia a dia."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso no Meu dia.","A diretoria nunca trava."]]};
 const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
 const subTabs=v=>`<div class="chips seg" role="group" aria-label="Mostrar">${[["semana","5W2H da semana"],["dia","Atividades do dia"],["avulsa","Atividade avulsa"],["tarefas","Todas as atividades"]].map(([k,n])=>`<a class="chip" href="#${k}" aria-current="${v===k?"page":"false"}">${n}</a>`).join("")}</div>`+"";
@@ -1313,7 +1366,7 @@ function render(){
   const tr=$("#trans");const draft=tr?tr.value:null;const atr=$("#agTrans"),adraft=atr&&agDirty?atr.value:null;
   autoApprove();const blk=blockedNow();
   const one=["semana","dia","avulsa","tarefas"].includes(v);
-  $("#main").innerHTML=blk&&!one?vBlock(blk):one?(blk?vBlockTop(blk):"")+vAtiv():v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="agenda"?vAgenda():v==="metas"?vGoals()+vMetas()+vLojas():v==="reunioes"?vMeets():v==="pessoas"?vPeople():subTabs(v)+vTasks();
+  $("#main").innerHTML=blk&&!one?vBlock(blk):one?(blk?vBlockTop(blk):"")+vAtiv():v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="agenda"?vAgenda():v==="metas"?vGoals()+(verLojas(acc())?vMetas():"")+(["gerente","setor"].includes(acc().nivel)?"":vLojas()):v==="reunioes"?vMeets():v==="pessoas"?vPeople():subTabs(v)+vTasks();
   $("#bTask").hidden=$("#bMeet").hidden=!!blk;
   if(pf){const e=$(pf[0]);if(e){if(e.tagName!=="SELECT")e.value=pf[1];e.focus();try{e.setSelectionRange(pf[2],pf[3])}catch(x){}}}
   addMics($("#main"));fitAgs();
@@ -1343,6 +1396,8 @@ function maybeAlert(){
 /* formulários */
 const dlg=$("#dlg");
 const opt=(v,l,c)=>`<option value="${esc(v)}" ${c===v?"selected":""}>${esc(l)}</option>`;
+// Mantém no formulário a pessoa que não aparece na lista de quem está editando.
+const foraOpt=id=>id&&!S.people[id]?opt(id,pName(id),id):"";
 const actions=e=>`<div class="fa">${e?`<button type="button" class="btn del" data-del>Excluir</button>`:"<span></span>"}<div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Salvar</button></div></div>`;
 function openForm(html,onSubmit,onDelete){
   dlg.innerHTML=html;addMics(dlg);dlg.showModal();const f=dlg.querySelector("form");
@@ -1360,13 +1415,13 @@ function taskForm(id,preMeet){
   <label>O que fazer<input name="what" required maxlength="200" value="${esc(t.what)}"></label>
   <label>Por que fazer <small>qual meta queremos atingir</small><input name="why" maxlength="300" value="${esc(t.why)}" placeholder="Ex.: reduzir a fila para bater a meta de 4 min de espera"></label>
   <label>Indicador que vai mexer<input name="kpi" maxlength="120" value="${esc(t.kpi)}" placeholder="Ex.: tempo médio de fila, quebra, ruptura"></label>
-  <div class="two"><label>Quem<select name="ownerId" required>${opt("","Escolha…",t.ownerId)}${people().map(p=>opt(p.id,pLabel(p),t.ownerId)).join("")}</select></label>
+  <div class="two"><label>Quem<select name="ownerId" required>${opt("","Escolha…",t.ownerId)}${foraOpt(t.ownerId)}${people().map(p=>opt(p.id,pLabel(p),t.ownerId)).join("")}</select></label>
   <label>Dia<input type="date" name="due" required ${id?"":`min="${today()}"`} value="${esc(t.due)}"></label></div>
   <div class="two"><label>Hora <small>opcional</small><input type="time" name="hora" value="${esc(t.hora||"")}"></label><label>Termina em <small>se levar vários dias</small><input type="date" name="fim" value="${esc(t.fim||"")}"></label></div>
   ${comBox("form",com,()=>$("#dlg [name=ownerId]")?.value||t.ownerId)}
   <div class="two"><label>Loja<select name="loja">${opt("","—",t.loja)}${LOJAS.map(l=>opt(l,LJN(l),t.loja)).join("")}</select></label>
   <label>Setor<select name="setor">${setOpts(t.loja,t.setor)}</select></label></div>
-  <label>Reunião de origem<select name="meetingId">${opt("","Fora de reunião",t.meetingId)}${ms.map(x=>opt(x.id,x.title+" · "+fmt(x.date),t.meetingId)).join("")}</select></label>
+  <label>Reunião de origem<select name="meetingId">${opt("","Fora de reunião",t.meetingId)}${t.meetingId&&!S.meetings[t.meetingId]?opt(t.meetingId,"Reunião de que você não participou",t.meetingId):""}${ms.map(x=>opt(x.id,x.title+" · "+fmt(x.date),t.meetingId)).join("")}</select></label>
   ${people().length?"":`<p class="sub">Cadastre pessoas na aba Equipe para escolher o responsável.</p>`}
   ${actions(!!id)}</form>`,
   d=>{if(d.fim&&d.fim<d.due){toast("O fim não pode ser antes do dia.");return false}if(!comFlush("form"))return false;put("tasks",{...t,com:com.filter(c=>c.id!==d.ownerId),id:id||uid(),what:d.what.trim(),why:d.why.trim(),kpi:d.kpi.trim(),ownerId:d.ownerId,due:d.due,hora:d.hora||"",fim:d.fim||"",loja:d.loja,setor:d.setor,meetingId:d.meetingId,createdAt:t.createdAt||new Date().toISOString(),createdBy:t.createdBy||me});toast("Tarefa salva")},
@@ -1377,10 +1432,11 @@ function meetForm(id){
   openForm(`<form class="f"><h3>${id?"Editar reunião":"Nova reunião"}</h3>
   <label>Assunto<input name="title" required maxlength="160" value="${esc(m.title)}" placeholder="Ex.: Reunião semanal de gerentes"></label>
   <div class="two"><label>Data<input type="date" name="date" required value="${esc(m.date)}"></label><label>Loja<select name="loja">${opt("","—",m.loja)}${LOJAS.map(l=>opt(l,LJN(l),m.loja)).join("")}</select></label></div>
-  <label>Quem conduz<select name="leaderId">${opt("","—",m.leaderId)}${people().map(p=>opt(p.id,pLabel(p),m.leaderId)).join("")}</select></label>
+  <label>Quem conduz<select name="leaderId">${opt("","—",m.leaderId)}${foraOpt(m.leaderId)}${people().map(p=>opt(p.id,pLabel(p),m.leaderId)).join("")}</select></label>
   <label>Participantes</label><div class="parts">${people().map(p=>`<label><input type="checkbox" name="part" value="${esc(p.id)}" ${(m.participants||[]).includes(p.id)?"checked":""}>${esc(p.name)}</label>`).join("")||`<span class="sub">Nenhuma pessoa cadastrada.</span>`}</div>
   ${actions(!!id)}</form>`,
-  d=>{const nid=id||uid();put("meetings",{...m,id:nid,title:d.title.trim(),date:d.date,loja:d.loja,leaderId:d.leaderId,participants:d._parts});if(!id){openMeet=nid;sugg=[];location.hash="reunioes"}render();toast("Reunião salva")},
+  // Quem a pessoa não vê na lista ("fora") continua participando.
+  d=>{const nid=id||uid(),fora=(m.participants||[]).filter(p=>!S.people[p]);put("meetings",{...m,id:nid,title:d.title.trim(),date:d.date,loja:d.loja,leaderId:d.leaderId,participants:[...d._parts,...fora],createdBy:id?m.createdBy||"":me});if(!id){openMeet=nid;sugg=[];location.hash="reunioes"}render();toast("Reunião salva")},
   ()=>{del("meetings",id);openMeet=null;toast("Reunião excluída. As tarefas continuam na lista.")});
 }
 function personForm(id){
@@ -1393,6 +1449,7 @@ function personForm(id){
   <label>${p.login?"Nova senha <small>deixe em branco para manter</small>":"Senha inicial <small>mínimo 6</small>"}<input name="password" type="text" autocomplete="off" autocapitalize="none" minlength="6" maxlength="72" ${p.login||!online?"":"required"}></label></div>
   <div class="two"><label>Cargo<select name="role">${LV.map(([k,n])=>opt(k,n,p.role)).join("")}</select></label><label>WhatsApp <small>com DDD</small><input name="phone" inputmode="tel" maxlength="20" value="${esc(p.phone)}" placeholder="(41) 99999-0000"></label></div>
   <div class="two"><label>Loja<select name="loja">${opt("","—",p.loja)}${LOJAS.map(l=>opt(l,LJN(l),p.loja)).join("")}</select></label><label>Setor<select name="setor">${setOpts(p.loja,p.setor)}</select></label></div>
+  <div id="pRede" hidden><label>Setores das lojas que acompanha</label><p class="sub">Quem é da rede vê, em todas as lojas, só os setores marcados aqui.</p><div class="parts"><label><input type="checkbox" name="sl" value="*" ${depsRede(p).includes("*")?"checked":""}>Todos</label>${[...new Set([...setCfg().loja,...setCfg().cd,...depsRede(p).filter(x=>x!=="*")])].map(x=>`<label><input type="checkbox" name="sl" value="${esc(x)}" ${depsRede(p).includes(x)?"checked":""}>${esc(x)}</label>`).join("")}</div></div>
   <label>Carteira de compras <small>só para compradores</small><select name="carteira">${opt("","—",p.carteira||"")}${CARTEIRAS.map(c=>opt(c,c,p.carteira||"")).join("")}</select></label>
   <label class="chk"><input type="checkbox" name="lancaResultado" ${p.lancaResultado?"checked":""}> Lança o resultado das metas <small>(o líder não lança o próprio resultado)</small></label>
   <label>Responde a <small>é quem aprova as tarefas desta pessoa</small><select name="managerId">${opt("","Ninguém (topo)",p.managerId)}${people().filter(x=>!ex.has(x.id)).map(x=>opt(x.id,pLabel(x),p.managerId)).join("")}</select></label>
@@ -1403,14 +1460,15 @@ function personForm(id){
     if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(login))return err("Usuário: de 3 a 40 letras sem acento, números, ponto ou traço.");
     if(Object.values(S.people).some(x=>x.id!==id&&normLogin(x.login)===login))return err("Esse usuário já é de outra pessoa.");
     if(pw&&pw.length<6)return err("A senha precisa ter pelo menos 6 caracteres.");
-    const nid=id||uid();
-    const save=()=>{put("people",{...p,id:nid,name:d.name.trim(),login,role:d.role,phone:d.phone.trim(),loja:d.loja,setor:d.setor,carteira:d.carteira||"",managerId:d.managerId,lancaResultado:!!d.lancaResultado});if(login===myLogin){me=nid;AG.pid=nid}};
+    const nid=id||uid(),sl=[...dlg.querySelectorAll("[name=sl]:checked")].map(i=>i.value),setoresLojas=sl.includes("*")?["*"]:sl;
+    const save=()=>{put("people",{...p,setoresLojas,id:nid,name:d.name.trim(),login,role:d.role,phone:d.phone.trim(),loja:d.loja,setor:d.setor,carteira:d.carteira||"",managerId:d.managerId,lancaResultado:!!d.lancaResultado});if(login===myLogin){setMe(nid);AG.pid=nid}};
     if(!online||!pw){save();toast("Pessoa salva");return}
     const btn=dlg.querySelector("button.pri");btn.disabled=true;btn.textContent="Salvando…";
     B.users.set(login,pw).then(r=>{save();dlg.close();toast(r.created?"Login criado. Passe o usuário e a senha para "+d.name.trim().split(" ")[0]+".":"Senha trocada")})
       .catch(e=>{btn.disabled=false;btn.textContent="Salvar";err(e.code==="not_manager"?"Só a gerência pode criar logins.":"Não foi possível criar o login agora. Tente de novo.")});
     return false},
   ()=>{del("people",id);if(online&&p.login)B.users.remove(p.login).catch(()=>{});toast("Pessoa excluída")});
+  const pf=dlg.querySelector("form"),sr=()=>{$("#pRede").hidden=nivelDe({role:pf.role.value,loja:pf.loja.value})!=="rede"||pf.role.value==="gerente_geral"};pf.role.addEventListener("change",sr);pf.loja.addEventListener("change",sr);sr();
 }
 
 /* importar a equipe de uma planilha (colar do Excel ou arquivo .csv) */
@@ -1536,7 +1594,7 @@ function toggleRec(){
 /* eventos */
 $("#bTask").onclick=()=>taskForm(null,view()==="reunioes"&&openMeet?openMeet:"");
 $("#bMeet").onclick=()=>meetForm();
-$("#meSel").onchange=e=>{me=e.target.value;try{localStorage.setItem(LK+"-me",me)}catch(x){}F.scope="";AG.pid=me;PL.pid=me;alerted=false;render();maybeAlert()};
+$("#meSel").onchange=e=>{setMe(e.target.value);try{localStorage.setItem(LK+"-me",me)}catch(x){}F.scope="";AG.pid=me;PL.pid=me;alerted=false;render();maybeAlert()};
 $("#bOut").onclick=async()=>{try{await B.auth.signOut()}catch(e){}try{for(const k of Object.keys(localStorage))if(k.startsWith("castelo-"))localStorage.removeItem(k)}catch(e){}location.reload()};
 $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Confirmar: apagar exemplos";return}
   for(const c in S)for(const x of Object.values(S[c]))if(x.sample)del(c,x.id);if(me&&!S.people[me])me="";b.textContent="Apagar exemplos";delete b.dataset.sure;toast("Exemplos apagados")};
@@ -1670,8 +1728,8 @@ async function enter(){
   for(const c of["people","meetings","tasks","agendas","agpes","metas","config","goals","plans","ausencias","uso","convites","convresp"])db.collection(c).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]={id:d.id,...d.data()};
       if(c==="meetings"&&transDirty&&openMeet&&o[openMeet])o[openMeet]={...o[openMeet],transcript:$("#trans")?.value??o[openMeet].transcript};
       if(c==="agpes"&&agDirty){const k=agKey();if(o[k])o[k]={...o[k],transcript:$("#agTrans")?.value??o[k].transcript}}
-      S[c]=o;if(CV_SRC.includes(c)||c==="convites")cvSoon(1500);
-      if(c==="people"){const mp=myPerson();isAdmin=!mp;if(mp&&(!me||!canSwitch()))me=mp;if(!me){try{const sv=localStorage.getItem(LK+"-me");if(sv&&S.people[sv])me=sv}catch(e){}}if(me&&!S.people[me])me=mp;if(!AG.pid)AG.pid=me}
+      RAW[c]=o;if(c!=="people")applyView([c]);if(CV_SRC.includes(c)||c==="convites")cvSoon(1500);
+      if(c==="people"){S.people=o;const mp=myPerson();isAdmin=!mp;if(mp&&(!me||!canSwitch()))me=mp;if(!me){try{const sv=localStorage.getItem(LK+"-me");if(sv&&S.people[sv])me=sv}catch(e){}}if(me&&!S.people[me])me=mp;if(!AG.pid)AG.pid=me;applyView()}
       if(!snap.metadata.fromCache){got[c]=1;GOT[c]=1;if(c==="people")markUse();agSplitOld();if(got.people&&got.meetings&&got.tasks&&got.agendas&&got.metas&&got.plans&&got.goals&&got.ausencias&&got.convites&&got.convresp){clearTimeout(timer);bar.hidden=true;maybeAlert()}}render()},
     ()=>{clearTimeout(timer);bar.hidden=false;bar.textContent=navigator.onLine?"Não foi possível ler os dados agora. Recarregue mais tarde.":"Sem internet: mostrando o que estava salvo neste celular."});
 }
