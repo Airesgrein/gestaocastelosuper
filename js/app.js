@@ -1098,12 +1098,12 @@ Números do app nos 7 dias até a reunião e nas 3 semanas anteriores (ritmoPct:
 ${JSON.stringify([0,-7,-14,-21].map(n=>evFacts(pid,addDays(w,n))))}
 Metas do mês até agora: ${JSON.stringify(evLevels(pid))}
 ${ant?`Ponto combinado na reunião anterior: ${JSON.stringify(ant.ponto)}. Diga em "elogiar" ou "melhorar" se ele avançou nisso.`:"Ainda não há resumo anterior."}
-Regras: escreva em português simples, falando com ele (você), no máximo 2 frases por campo. Comece pelo resultado. Use só o que está acima e cite o fato ou o número. Se o que ele falou não bate com o número, mostre a diferença com respeito. Não invente, não dê nota e não julgue a pessoa. Se não houver sinal de melhora, diga isso. Número zero pode ser só falta de uso do app: não trate como fracasso.
+Regras: escreva em português simples, falando com ele (você). Uma frase curta por campo, de até 20 palavras, só com o principal. Comece pelo resultado. Use só o que está acima e cite o fato ou o número. Se o que ele falou não bate com o número, mostre a diferença com respeito. Não invente, não dê nota e não julgue a pessoa. Se não houver sinal de melhora, diga isso. Número zero pode ser só falta de uso do app: não trate como fracasso.
 O chefe também vai ler: não cite saúde, família, vida pessoal nem reclamação sobre chefe ou colega, e não comente o humor nem a nota de avanço.
 "elogiar": o que ele fez bem ou melhorou. "melhorar": o que precisa melhorar e o que mais atrapalha este líder. Compare as semanas e ache o padrão dele (por exemplo: apagar incêndio, não delegar, não planejar, não cumprir o planejado), só se os textos ou números mostrarem. "diaadia": como foi a rotina dele na semana: planejamento, equipe, cliente, apoio a outro setor. "ponto": um só ponto para a próxima semana, prático e possível de conferir.
-Traga o bom e o ruim com o mesmo cuidado. Se a semana só teve coisa boa, deixe "melhorar" vazio; se não houver o que elogiar, deixe "elogiar" vazio. Não force nenhum dos dois.
+Em "melhorar", escolha uma coisa só, a que mais pesa no resultado; não liste falhas pequenas nem detalhes, para o chefe não ficar crítico com tudo. Traga o bom e o ruim com o mesmo cuidado. Se a semana só teve coisa boa, deixe "melhorar" vazio; se não houver o que elogiar, deixe "elogiar" vazio. Não force nenhum dos dois.
 Responda apenas com um array JSON com um item: [{"elogiar":"","melhorar":"","diaadia":"","ponto":""}]`;
-  try{const a=await sample.json(prompt),x=(Array.isArray(a)?a[0]:a)||{},s=k=>String(x[k]||"").trim().slice(0,600);
+  try{const a=await sample.json(prompt),x=(Array.isArray(a)?a[0]:a)||{},s=k=>String(x[k]||"").trim().slice(0,300);
     if(!s("ponto")||!(s("elogiar")||s("melhorar"))){const er=new Error("json");er.code="invalid_json";throw er}
     const body={personId:pid,week:w,elogiar:s("elogiar"),melhorar:s("melhorar"),diaadia:s("diaadia"),ponto:s("ponto"),humor:S.relatorios[r.id]?.humor||0,avanco:S.relatorios[r.id]?.avanco||0,textoAt:r.textoAt,createdAt:new Date().toISOString()};
     if(mode==="db")await db.collection("evolucao").doc(r.id).set(body);S.evolucao[r.id]={id:r.id,...body};if(mode!=="db")saveLocal();
