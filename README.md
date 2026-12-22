@@ -7,7 +7,7 @@ App das tarefas das reuniões, agenda do dia e metas do Castelo Supermercados. A
 - **Login:** cada pessoa entra com um usuário e uma senha que a gerência cadastra na aba Equipe. Ninguém precisa de e-mail. Diretores, gerente geral e administradores criam logins e trocam senhas.
 - **Banco de dados:** Supabase, um só para o time inteiro, com atualização ao vivo entre os celulares.
 - **IA:** a função `ia` no Supabase chama o Claude para sugerir as tarefas da reunião e montar a agenda pela fala.
-- **Relatório da semana:** na véspera ou no dia da reunião dos líderes, cada líder marca o humor e conta a semana por voz no Meu dia (resultado, equipe, cliente e ele mesmo). A IA junta com os números do app e faz um resumo para a reunião, visto por ele e pelos chefes acima. O que ele falou só ele lê. O dia da reunião muda no Painel (padrão: quinta). Só aparece depois de rodar [`supabase/evolucao.sql`](supabase/evolucao.sql), que cria as regras de privacidade.
+- **Relatório da semana:** no dia da reunião dos líderes, antes dela, cada líder conta a semana por voz no Meu dia (resultado, equipe, cliente, apoio e ele mesmo) e marca o humor e quanto sente que avançou. A IA junta com os números do app e faz um resumo para a reunião, visto por ele e pelos chefes acima. O que ele falou só ele lê. O dia normal da reunião muda no Painel (padrão: quinta); o gerente pode trocar a data de uma semana só, para a loja dele. Só aparece depois de rodar [`supabase/evolucao.sql`](supabase/evolucao.sql), que cria as regras de privacidade.
 - **Voz:** reconhecimento de voz do navegador (Chrome no Android). No iPhone, o microfone do teclado.
 
 Sem o Supabase configurado, o app abre em **modo de demonstração**, com os dados só no aparelho.

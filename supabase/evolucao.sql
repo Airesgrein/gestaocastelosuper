@@ -1,7 +1,7 @@
 -- Relatório da semana e evolução dos líderes. Rode uma vez no SQL Editor do Supabase (pode repetir sem problema).
 -- Sem este arquivo o app não mostra o relatório da semana, para nenhuma resposta ficar aberta ao time todo.
 --   relatorios: o que a pessoa falou na semana. Só ela lê e grava.
---   evolucao:   o resumo da IA e o humor. A própria pessoa grava; ela e os chefes acima dela leem. Ninguém apaga.
+--   evolucao:   o resumo da IA e as notas de humor e avanço. A própria pessoa grava; ela e os chefes acima dela leem. Ninguém apaga.
 
 -- Quem está logado, na Equipe.
 create or replace function public.my_person() returns text
