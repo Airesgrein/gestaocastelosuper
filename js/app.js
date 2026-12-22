@@ -13,7 +13,7 @@ const CARTEIRAS=["Açougue","Perecíveis e padaria","Frente de caixa","Indústri
 const LOJAS_META=["F01","F03","F05","F09","F11"];
 const ST=[["afazer","A fazer"],["andamento","Fazendo"],["aguardando","Feito, esperando o chefe"],["concluida","Feito e aprovado"]];
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],SEM=["dom","seg","ter","qua","qui","sex","sáb"];
-const S={people:{},meetings:{},tasks:{},agendas:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{},trocas:{},relatorios:{},evolucao:{}};
+const S={people:{},meetings:{},tasks:{},agendas:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{},trocas:{},relatorios:{},evolucao:{},conversas:{}};
 const AG={pid:"",date:"",busy:false,ctl:null};let metaMonth="";
 const F={scope:"",q:"",loja:"",setor:"",who:"",team:true,mt:"",done:false};
 const B=window.Backend;
@@ -1084,7 +1084,7 @@ const evStale=r=>{const x=r&&S.evolucao[r.id];return !!r&&(!x||x.textoAt!==r.tex
 async function evRun(){
   const pid=me,r=rpLast();if(evBusy||!sample||!evStale(r))return;
   const w=r.week,P=S.people[pid],ago=[1,2,3].map(n=>addDays(w,-7*n)),old=ago.map(d=>rpDoc(d)).filter(Boolean),ant=ago.map(d=>S.evolucao[pid+"_"+d]).find(Boolean);evBusy=true;render();
-  const prompt=`Você ajuda no desenvolvimento de um líder de supermercado (${LVN[P.role]||"líder"}${P.setor?", "+P.setor:""}). Prepare o resumo da semana dele para a reunião de ${meetDate(w,lojaOf(pid))}.
+  const prompt=`Você ajuda no desenvolvimento de um líder de supermercado (${LVN[P.role]||"líder"}${P.setor?", "+P.setor:""}). Prepare o resumo da semana dele, para a reunião de ${meetDate(w,lojaOf(pid))}. O chefe usa o resumo para decidir se chama o líder para uma conversa individual.
 O que mostra que um líder está evoluindo, nesta ordem:
 1. Resultado: bate a meta do setor, da loja ou da rede, de preferência por meses seguidos.
 2. Pessoa: melhora como pessoa e sente que avança. O planejamento diário dele se liga à meta, ao próprio desenvolvimento e ao da equipe.
@@ -1097,14 +1097,15 @@ Relatórios anteriores: ${JSON.stringify(old.map(x=>({reuniao:x.week,texto:Strin
 Números do app nos 7 dias até a reunião e nas 3 semanas anteriores (ritmoPct: 100 ou mais é no ritmo da meta):
 ${JSON.stringify([0,-7,-14,-21].map(n=>evFacts(pid,addDays(w,n))))}
 Metas do mês até agora: ${JSON.stringify(evLevels(pid))}
-${ant?`Ponto combinado na reunião anterior: ${JSON.stringify(ant.ponto)}. Diga em "evoluiu" se ele avançou nisso.`:"Ainda não há resumo anterior."}
+${ant?`Ponto combinado na reunião anterior: ${JSON.stringify(ant.ponto)}. Diga em "elogiar" ou "melhorar" se ele avançou nisso.`:"Ainda não há resumo anterior."}
 Regras: escreva em português simples, falando com ele (você), no máximo 2 frases por campo. Comece pelo resultado. Use só o que está acima e cite o fato ou o número. Se o que ele falou não bate com o número, mostre a diferença com respeito. Não invente, não dê nota e não julgue a pessoa. Se não houver sinal de melhora, diga isso. Número zero pode ser só falta de uso do app: não trate como fracasso.
 O chefe também vai ler: não cite saúde, família, vida pessoal nem reclamação sobre chefe ou colega, e não comente o humor nem a nota de avanço.
-"evoluiu": onde ele melhorou. "repete": o que mais atrapalha este líder. Compare as semanas e ache o padrão dele (por exemplo: apagar incêndio, não delegar, não planejar, não cumprir o planejado), só se os textos ou números mostrarem; vazio se não houver. "ponto": um só ponto para a próxima semana, prático e possível de conferir.
-Responda apenas com um array JSON com um item: [{"evoluiu":"","repete":"","ponto":""}]`;
+"elogiar": o que ele fez bem ou melhorou. "melhorar": o que precisa melhorar e o que mais atrapalha este líder. Compare as semanas e ache o padrão dele (por exemplo: apagar incêndio, não delegar, não planejar, não cumprir o planejado), só se os textos ou números mostrarem. "diaadia": como foi a rotina dele na semana: planejamento, equipe, cliente, apoio a outro setor. "ponto": um só ponto para a próxima semana, prático e possível de conferir.
+Traga o bom e o ruim com o mesmo cuidado. Se a semana só teve coisa boa, deixe "melhorar" vazio; se não houver o que elogiar, deixe "elogiar" vazio. Não force nenhum dos dois.
+Responda apenas com um array JSON com um item: [{"elogiar":"","melhorar":"","diaadia":"","ponto":""}]`;
   try{const a=await sample.json(prompt),x=(Array.isArray(a)?a[0]:a)||{},s=k=>String(x[k]||"").trim().slice(0,600);
-    if(!s("evoluiu")||!s("ponto")){const er=new Error("json");er.code="invalid_json";throw er}
-    const body={personId:pid,week:w,evoluiu:s("evoluiu"),repete:s("repete"),ponto:s("ponto"),humor:S.relatorios[r.id]?.humor||0,avanco:S.relatorios[r.id]?.avanco||0,textoAt:r.textoAt,createdAt:new Date().toISOString()};
+    if(!s("ponto")||!(s("elogiar")||s("melhorar"))){const er=new Error("json");er.code="invalid_json";throw er}
+    const body={personId:pid,week:w,elogiar:s("elogiar"),melhorar:s("melhorar"),diaadia:s("diaadia"),ponto:s("ponto"),humor:S.relatorios[r.id]?.humor||0,avanco:S.relatorios[r.id]?.avanco||0,textoAt:r.textoAt,createdAt:new Date().toISOString()};
     if(mode==="db")await db.collection("evolucao").doc(r.id).set(body);S.evolucao[r.id]={id:r.id,...body};if(mode!=="db")saveLocal();
   }catch(e){/* a tela mostra o botão de tentar de novo */}
   evBusy=false;render();
@@ -1117,7 +1118,7 @@ function evAuto(){
 }
 const evLabel=(w,pid)=>{const m=meetDate(w,lojaOf(pid));return "reunião de "+pd(m).getDate()+" "+MES[pd(m).getMonth()]};
 const evHum=x=>{const h=humorOf(x?.humor);return h?`<span title="${h[2]}" aria-label="Humor: ${h[2]}">${h[1]}</span> `:""};
-const evBody=x=>[["Onde evoluiu",x.evoluiu],["O que se repete",x.repete],["Para trabalhar até a próxima reunião",x.ponto]].filter(l=>l[1]).map(([k,v])=>`<p class="evl"><b>${k}</b>${esc(v)}</p>`).join("")+(x.avanco?`<p class="evl"><b>Sente que avançou</b>${+x.avanco} de 5</p>`:"");
+const evBody=x=>[["👏 Para elogiar",x.elogiar],["🎯 Para melhorar",x.melhorar],["Dia a dia",x.diaadia],["Para trabalhar até a próxima reunião",x.ponto]].filter(l=>l[1]).map(([k,v])=>`<p class="evl"><b>${k}</b>${esc(v)}</p>`).join("")+(x.avanco?`<p class="evl"><b>Sente que avançou</b>${+x.avanco} de 5</p>`:"");
 const evAll=pid=>Object.values(S.evolucao).filter(x=>x.personId===pid).sort((a,b)=>b.week.localeCompare(a.week));
 const evOld=(pid,w)=>{const l=evAll(pid).filter(x=>x.week<w).slice(0,8);
   return l.length?`<details class="evo" data-dk="evo|${esc(pid)}" ${dOpen("evo|"+pid,false)?"open":""}><summary>Semanas anteriores (${l.length})</summary>${l.map(x=>`<p class="pgh">${evHum(x)}${esc(evLabel(x.week,pid))}</p>${evBody(x)}`).join("")}</details>`:""};
@@ -1126,7 +1127,14 @@ function vEvolucao(){
   const x=evAll(me)[0],r=isSelf()?rpLast():null,wait=evStale(r)&&r.week>=addDays(today(),-13);if(!x&&!wait)return"";
   return `<details class="fd" data-dk="evol" ${dOpen("evol",true)?"open":""}><summary><b>Sua evolução</b><span class="sub">${esc(evLabel(wait?r.week:x.week,me))}</span></summary>
   ${wait?(evBusy?`<p class="sub">A IA está lendo o seu relatório…</p>`:sample?`<p class="sub">O resumo desta semana ainda não saiu.</p><button class="btn sm" id="evRetry">Tentar de novo</button>`:`<p class="sub">A IA não está ligada neste app.</p>`)+evOld(me,r.week)
-  :evBody(x)+`<p class="sub fdn">Feito pela IA com o seu relatório e os números do app. Pode errar: converse com seu chefe.</p>`+evOld(me,x.week)}</details>`;
+  :(S.conversas[x.id]?.chamar?`<div class="okbox"><b>${esc(pName(S.conversas[x.id].chefeId))} quer conversar com você</b> sobre esta semana, só vocês dois.</div>`:"")+evBody(x)+`<p class="sub fdn">Feito pela IA com o seu relatório e os números do app. Pode errar: converse com seu chefe.</p>`+evOld(me,x.week)}</details>`;
+}
+// Depois de ler, o chefe decide se chama o líder para uma conversa individual. O líder só vê quando é chamado.
+function cvSet(id,chamar){const x=S.evolucao[id];if(!x)return;put("conversas",{id,personId:x.personId,week:x.week,chefeId:me,chamar,at:new Date().toISOString()});toast(chamar?String(pName(x.personId)).split(" ")[0]+" vai ver o convite no app":"Anotado: sem conversa desta vez")}
+function cvBox(x){
+  const c=S.conversas[x.id],n=String(pName(x.personId)).split(" ")[0],wa=c?.chamar?waTo(x.personId,`Olá ${n}, vi o resumo da sua semana no app e quero conversar com você, só nós dois. Que horas fica bom?`):"";
+  if(!isSelf()||!teamOf(me).has(x.personId))return"";
+  return `<div class="cv"><p class="sub">Chamar ${esc(n)} para uma conversa individual?</p><div class="acts"><button class="btn sm ${c?.chamar?"pri":""}" data-cv="${esc(x.id)}" data-cvn="1" aria-pressed="${!!c?.chamar}">Sim, chamar</button><button class="btn sm ${c&&!c.chamar?"pri":""}" data-cv="${esc(x.id)}" data-cvn="" aria-pressed="${!!c&&!c.chamar}">Não precisa</button>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}</div></div>`;
 }
 // Para o chefe: uma linha por líder, com o humor; tocar abre o resumo.
 function vEvTeam(all){
@@ -1135,7 +1143,7 @@ function vEvTeam(all){
   if(!team.length||!Object.values(S.evolucao).some(x=>team.some(p=>p.id===x.personId)))return"";
   const cur=p=>evAll(p.id).find(x=>x.week>=wk(lojaOf(p.id))),n=team.filter(cur).length;
   return `<section class="grp"><h2><span>Evolução ${all?"dos líderes":"da equipe"} · ${esc(evLabel(w,me))}</span><span>${n}/${team.length}</span></h2>${team.map(p=>{const x=cur(p),k="evt|"+p.id;
-    return `<details class="fd line" data-dk="${esc(k)}" ${dOpen(k,false)?"open":""}><summary><b>${esc(p.name)}</b><span class="sub">${x?evHum(x)+"ver resumo":"sem relatório"}</span></summary>${x?evBody(x):`<p class="sub">Ainda não fez o relatório para esta reunião.</p>`}${evOld(p.id,x?x.week:wk(lojaOf(p.id)))}</details>`}).join("")}
+    return `<details class="fd line" data-dk="${esc(k)}" ${dOpen(k,false)?"open":""}><summary><b>${esc(p.name)}</b><span class="sub">${x?evHum(x)+(S.conversas[x.id]?(S.conversas[x.id].chamar?"chamado":"visto ✓"):"ver resumo"):"sem relatório"}</span></summary>${x?evBody(x)+cvBox(x):`<p class="sub">Ainda não fez o relatório para esta reunião.</p>`}${evOld(p.id,x?x.week:wk(lojaOf(p.id)))}</details>`}).join("")}
   <p class="sub fdn">Feito pela IA, que pode errar. Use para conversar e desenvolver; a avaliação é sua.</p></section>`;
 }
 const vMeetDay=()=>notasOk&&isManager?`<div class="filters"><label class="sub">Dia normal da reunião dos líderes <select id="mtDay">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${d===meetDay()?"selected":""}>${DSEM[d]}</option>`).join("")}</select></label></div>`:"";
@@ -1487,7 +1495,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
   else if(b.id==="plAdd"){const it={...newItem(),draft:true};planItems(i=>i.concat([it]));PL.open=it.id;render()}
-  else if(b.id==="rpSave")rpSave();else if(b.id==="rpEdit"){RP.txt=rpDoc(rpWeek())?.texto||"";RP.edit=true;render()}else if(d.rp)rpTap(d.rp,+d.n);else if(b.id==="mtSwap")swapForm();else if(b.id==="evRetry")evRun();
+  else if(b.id==="rpSave")rpSave();else if(b.id==="rpEdit"){RP.txt=rpDoc(rpWeek())?.texto||"";RP.edit=true;render()}else if(d.rp)rpTap(d.rp,+d.n);else if(b.id==="mtSwap")swapForm();else if(d.cv)cvSet(d.cv,!!d.cvn);else if(b.id==="evRetry")evRun();
   else if(b.id==="atBuild")atBuild();else if(b.id==="atAdd"){AT.rows.push(atRow({}));render()}else if(d.atdel){AT.rows=AT.rows.filter(r=>r.id!==d.atdel);render()}else if(b.id==="atSave")atSave();
   else if(d.attipo){const r=AT.rows.find(x=>x.id===d.ar);if(r){r.tipo=d.attipo;if(d.attipo==="5w2h"&&!r.why&&!r.how)toast("5W2H: diga por quê e como.");render()}}
   else if(b.id==="dyBuild")dayBuild();else if(b.id==="dyAdd"){DY.rows.push({id:uid(),hora:"",what:""});render()}else if(d.dydel){DY.rows=DY.rows.filter(r=>r.id!==d.dydel);render()}else if(b.id==="dySave")daySave();
@@ -1590,7 +1598,7 @@ async function enter(){
     ()=>{clearTimeout(timer);bar.hidden=false;bar.textContent=navigator.onLine?"Não foi possível ler os dados agora. Recarregue mais tarde.":"Sem internet: mostrando o que estava salvo neste celular."});
   for(const c of["people","meetings","tasks","agendas","metas","config","goals","plans","ausencias","uso"])sub(c);
   // Só lê e mostra os relatórios se as regras de privacidade já estiverem no banco.
-  B.auth.privateNotes().then(v=>{notasOk=v;if(v){sub("trocas");sub("relatorios");sub("evolucao");render()}});
+  B.auth.privateNotes().then(v=>{notasOk=v;if(v){sub("trocas");sub("relatorios");sub("evolucao");sub("conversas");render()}});
 }
 
 /* início */

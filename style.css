@@ -209,3 +209,4 @@ input.need{border-color:#e8a400}
 .fd.line{border:0;border-bottom:1px solid var(--line);margin:0;padding:0}.evl{margin:6px 0 10px}.evl b{display:block;font-size:13px;color:var(--mut)}
 .evo>summary{cursor:pointer;font-size:14px;font-weight:700;padding:8px 0;color:var(--brand-t)}
 .hum{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 0 12px}.hum button{min-height:46px;font-size:22px;font-weight:700;color:var(--ink);border:2px solid var(--line);background:none;border-radius:8px;cursor:pointer}.hum button[aria-pressed=true]{border-color:var(--brand-t);background:var(--soft)}
+.cv{margin:12px 0 4px}.cv .acts{margin-top:6px}
