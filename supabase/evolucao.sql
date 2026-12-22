@@ -1,0 +1,62 @@
+-- Fechamento do dia e evolução dos líderes. Rode uma vez no SQL Editor do Supabase (pode repetir sem problema).
+-- Sem este arquivo o app não mostra o fechamento do dia, para nenhuma resposta ficar aberta ao time todo.
+--   fechamentos: as respostas do dia. Só a própria pessoa lê e grava.
+--   evolucao:    a análise da semana. A própria pessoa grava; ela e os chefes acima dela leem. Depois de gravada, não muda.
+
+-- Quem está logado, na Equipe.
+create or replace function public.my_person() returns text
+language sql stable security definer set search_path = public as $$
+  select id from docs where col = 'people' and lower(data ->> 'login') = my_login() order by id limit 1;
+$$;
+
+-- Verdadeiro se quem está logado é chefe da pessoa, direto ou mais acima.
+create or replace function public.is_boss_of(pid text) returns boolean
+language sql stable security definer set search_path = public as $$
+  with recursive acima(id) as (
+    select data ->> 'managerId' from docs where col = 'people' and docs.id = pid
+    union
+    select d.data ->> 'managerId' from docs d join acima a on d.col = 'people' and d.id = a.id
+  )
+  select exists (select 1 from acima where id = my_person());
+$$;
+
+-- O app pergunta isto antes de mostrar o fechamento do dia.
+create or replace function public.notas_privadas_ok() returns boolean
+language sql stable as $$ select true $$;
+
+revoke execute on function public.my_person(), public.is_boss_of(text), public.notas_privadas_ok() from public, anon;
+grant execute on function public.my_person(), public.is_boss_of(text), public.notas_privadas_ok() to authenticated;
+
+-- Regras "restrictive": somam-se às que já existem e só apertam estes dois tipos de registro.
+drop policy if exists "notas privadas leitura" on public.docs;
+drop policy if exists "notas privadas inclusao" on public.docs;
+drop policy if exists "notas privadas alteracao" on public.docs;
+drop policy if exists "notas privadas exclusao" on public.docs;
+create policy "notas privadas leitura" on public.docs as restrictive for select to authenticated
+  using (case col
+    when 'fechamentos' then data ->> 'personId' = (select public.my_person())
+    when 'evolucao' then data ->> 'personId' = (select public.my_person()) or public.is_boss_of(data ->> 'personId')
+    else true end);
+create policy "notas privadas inclusao" on public.docs as restrictive for insert to authenticated
+  with check (case
+    when col in ('fechamentos', 'evolucao') then coalesce(data ->> 'personId' = (select public.my_person())
+      and id = (data ->> 'personId') || '_' || (data ->> case col when 'fechamentos' then 'date' else 'week' end), false)
+    else true end);
+create policy "notas privadas alteracao" on public.docs as restrictive for update to authenticated
+  using (case col
+    when 'fechamentos' then data ->> 'personId' = (select public.my_person())
+    when 'evolucao' then false
+    else true end)
+  with check (case col
+    when 'fechamentos' then coalesce(data ->> 'personId' = (select public.my_person())
+      and id = (data ->> 'personId') || '_' || (data ->> 'date'), false)
+    when 'evolucao' then false
+    else true end);
+create policy "notas privadas exclusao" on public.docs as restrictive for delete to authenticated
+  using (case col
+    when 'fechamentos' then data ->> 'personId' = (select public.my_person())
+    when 'evolucao' then false
+    else true end);
+
+-- Conferência: deve listar 4 regras.
+select policyname from pg_policies where tablename = 'docs' and policyname like 'notas privadas%';
