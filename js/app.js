@@ -1013,28 +1013,38 @@ Responda apenas com um array JSON assim: [{"oQue":"","porQue":"","onde":"","quem
 // As respostas só a própria pessoa lê; a análise, ela e os chefes acima dela. Quem garante é supabase/evolucao.sql:
 // enquanto ele não for rodado, notasOk fica falso e nada disto aparece.
 let notasOk=false,evTried="",evBusy=false;
-const FD={txt:"",edit:false},EV_MIN=2;
+const FD={txt:"",edit:false,day:""},EV_MIN=2;
 const isLeader=id=>!!S.people[id]&&S.people[id].role!=="colaborador";
 // Em "Ver como", a diretoria não fecha o dia nem gera a análise no lugar da pessoa.
 const isSelf=()=>!!me&&(!myLogin||me===myPerson());
-const FECHA_Q=["Qual resultado você melhorou hoje?","O que atrapalhou?","O que vai fazer diferente amanhã?"];
-const fdDoc=()=>S.fechamentos[me+"_"+today()];
+// O dia pode ser fechado no fim dele ou no começo do seguinte. Na segunda, o anterior é o sábado.
+const fdPrev=()=>addDays(today(),pd(today()).getDay()===1?-2:-1);
+const fdDoc=d=>S.fechamentos[me+"_"+d];
+const isMorning=()=>new Date().getHours()<12;
+const fdPend=()=>isMorning()&&!fdDoc(fdPrev()); // de manhã, com o dia anterior ainda aberto
+function fdDay(){
+  if(FD.day===today()||(FD.day===fdPrev()&&(isMorning()||FD.edit||FD.txt||!fdDoc(FD.day))))return FD.day;
+  return fdPend()?fdPrev():today();
+}
+const fdName=d=>d===today()?"hoje":d===addDays(today(),-1)?"ontem":dayName(d);
+const fdQs=d=>d===today()?["Qual resultado você melhorou hoje?","O que atrapalhou?","O que vai fazer diferente amanhã?"]:[`Qual resultado você melhorou ${d===addDays(today(),-1)?"ontem":"no "+dayName(d)}?`,"O que atrapalhou?","O que vai fazer diferente hoje?"];
 const fdWeek=(pid,w)=>Object.values(S.fechamentos).filter(f=>f.personId===pid&&f.date>=w&&f.date<=addDays(w,6)).sort((a,b)=>a.date.localeCompare(b.date));
 const evWeek=()=>addDays(wkStart(today()),-7); // a última semana inteira, de segunda a domingo
 const evLabel=w=>pd(w).getDate()+" "+MES[pd(w).getMonth()]+" a "+pd(addDays(w,6)).getDate()+" "+MES[pd(addDays(w,6)).getMonth()];
 function fdSave(){
   const v=String(FD.txt||$("#fdTrans")?.value||"").trim();
   if(v.length<10){toast("Fale ou escreva as respostas antes.");return}
-  const old=fdDoc()||{},now=new Date().toISOString();FD.txt="";FD.edit=false;
-  put("fechamentos",{id:me+"_"+today(),personId:me,date:today(),createdAt:now,...old,texto:v.slice(0,6000),updatedAt:now});toast("Dia fechado. Bom descanso!");
+  const d=fdDay(),old=fdDoc(d)||{},now=new Date().toISOString();FD.txt="";FD.edit=false;FD.day=d;
+  put("fechamentos",{id:me+"_"+d,personId:me,date:d,createdAt:now,...old,texto:v.slice(0,6000),updatedAt:now});toast(d===today()?"Dia fechado. Bom descanso!":"Dia fechado. Bom trabalho hoje!");
 }
 function vFecha(){
   if(!notasOk||!isLeader(me)||!isSelf())return"";
-  const f=fdDoc(),form=!f||FD.edit,open=dOpen("fecha",new Date().getHours()>=15);
-  return `<details class="fd" data-dk="fecha" ${open?"open":""}><summary><b>Fechar o dia</b><span class="${f?"flag g":"sub"}">${f?"feito ✓":"1 minuto, por voz"}</span></summary>
-  ${form?`<p class="sub">Responda de uma vez só:</p><ol>${FECHA_Q.map(q=>`<li>${q}</li>`).join("")}</ol>${holdRec("#fdTrans","responda as 3 perguntas","fecha")}
+  const d=fdDay(),f=fdDoc(d),form=!f||FD.edit,open=dOpen("fecha",fdPend()||new Date().getHours()>=15),other=d===today()?fdPrev():today();
+  return `<details class="fd" data-dk="fecha" ${open?"open":""}><summary><b>Fechar o dia · ${fdName(d)}</b><span class="${f?"flag g":"sub"}">${f?"feito ✓":"1 minuto"}</span></summary>
+  ${form?`<p class="sub">Responda de uma vez só:</p><ol>${fdQs(d).map(q=>`<li>${q}</li>`).join("")}</ol>${holdRec("#fdTrans","responda as 3 perguntas","fecha")}
   <textarea id="fdTrans" rows="3" aria-label="Suas respostas" placeholder="O que você falar aparece aqui.">${esc(FD.txt)}</textarea>
   <button class="btn pri" id="fdSave" style="width:100%;margin-top:8px">Salvar</button>`:`<p class="fdt">${esc(f.texto)}</p><button class="btn sm" id="fdEdit">Completar ou corrigir</button>`}
+  ${fdDoc(other)?"":`<button class="linkbtn" data-fdday="${other}">Fechar ${fdName(other)}</button>`}
   <p class="sub fdn">No app, só você vê estas respostas. A IA lê e faz uma análise por semana, que você e seus chefes veem. É para o seu desenvolvimento; quem avalia é sempre o chefe.</p></details>`;
 }
 // O que o app já sabe da semana: atividades, 5W2H, agenda e metas da pessoa.
@@ -1068,9 +1078,11 @@ Responda apenas com um array JSON com um item: [{"evoluiu":"","repete":"","ponto
   }catch(e){/* a tela mostra o botão de tentar de novo */}
   evBusy=false;render();
 }
+// Na segunda de manhã, a análise espera o fechamento do sábado (até o meio-dia).
+const evWait=()=>fdPend()&&fdPrev()<wkStart(today());
 // Uma vez por semana, sozinha, quando o próprio líder abre o app.
 function evAuto(){
-  if(!notasOk||!isLeader(me)||!isSelf()||!loadedAll()||(mode==="db"&&!(GOT.fechamentos&&GOT.evolucao&&GOT.agendas)))return;
+  if(!notasOk||!isLeader(me)||!isSelf()||!loadedAll()||(mode==="db"&&!(GOT.fechamentos&&GOT.evolucao&&GOT.agendas))||evWait())return;
   const k=me+"_"+evWeek();if(evTried===k)return;evTried=k;setTimeout(evRun,0);
 }
 const evBody=x=>[["Onde evoluiu",x.evoluiu],["O que se repete",x.repete],["Para trabalhar nesta semana",x.ponto]].filter(l=>l[1]).map(([k,v])=>`<p class="evl"><b>${k}</b>${esc(v)}</p>`).join("");
@@ -1081,7 +1093,7 @@ function vEvolucao(){
   const w=evWeek(),x=S.evolucao[me+"_"+w],n=isSelf()?fdWeek(me,w).length:0,old=evOld(me,w);
   if(!x&&!old&&!n)return"";
   return `<details class="fd" data-dk="evol" ${dOpen("evol",true)?"open":""}><summary><b>Sua evolução</b><span class="sub">${esc(evLabel(w))}</span></summary>
-  ${x?evBody(x)+`<p class="sub fdn">Feito pela IA com ${x.dias} fechamentos e os números do app. Pode errar: converse com seu chefe.</p>`:evBusy?`<p class="sub">A IA está lendo a sua semana…</p>`:n>=EV_MIN&&sample?`<p class="sub">A análise desta semana não saiu.</p><button class="btn sm" id="evRetry">Tentar de novo</button>`:`<p class="sub">Sem análise desta semana: são precisos pelo menos ${EV_MIN} dias fechados.</p>`}${old}</details>`;
+  ${x?evBody(x)+`<p class="sub fdn">Feito pela IA com ${x.dias} fechamentos e os números do app. Pode errar: converse com seu chefe.</p>`:evWait()&&isSelf()?`<p class="sub">A análise sai depois que você fechar o dia de ${fdName(fdPrev())}, ou a partir do meio-dia.</p>`:evBusy?`<p class="sub">A IA está lendo a sua semana…</p>`:n>=EV_MIN&&sample?`<p class="sub">A análise desta semana não saiu.</p><button class="btn sm" id="evRetry">Tentar de novo</button>`:`<p class="sub">Sem análise desta semana: são precisos pelo menos ${EV_MIN} dias fechados.</p>`}${old}</details>`;
 }
 // Para o chefe: uma linha por líder; tocar abre a análise.
 function vEvTeam(all){
@@ -1441,7 +1453,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
   else if(b.id==="plAdd"){const it={...newItem(),draft:true};planItems(i=>i.concat([it]));PL.open=it.id;render()}
-  else if(b.id==="fdSave")fdSave();else if(b.id==="fdEdit"){FD.txt=fdDoc()?.texto||"";FD.edit=true;render()}else if(b.id==="evRetry")evRun();
+  else if(b.id==="fdSave")fdSave();else if(b.id==="fdEdit"){FD.day=fdDay();FD.txt=fdDoc(FD.day)?.texto||"";FD.edit=true;render()}else if(d.fdday){FD.day=d.fdday;FD.txt="";FD.edit=false;render()}else if(b.id==="evRetry")evRun();
   else if(b.id==="atBuild")atBuild();else if(b.id==="atAdd"){AT.rows.push(atRow({}));render()}else if(d.atdel){AT.rows=AT.rows.filter(r=>r.id!==d.atdel);render()}else if(b.id==="atSave")atSave();
   else if(d.attipo){const r=AT.rows.find(x=>x.id===d.ar);if(r){r.tipo=d.attipo;if(d.attipo==="5w2h"&&!r.why&&!r.how)toast("5W2H: diga por quê e como.");render()}}
   else if(b.id==="dyBuild")dayBuild();else if(b.id==="dyAdd"){DY.rows.push({id:uid(),hora:"",what:""});render()}else if(d.dydel){DY.rows=DY.rows.filter(r=>r.id!==d.dydel);render()}else if(b.id==="dySave")daySave();
@@ -1476,7 +1488,7 @@ main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   else if(t.id==="fteam"){F.team=t.checked;render()}else if(t.id==="fdone"){F.done=t.checked;render()}else if(t.id==="trans")saveTrans()});
 main.addEventListener("submit",e=>{if(e.target.id==="agAdd"){e.preventDefault();const f=e.target;const h=f.h.value,t=f.t.value.trim();if(!t)return;agItems(it=>it.concat([{id:uid(),hora:h,txt:t,key:false,done:false}]));setTimeout(()=>$("#agAdd [name=t]")?.focus(),0)}});
 main.addEventListener("input",e=>{const t=e.target;
-  if(t.id==="atTrans"){AT.trans=t.value;return}if(t.id==="fdTrans"){FD.txt=t.value;return}if(t.dataset.ar&&t.dataset.arf){const r=AT.rows.find(x=>x.id===t.dataset.ar);if(r)r[t.dataset.arf]=t.value;return}
+  if(t.id==="atTrans"){AT.trans=t.value;return}if(t.id==="fdTrans"){FD.day=fdDay();FD.txt=t.value;return}if(t.dataset.ar&&t.dataset.arf){const r=AT.rows.find(x=>x.id===t.dataset.ar);if(r)r[t.dataset.arf]=t.value;return}
   if(t.id==="dyTrans"){DY.trans=t.value;return}if(t.dataset.dy){const r=DY.rows.find(x=>x.id===t.dataset.dy);if(r)r[t.dataset.dyf]=t.value;return}
   if(t.id==="avTrans"){AV.trans=t.value;return}const avk={avWhat:"what",avDue:"due",avHora:"hora",avFim:"fim",avOwner:"ownerId"}[t.id];if(avk){AV[avk]=t.value;return}if(t.id==="plTrans"||(t.dataset.pf&&t.dataset.pi)){if(t.id==="plTrans")PL.trans[planDoc().id]=t.value;clearTimeout(plSaveT);plSaveT=setTimeout(()=>{if($("#plTrans")||$("#main [data-pf]"))planSaveNow(true)},1200);return}if(t.id==="rvTrans"){PL.rv[t.dataset.rv]=t.value;return}if(t.id==="fq"){F.q=t.value;render()}else if(t.id==="trans"){transDirty=true;clearTimeout(transTimer);transTimer=setTimeout(saveTrans,2500)}else if(t.id==="agTrans"){agDirty=true;clearTimeout(agTimer);agTimer=setTimeout(saveAgTrans,2500)}else if(t.dataset.sf)sugg[+t.dataset.i][t.dataset.sf]=t.value});
 addEventListener("hashchange",()=>{if(view()!=="reunioes"&&openMeet){saveTrans()}saveAgTrans();render();scrollTo(0,0)});
