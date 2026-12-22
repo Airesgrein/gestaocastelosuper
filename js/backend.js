@@ -18,8 +18,8 @@
     async setPassword(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw error; },
     async signOut() { await sb.auth.signOut(); },
     async isMember() { const { data, error } = await sb.rpc("is_member"); if (error) throw error; return !!data; },
-    // As regras que deixam os fechamentos do dia privados (supabase/evolucao.sql) já estão no banco?
-    async privateNotes() { try { const { data, error } = await sb.rpc("notas_privadas_ok"); return !error && data === true; } catch (e) { return false; } },
+    // As regras que deixam os relatórios da semana privados (supabase/evolucao.sql) já estão no banco?
+    async privateNotes() { try { const { data, error } = await sb.rpc("relatorio_privado_ok"); return !error && data === true; } catch (e) { return false; } },
     async isManager() { const { data, error } = await sb.rpc("is_manager"); if (error) return false; return !!data; },
   };
 

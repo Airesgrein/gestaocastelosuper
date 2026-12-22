@@ -1,7 +1,7 @@
--- Fechamento do dia e evolução dos líderes. Rode uma vez no SQL Editor do Supabase (pode repetir sem problema).
--- Sem este arquivo o app não mostra o fechamento do dia, para nenhuma resposta ficar aberta ao time todo.
---   fechamentos: as respostas do dia. Só a própria pessoa lê e grava.
---   evolucao:    a análise da semana. A própria pessoa grava; ela e os chefes acima dela leem. Depois de gravada, não muda.
+-- Relatório da semana e evolução dos líderes. Rode uma vez no SQL Editor do Supabase (pode repetir sem problema).
+-- Sem este arquivo o app não mostra o relatório da semana, para nenhuma resposta ficar aberta ao time todo.
+--   relatorios: o que a pessoa falou na semana. Só ela lê e grava.
+--   evolucao:   o resumo da IA e o humor. A própria pessoa grava; ela e os chefes acima dela leem. Ninguém apaga.
 
 -- Quem está logado, na Equipe.
 create or replace function public.my_person() returns text
@@ -20,12 +20,13 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from acima where id = my_person());
 $$;
 
--- O app pergunta isto antes de mostrar o fechamento do dia.
-create or replace function public.notas_privadas_ok() returns boolean
+-- O app pergunta isto antes de mostrar o relatório da semana.
+drop function if exists public.notas_privadas_ok(); -- da primeira versão deste arquivo
+create or replace function public.relatorio_privado_ok() returns boolean
 language sql stable as $$ select true $$;
 
-revoke execute on function public.my_person(), public.is_boss_of(text), public.notas_privadas_ok() from public, anon;
-grant execute on function public.my_person(), public.is_boss_of(text), public.notas_privadas_ok() to authenticated;
+revoke execute on function public.my_person(), public.is_boss_of(text), public.relatorio_privado_ok() from public, anon;
+grant execute on function public.my_person(), public.is_boss_of(text), public.relatorio_privado_ok() to authenticated;
 
 -- Regras "restrictive": somam-se às que já existem e só apertam estes dois tipos de registro.
 drop policy if exists "notas privadas leitura" on public.docs;
@@ -34,27 +35,23 @@ drop policy if exists "notas privadas alteracao" on public.docs;
 drop policy if exists "notas privadas exclusao" on public.docs;
 create policy "notas privadas leitura" on public.docs as restrictive for select to authenticated
   using (case col
-    when 'fechamentos' then data ->> 'personId' = (select public.my_person())
+    when 'relatorios' then data ->> 'personId' = (select public.my_person())
     when 'evolucao' then data ->> 'personId' = (select public.my_person()) or public.is_boss_of(data ->> 'personId')
     else true end);
 create policy "notas privadas inclusao" on public.docs as restrictive for insert to authenticated
   with check (case
-    when col in ('fechamentos', 'evolucao') then coalesce(data ->> 'personId' = (select public.my_person())
-      and id = (data ->> 'personId') || '_' || (data ->> case col when 'fechamentos' then 'date' else 'week' end), false)
+    when col in ('relatorios', 'evolucao') then coalesce(data ->> 'personId' = (select public.my_person())
+      and id = (data ->> 'personId') || '_' || (data ->> 'week'), false)
     else true end);
 create policy "notas privadas alteracao" on public.docs as restrictive for update to authenticated
-  using (case col
-    when 'fechamentos' then data ->> 'personId' = (select public.my_person())
-    when 'evolucao' then false
-    else true end)
-  with check (case col
-    when 'fechamentos' then coalesce(data ->> 'personId' = (select public.my_person())
-      and id = (data ->> 'personId') || '_' || (data ->> 'date'), false)
-    when 'evolucao' then false
+  using (case when col in ('relatorios', 'evolucao') then data ->> 'personId' = (select public.my_person()) else true end)
+  with check (case
+    when col in ('relatorios', 'evolucao') then coalesce(data ->> 'personId' = (select public.my_person())
+      and id = (data ->> 'personId') || '_' || (data ->> 'week'), false)
     else true end);
 create policy "notas privadas exclusao" on public.docs as restrictive for delete to authenticated
   using (case col
-    when 'fechamentos' then data ->> 'personId' = (select public.my_person())
+    when 'relatorios' then data ->> 'personId' = (select public.my_person())
     when 'evolucao' then false
     else true end);
 
