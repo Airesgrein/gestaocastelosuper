@@ -215,3 +215,14 @@ input.need{border-color:#e8a400}
 .atl2{display:grid;grid-template-columns:minmax(0,1fr) 200px minmax(0,1.3fr);gap:8px;align-items:start}
 .at3{display:flex;gap:6px}.at3 button{flex:0 1 auto;padding:0 14px}
 @media(max-width:640px){.atl,.atl.nq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.atl>label:first-child,.atl>label:nth-child(4){grid-column:1/-1}.atl2{grid-template-columns:minmax(0,1fr)}.at3 button{flex:1 1 0;font-size:14px;padding:0 6px}}
+/* com quem: campo de convidar e os convites */
+.com{display:grid;gap:4px;margin-top:8px}.com>label{font-weight:600;font-size:14px}.com>label small{font-weight:400;color:var(--mut)}.com input{width:100%}
+.comc{display:flex;flex-wrap:wrap;gap:6px}.comc:empty{display:none}
+.comchip{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-left:4px solid var(--brand-t);padding-left:10px;font-weight:700;font-size:15px}.comchip.ext{border-left-color:var(--mut)}.comchip small{font-weight:400;color:var(--mut)}
+.comchip button{min-width:44px;min-height:44px;border:0;background:none;font-size:20px;font-weight:800;cursor:pointer}
+.coms:empty{display:none}.coms{border:1px solid var(--line)}.coms button{display:block;width:100%;min-height:44px;padding:8px 10px;border:0;border-bottom:1px solid var(--line);background:var(--bg);text-align:left;cursor:pointer;font-size:15px}.coms button:last-child{border-bottom:0}.coms button:hover{background:var(--soft)}.coms small{color:var(--mut)}
+.cvr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.cvr .td{font-weight:700;font-size:14px;line-height:1.2}.cvr .td small{display:block;font-weight:500;color:var(--mut)}.cvr .sub{margin:0;font-size:14px}
+.cvn{display:flex;gap:10px;align-items:center;justify-content:space-between}.cvn .btn{flex:none}
+.agcom{display:block;padding:0 4px 4px;font-size:12px;line-height:1.2;color:var(--mut)}.ag.cv{cursor:pointer;min-height:40px}.ag.cv .agt{display:block;padding:4px 4px 0}.ag.cv>b{padding-left:3px}
+.ag .ib.lk{min-width:24px}
+@media(max-width:640px){.cvr:has(.btn){grid-template-columns:62px minmax(0,1fr)}.cvr:has(.btn) .acts{grid-column:2}}

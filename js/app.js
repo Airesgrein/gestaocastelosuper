@@ -13,7 +13,7 @@ const CARTEIRAS=["Açougue","Perecíveis e padaria","Frente de caixa","Indústri
 const LOJAS_META=["F01","F03","F05","F09","F11"];
 const ST=[["afazer","A fazer"],["andamento","Fazendo"],["aguardando","Feito, esperando o chefe"],["concluida","Feito e aprovado"]];
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],SEM=["dom","seg","ter","qua","qui","sex","sáb"];
-const S={people:{},meetings:{},tasks:{},agendas:{},agpes:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{}};
+const S={people:{},meetings:{},tasks:{},agendas:{},agpes:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{},convites:{},convresp:{}};
 const AG={pid:"",date:"",busy:false,ctl:null};let metaMonth="";
 const F={scope:"",q:"",loja:"",setor:"",who:"",team:true,mt:"",done:false};
 const B=window.Backend;
@@ -46,16 +46,16 @@ const canSwitch=()=>isAdmin||S.people[me]?.role==="diretor"||!me;
 const LK="castelo-tarefas-v2";
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
 function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LK)||"null");if(d)for(const k in S)S[k]=d[k]||{}}catch(e){}}
-async function put(col,obj,quiet){const{id,...body}=obj;S[col][id]={id,...body};if(!quiet)render();
+async function put(col,obj,quiet){const{id,...body}=obj;S[col][id]={id,...body};if(CV_SRC.includes(col))cvSoon();if(!quiet)render();
   if(mode==="db"){try{await db.collection(col).doc(id).set(body)}catch(e){toast(e&&e.code==="42501"?"Você não tem permissão para editar.":navigator.onLine?"Não foi possível salvar. Tente de novo.":"Sem internet: não foi salvo. Tente de novo quando voltar.")}}else saveLocal()}
-async function del(col,id){delete S[col][id];render();
+async function del(col,id){delete S[col][id];if(col==="tasks")cvGone(id);render();
   if(mode==="db"){try{await db.collection(col).doc(id).delete()}catch(e){toast("Não foi possível apagar.")}}else saveLocal()}
 
 const act=x=>x.status==="afazer"||x.status==="andamento";
 const isSoon=t=>act(t)&&!isLate(t)&&okDate(t.due)&&t.due<=addDays(today(),3);
 const NAV=[["meudia","Meu dia"],["tarefas","Atividades"],["agenda","Agenda"],["reunioes","Reuniões"],["metas","Metas"],["pessoas","Equipe"],["painel","Painel"]];
 function stats(){
-  const v=view(),nAp=me?Object.values(S.tasks).filter(x=>x.status==="aguardando"&&canApprove(x)).length:0;
+  const v=view(),nAp=me?Object.values(S.tasks).filter(x=>x.status==="aguardando"&&canApprove(x)).length+cvPend().length:0;
   $("#bnav").innerHTML=NAV.filter(([k])=>k!=="painel"||isAdmin||S.people[me]?.role==="diretor"||S.people[myPerson()]?.role==="diretor").map(([k,n])=>`<a href="#${k}" ${v===k||(k==="tarefas"&&["semana","dia","avulsa"].includes(v))?'aria-current="page"':""}><i></i>${n}${k==="meudia"&&nAp?`<span class="bd">${nAp}</span>`:""}</a>`).join("");
   $("#sampleBar").hidden=!Object.values(S).some(c=>Object.values(c).some(x=>x.sample));
   const sw=canSwitch();$("#meSel").hidden=!sw;$("#meLbl").hidden=!sw;
@@ -82,7 +82,7 @@ function vHome(){
   const agBox=`<section class="grp"><h2><span>Minhas tarefas do dia (agenda)</span><span>${keys.filter(i=>i.done).length}/${keys.length}</span></h2>${keys.length?keys.map(i=>`<div class="ag key ${i.done?"ok":""}"><b>${esc(i.hora)}</b><span class="agt">${esc(i.txt)}</span><div class="agb"><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button></div></div>`).join(""):`<p class="empty" style="padding:12px 0">${agd&&(agd.items||[]).length?"Marque de 2 a 4 atividades da agenda como tarefas do dia.":"Você ainda não planejou seu dia."} <a href="#agenda">Abrir minha agenda</a></p>`}</section>`;
   return `<p class="hello">Olá, ${esc(String(P.name).split(" ")[0])}</p><p class="sub">${esc(LVN[P.role]||"")}${P.loja?" · "+esc(LJN(P.loja)):""} · ${D}, ${esc(fmt(td))}</p>
   <div class="stats"><div class="stat late"><b>${late.length}</b><span>atrasadas</span></div><div class="stat"><b>${week.length}</b><span>vencem na semana</span></div><div class="stat wait"><b>${ap.length}</b><span>para conferir</span></div><div class="stat late"><b>${tLate.length}</b><span>atrasadas da equipe</span></div></div>`
-  +vAvisos()+vRoutineHome()+(agCan(me)?agBox:"")+(g.length?g.map(([c,h,l])=>`<section class="grp ${c}"><h2><span>${h}</span><span>${l.length}</span></h2>${l.map(x=>taskRow(x)).join("")}</section>`).join(""):`<p class="empty">Tudo em dia. Nenhuma tarefa 5W2H aberta para você.</p>`);
+  +vConv()+vAvisos()+vRoutineHome()+(agCan(me)?agBox:"")+(g.length?g.map(([c,h,l])=>`<section class="grp ${c}"><h2><span>${h}</span><span>${l.length}</span></h2>${l.map(x=>taskRow(x)).join("")}</section>`).join(""):`<p class="empty">Tudo em dia. Nenhuma tarefa 5W2H aberta para você.</p>`);
 }
 function vLojas(){
   const t=Object.values(S.tasks);
@@ -100,7 +100,7 @@ const shortDay=s=>okDate(s)?(s===today()?"hoje":s===addDays(today(),1)?"amanhã"
 function taskRow(t,small){
   const st=TSTAT[t.status]||TSTAT.afazer,who=t.ownerId!==me?String(pName(t.ownerId)).split(" ")[0]:"";
   return `<div class="trow ${isLate(t)?"late":""}" data-tv="${esc(t.id)}" role="button" tabindex="0"><span class="td">${esc(t.hora&&t.due===today()?t.hora:shortDay(t.due))}${t.hora&&t.due!==today()?`<small>${esc(t.hora)}</small>`:""}</span>
-  <span class="tx"><span>${t.planId?`<i class="t5">5W2H</i>`:""}${who?`<em>${esc(who)}:</em> `:""}${esc(t.what)}${t.returnNote?` <b class="tr">· devolvida: ${esc(t.returnNote)}</b>`:""}${t.esc&&!t.escAck?` <b class="tr">· ${esc(t.esc.motivo)}</b>`:""}</span></span>
+  <span class="tx"><span>${t.planId?`<i class="t5">5W2H</i>`:""}${who?`<em>${esc(who)}:</em> `:""}${esc(t.what)}${t.returnNote?` <b class="tr">· devolvida: ${esc(t.returnNote)}</b>`:""}${t.esc&&!t.escAck?` <b class="tr">· ${esc(t.esc.motivo)}</b>`:""}${t.com?.length?` <em>· com ${esc(comTxt(t.com,"t-"+t.id))}</em>`:""}</span></span>
   <span class="ts ${st[0]}">${st[1]}</span></div>`;
 }
 
@@ -134,7 +134,7 @@ function vTasks(){
   <label class="chk"><input type="checkbox" id="fteam" ${F.team?"checked":""}> e equipe</label>
   <label class="chk"><input type="checkbox" id="fdone" ${F.done?"checked":""}> mostrar concluídas</label></div>
   <div class="acts" style="padding-bottom:12px"><button class="btn pri sm" id="bFilOk">Aplicar</button><button class="btn sm" id="bFilClr">Limpar</button></div></div>`:""}`
-  +(gs.length?gs.map(([c,h,l])=>`<section class="grp ${c}"><h2><span>${h}</span><span>${l.length}</span></h2>${l.map(x=>taskRow(x)).join("")}</section>`).join("")
+  +(F.scope==="minhas"?cvGroup(cvAccepted()):"")+(gs.length?gs.map(([c,h,l])=>`<section class="grp ${c}"><h2><span>${h}</span><span>${l.length}</span></h2>${l.map(x=>taskRow(x)).join("")}</section>`).join("")
   :`<p class="empty">${!Object.keys(S.tasks).length?"Nenhuma tarefa ainda. Cadastre as pessoas, registre uma reunião e anote ou grave o que foi combinado.":F.scope==="aprovar"?"Nada esperando sua aprovação.":"Nenhuma tarefa aberta aqui."}</p>`);
 }
 
@@ -215,16 +215,16 @@ function vAgenda(){
   <div class="filters"><select id="agP" aria-label="Pessoa">${o("","Escolha a pessoa",AG.pid)}${people().filter(p=>agCan(p.id)).map(p=>o(p.id,pLabel(p),AG.pid)).join("")}</select>
   <button class="btn sm" data-agd="-1" aria-label="Dia anterior">←</button><input type="date" id="agD" value="${esc(AG.date)}" aria-label="Data"><button class="btn sm" data-agd="1" aria-label="Próximo dia">→</button>${AG.date!==today()?`<button class="btn sm" data-agd="0">Hoje</button>`:""}</div>`;
   if(!AG.pid||!S.people[AG.pid])return head+`<p class="empty">Escolha a pessoa para ver ou montar a agenda.</p>`;
-  const own=agOwn(AG.pid),a=agDoc(),items=agSee(a.items,AG.pid).sort((x,y)=>String(x.hora).localeCompare(String(y.hora))),nk=items.filter(i=>i.key).length;
-  const rows=items.map(i=>`<div class="ag ${i.key?"key":""} ${i.done?"ok":""}"><input type="time" data-ah="${esc(i.id)}" value="${esc(i.hora)}" aria-label="Hora"><textarea class="agt" rows="1" data-at="${esc(i.id)}" aria-label="Atividade" maxlength="200">${esc(i.txt)}</textarea>
-  <div class="agb">${own?`<button class="ib lk" data-apes="${esc(i.id)}" aria-pressed="${isPes(i)}" title="Pessoal: só você vê" aria-label="Atividade pessoal">${isPes(i)?"🔒":"🔓"}</button>`:""}<button class="ib" data-akey="${esc(i.id)}" aria-pressed="${!!i.key}" title="Tarefa do dia" aria-label="Tarefa do dia">★</button><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button><button class="ib" data-adel="${esc(i.id)}" aria-label="Remover">×</button></div></div>`).join("");
+  const own=agOwn(AG.pid),a=agDoc(),items=agSee(a.items,AG.pid).sort((x,y)=>String(x.hora).localeCompare(String(y.hora))),nk=items.filter(i=>i.key).length,cvs=cvAgenda(AG.pid,AG.date);
+  const rows=items.map(i=>[i.hora,`<div class="ag ${i.key?"key":""} ${i.done?"ok":""}"><input type="time" data-ah="${esc(i.id)}" value="${esc(i.hora)}" aria-label="Hora"><div><textarea class="agt" rows="1" data-at="${esc(i.id)}" aria-label="Atividade" maxlength="200">${esc(i.txt)}</textarea>${i.com?.length?`<small class="agcom">com ${esc(comTxt(i.com,"a-"+AG.pid+"_"+AG.date+"-"+i.id))}</small>`:""}</div>
+  <div class="agb">${own?`<button class="ib lk" data-apes="${esc(i.id)}" aria-pressed="${isPes(i)}" title="Pessoal: só você vê" aria-label="Atividade pessoal">${isPes(i)?"🔒":"🔓"}</button>`:""}${eu()?`<button class="ib lk pp" data-acom="${esc(i.id)}" aria-pressed="${!!i.com?.length}" title="Com quem" aria-label="Convidar alguém">👥</button>`:""}<button class="ib" data-akey="${esc(i.id)}" aria-pressed="${!!i.key}" title="Tarefa do dia" aria-label="Tarefa do dia">★</button><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button><button class="ib" data-adel="${esc(i.id)}" aria-label="Remover">×</button></div></div>`]).concat(cvs.map(c=>[c.hora,cvAgRow(c)])).sort((x,y)=>String(x[0]).localeCompare(String(y[0]))).map(x=>x[1]).join("");
   const msg=!items.length?"":nk<2?`<div class="warnbox">Marque com ★ de 2 a 4 atividades como tarefas do dia (agora: ${nk}).</div>`:nk>4?`<div class="warnbox">São ${nk} tarefas do dia. O combinado é de 2 a 4.</div>`:`<div class="okbox">${nk} tarefas do dia escolhidas, ${(n=>n+(n===1?" feita":" feitas"))(items.filter(i=>i.key&&i.done).length)}.</div>`;
-  const leg=own&&items.length?`<p class="agleg">🔒 pessoal: só você vê, não vai para o WhatsApp.</p>`:"";
+  const leg=own&&items.length?`<p class="agleg">🔒 pessoal: só você vê, não vai para o WhatsApp. 👥 convida alguém para fazer com você.</p>`:"";
   return head+(own?`<section class="panel"><h3>Fale o seu dia</h3>${dict?recBtn("meu dia"):`<p class="sub">No iPhone, use o microfone do teclado dentro da caixa abaixo.</p>`}
   <textarea id="agTrans" rows="4" placeholder="Ex.: Às 7h confiro a abertura dos caixas, às 8h reviso a ruptura da mercearia, às 10h reunião com o açougue…">${esc(a.transcript||"")}</textarea>
   <div class="acts" style="margin-top:8px">${sample?`<button class="btn pri" id="bAgSug" ${AG.busy?"disabled":""}>${AG.busy?"Montando a agenda…":"Montar agenda pela fala"}</button>${AG.busy?`<button class="btn" id="bAgStop">Parar</button>`:""}`:noAI}</div></section>`:"")+`
   <section class="panel agp"><h3>Agenda de ${esc(pName(AG.pid))} · ${esc(fmt(AG.date).replace(/ \d{4}$/,""))}</h3>${msg}${leg}${rows||`<p class="empty" style="padding:8px 0">Nenhuma atividade ainda. Fale o seu dia ou adicione abaixo.</p>`}
-  <form class="agadd" id="agAdd"><input type="time" name="h" required value="${esc(nextHour(items))}" aria-label="Hora"><input name="t" required maxlength="200" placeholder="Nova atividade" aria-label="Nova atividade"><button class="btn" aria-label="Adicionar">+</button></form>${items.length?`<button class="btn pri agshare" id="bAgShare">Compartilhar no WhatsApp</button>`:""}</section>`;
+  <form class="agadd" id="agAdd"><input type="time" name="h" required value="${esc(nextHour(items))}" aria-label="Hora"><input name="t" required maxlength="200" placeholder="Nova atividade" aria-label="Nova atividade"><button class="btn" aria-label="Adicionar">+</button></form>${items.length||cvs.length?`<button class="btn pri agshare" id="bAgShare">Compartilhar no WhatsApp</button>`:""}</section>`;
 }
 // A caixa do texto cresce com o conteúdo, para nada sair cortado no print.
 const fitAg=e=>{e.style.height="auto";e.style.height=e.scrollHeight+e.offsetHeight-e.clientHeight+"px"};
@@ -234,7 +234,8 @@ addEventListener("resize",fitAgs);document.fonts?.addEventListener?.("loadingdon
 if(new Intl.DateTimeFormat(undefined,{hour:"numeric"}).resolvedOptions().hour12)document.documentElement.classList.add("h12");
 
 /* compartilhar a agenda: imagem pela folha de compartilhar do celular, ou texto pelo link do WhatsApp */
-const agSorted=all=>(agDoc().items||[]).filter(i=>(all&&agOwn(AG.pid))||!isPes(i)).sort((x,y)=>String(x.hora).localeCompare(String(y.hora)));
+const agAll=()=>(agDoc().items||[]).concat(cvAgenda(AG.pid,AG.date).map(c=>({id:c.id,hora:c.hora,txt:c.what+" (com "+cvNome(c,"de")+")",done:cvDone(c)})));
+const agSorted=all=>agAll().filter(i=>(all&&agOwn(AG.pid))||!isPes(i)).sort((x,y)=>String(x.hora).localeCompare(String(y.hora)));
 const agDay=()=>SEM[pd(AG.date).getDay()]+", "+fmt(AG.date);
 const agWho=()=>{const p=S.people[AG.pid];return [p.titulo||LVN[p.role],p.loja&&LJN(p.loja)].filter(Boolean).join(" · ")};
 const agSum=items=>{const k=items.filter(i=>i.key),n=k.filter(i=>i.done).length;return k.length?`★ ${k.length} tarefa${k.length>1?"s":""} do dia · ${n} feita${n===1?"":"s"}`:""};
@@ -278,7 +279,7 @@ async function agShare(){
   if(!dlg.open)agShareBox(false);
 }
 async function agShareBox(all,redo){
-  const items=agSorted(all),out=agOwn(AG.pid)?(agDoc().items||[]).filter(isPes):[];
+  const items=agSorted(all),out=agOwn(AG.pid)?agAll().filter(isPes):[];
   let file=null;try{if(items.length)file=await agImage(items)}catch(e){toast("Não foi possível montar a imagem. Tente de novo.");return}
   if(dlg.open!==!!redo)return;
   URL.revokeObjectURL(agShareBox.u);const url=agShareBox.u=file?URL.createObjectURL(file):"",wa="https://wa.me/?text="+encodeURIComponent(agText(items)),can=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
@@ -749,9 +750,9 @@ function itemProblems(x){const e=[],days=wkDays(PL.week);
   if(String(x.what||"").trim().length<5)e.push("o quê");if(String(x.why||"").trim().length<5)e.push("por quê");if(!String(x.where||"").trim())e.push("onde");
   if(!S.people[x.ownerId])e.push("quem");if(!days.includes(x.when)||x.when<today())e.push("quando (hoje ou depois)");if(String(x.how||"").trim().length<15)e.push("como (o passo a passo)");return e}
 // Salva uma atividade: ela vira tarefa na hora (sem aprovação) e a semana fica pronta com 3.
-function planTaskUpsert(p,x){const tid="pl_"+p.id+"_"+x.id,old=S.tasks[tid]||{},o=S.people[x.ownerId]||{};
+function planTaskUpsert(p,x,extra){const tid="pl_"+p.id+"_"+x.id,old=S.tasks[tid]||{},o=S.people[x.ownerId]||{};
   const goals=(p.goalIds||[]).map(id=>S.goals[id]).filter(Boolean).map(goalName).join("; ");
-  put("tasks",{status:"afazer",createdAt:new Date().toISOString(),createdBy:p.personId,meetingId:"",...old,id:tid,what:x.what,why:x.why,kpi:goals,how:x.how,where:x.where,cost:String(x.cost||"").trim()||"Sem custo",ownerId:x.ownerId,due:x.when,fim:x.fim&&x.fim>x.when?x.fim:"",loja:o.loja||"",setor:o.setor||"",planId:p.id},true)}
+  put("tasks",{status:"afazer",createdAt:new Date().toISOString(),createdBy:p.personId,meetingId:"",...old,id:tid,what:x.what,why:x.why,kpi:goals,how:x.how,where:x.where,cost:String(x.cost||"").trim()||"Sem custo",ownerId:x.ownerId,due:x.when,fim:x.fim&&x.fim>x.when?x.fim:"",loja:o.loja||"",setor:o.setor||"",planId:p.id,...extra},true)}
 function planItemSave(id){
   planSaveNow(true);const p=planDoc(),x=(p.items||[]).find(i=>i.id===id);if(!x)return;
   const e=itemProblems(x);if(e.length){toast("Falta preencher: "+e.join(", ")+".");return}
@@ -917,17 +918,17 @@ const dataDe=t=>{const x=nrm(t);if(/\bhoje\b/.test(x))return today();if(/\bdepoi
   const m=String(t).match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);if(m){const y=m[3]?(m[3].length===2?"20"+m[3]:m[3]):pd(today()).getFullYear();const d=y+"-"+pad(+m[2])+"-"+pad(+m[1]);return okDate(d)?d:""}
   return diaDe(t)};
 const cutData=t=>{let s=String(t).trim(),p;do{p=s;s=s.replace(/^(?:e\s+)?(?:hoje|depois de amanh[ãa]|amanh[ãa]|(?:na\s+|no\s+|nesta\s+|neste\s+|esta\s+|este\s+|pr[óo]xim[ao]\s+)?(?:segunda|ter[çc]a|quarta|quinta|sexta)(?:-feira)?|(?:no\s+|neste\s+)?(?:s[áa]bado|domingo)|(?:no\s+)?dia\s+\d{1,2}(?:\/\d{1,2})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)(?=[\s,:]|$)[,:]?\s*/i,"");s=cutHora(s)}while(s!==p);return s};
-const atRow=o=>({id:uid(),tipo:"dia",what:"",due:"",hora:"",why:"",where:"",how:"",ownerId:me,goalId:"",...o});
+const atRow=o=>({id:uid(),tipo:"dia",what:"",due:"",hora:"",why:"",where:"",how:"",ownerId:me,goalId:"",com:[],...o});
 async function atBuild(){
   const txt=String(AT.trans||$("#atTrans")?.value||"").trim();if(txt.length<4){toast("Grave ou escreva a atividade antes.");return}
   let rows=[];
   if(sample){AT.busy=true;render();try{const r=await sample.json(`Hoje é ${today()} (${dayName(today())}). Uma pessoa de um supermercado falou as atividades dela (pode ter erros de voz):
 """${txt.slice(-8000)}"""
 Separe cada atividade, sem inventar nada. Escreva a atividade curta, começando com verbo. Data no formato AAAA-MM-DD (converta "hoje", "amanhã", "sexta", "dia 15" etc.) e hora HH:MM; deixe vazio o que não foi dito.
-Se a pessoa disse por que, onde ou como vai fazer, preencha; senão deixe vazio.
-Responda apenas com um array JSON assim: [{"oQue":"","data":"","hora":"","porQue":"","onde":"","como":""}]`);
-    rows=(Array.isArray(r)?r:[]).slice(0,30).map(x=>atRow({what:cap(x.oQue).slice(0,200),due:okDate(x.data)&&x.data>=today()?x.data:"",hora:/^\d{2}:\d{2}$/.test(String(x.hora||""))?x.hora:"",why:String(x.porQue||"").slice(0,300),where:String(x.onde||"").slice(0,120),how:String(x.como||"").slice(0,1000)})).filter(x=>x.what)}catch(e){aiErr(e,"montar")}AT.busy=false}
-  if(!rows.length)rows=txt.split(/[.;!?\n]+|,?\s+(?:depois|em seguida|aí|daí|e depois)\s+/i).map(x=>x.trim()).filter(x=>x.length>3).map(x=>atRow({what:cap(cutData(x)||x).slice(0,200),hora:parseHora(x),due:dataDe(x)}));
+Se a pessoa disse por que, onde, como ou com quem vai fazer, preencha; senão deixe vazio.
+Responda apenas com um array JSON assim: [{"oQue":"","data":"","hora":"","porQue":"","onde":"","como":"","comQuem":["nome"]}]`);
+    rows=(Array.isArray(r)?r:[]).slice(0,30).map(x=>atRow({what:cap(x.oQue).slice(0,200),due:okDate(x.data)&&x.data>=today()?x.data:"",hora:/^\d{2}:\d{2}$/.test(String(x.hora||""))?x.hora:"",why:String(x.porQue||"").slice(0,300),where:String(x.onde||"").slice(0,120),how:String(x.como||"").slice(0,1000),com:comDetect(x.oQue+" | "+[].concat(x.comQuem||[]).map(n=>"com "+n).join(" | "))})).filter(x=>x.what)}catch(e){aiErr(e,"montar")}AT.busy=false}
+  if(!rows.length)rows=txt.split(/[.;!?\n]+|,?\s+(?:depois|em seguida|aí|daí|e depois)\s+/i).map(x=>x.trim()).filter(x=>x.length>3).map(x=>atRow({what:cap(cutData(x)||x).slice(0,200),hora:parseHora(x),due:dataDe(x),com:comDetect(x)}));
   // a data dita numa frase vale para as seguintes, até mudar
   let last="";for(const r of rows){if(r.due)last=r.due;else if(last)r.due=last}
   AT.rows=AT.rows.concat(rows);AT.trans="";render();
@@ -937,14 +938,15 @@ function atProblems(r){const e=[];if(String(r.what||"").trim().length<3)e.push("
   if(r.tipo==="5w2h"){if(String(r.why||"").trim().length<5)e.push("por quê");if(String(r.how||"").trim().length<10)e.push("como")}return e}
 function atSave(){
   const P=S.people[me]||{},l=AT.rows;if(!l.length)return;
-  for(const r of l){const e=atProblems(r);if(e.length){toast(`"${r.what||"Atividade"}": falta ${e.join(", ")}.`);return}}
-  for(const r of l){const o=S.people[r.ownerId]||P;
+  for(const r of l){const e=atProblems(r);if(e.length){toast(`"${r.what||"Atividade"}": falta ${e.join(", ")}.`);return}if(!comFlush("r"+r.id))return}
+  for(const r of l){const o=S.people[r.ownerId]||P,com=r.com.filter(c=>c.id!==r.ownerId);
     if(r.tipo==="5w2h"){const w=wkStart(r.due),pid=r.ownerId,key=planKey(pid,w),pl=S.plans[key]||{id:key,personId:pid,week:w,goalIds:[],items:[],status:"rascunho"};
       const it={id:uid(),what:r.what.trim(),why:r.why.trim(),where:r.where.trim(),how:r.how.trim(),ownerId:pid,when:r.due,hora:r.hora||"",cost:"Sem custo"},items=(pl.items||[]).concat([it]),n=items.filter(i=>!i.draft).length;
       const gids=[...new Set([...(pl.goalIds||[]),...(r.goalId?[r.goalId]:[])])];const np={...pl,items,goalIds:gids,status:n>=3?"aprovado":"rascunho",approvedBy:pid,updatedAt:new Date().toISOString()};
-      put("plans",np,true);planTaskUpsert(np,it);const t=S.tasks["pl_"+np.id+"_"+it.id];if(t&&r.hora)put("tasks",{...t,hora:r.hora},true)}
-    else put("tasks",{id:uid(),what:r.what.trim(),why:"",kpi:"",ownerId:r.ownerId||me,due:r.due,hora:r.hora||"",loja:o.loja||"",setor:o.setor||"",status:"afazer",meetingId:"",tipo:"dia",createdAt:new Date().toISOString(),createdBy:me},true)}
-  AT.rows=[];render();toast(l.length===1?"Atividade salva.":l.length+" atividades salvas.");
+      put("plans",np,true);planTaskUpsert(np,it,{hora:r.hora||"",com})}
+    else put("tasks",{id:uid(),what:r.what.trim(),why:"",kpi:"",ownerId:r.ownerId||me,due:r.due,hora:r.hora||"",loja:o.loja||"",setor:o.setor||"",status:"afazer",meetingId:"",tipo:"dia",com,createdAt:new Date().toISOString(),createdBy:me},true)}
+  const nc=l.reduce((a,r)=>a+r.com.filter(c=>c.id&&c.id!==r.ownerId).length,0);
+  AT.rows=[];render();toast((l.length===1?"Atividade salva.":l.length+" atividades salvas.")+(nc?nc===1?" Convite enviado.":` ${nc} convites enviados.`:""));
 }
 function atGoalOpts(r){const P=S.people[r.ownerId]||{},d=r.due||today();
   const l=activeGoals().filter(g=>(!g.inicio||g.inicio<=d)&&(!g.fim||g.fim>=d)&&(!P.loja||P.loja==="Rede"||!g.loja||g.loja===P.loja)).sort((a,b)=>(depKey(b.setor)===depKey(P.setor))-(depKey(a.setor)===depKey(P.setor)));
@@ -957,6 +959,7 @@ function vAtiv(){
     <div class="atl ${team.length>1?"":"nq"}">${f("what","O quê","Ex.: Conferir a validade dos iogurtes")}
     <label>Data de entrega<input type="date" data-ar="${id}" data-arf="due" min="${today()}" value="${esc(r.due)}" ${r.due?"":`class="need"`}></label><label>Hora <small>opcional</small><input type="time" data-ar="${id}" data-arf="hora" value="${esc(r.hora)}"></label>
     ${team.length>1?`<label>Quem<select data-ar="${id}" data-arf="ownerId">${team.map(q=>opt(q.id,q.id===me?"Eu":pLabel(q),r.ownerId)).join("")}</select></label>`:""}</div>
+    ${comBox("r"+r.id,r.com,()=>r.ownerId)}
     ${r.tipo==="5w2h"?`<div class="atl2">${f("why","Por quê <small>o que melhora</small>","Ex.: vender mais bebida fria",300)}${f("where","Onde <small>opcional</small>","Ex.: F01, corredor 5",120)}
     <label>Como <small>o passo a passo</small><textarea data-ar="${id}" data-arf="how" rows="2" maxlength="1000" placeholder="1. … 2. … 3. …">${esc(r.how)}</textarea></label></div>${atGoalOpts(r)}`:""}</div>`};
   return `<p class="hello">Atividades</p>${howBox("ativ")}
@@ -968,6 +971,117 @@ function vAtiv(){
   ${vTasks()}`;
 }
 
+/* com quem: convidar alguém para fazer a atividade junto.
+   A tarefa e o item da agenda guardam a lista "com": [{id, nome, de}] (sem id = pessoa fora do app, só o nome).
+   O convidado não ganha acesso à tarefa nem à agenda: ele lê só o registro "convites", uma cópia do que é preciso saber.
+   "convites" é gravado só por quem convidou; "convresp" (mesmo id), só pelo convidado. O banco aplica a mesma regra (supabase/convites.sql).
+   id = <quem convidou>~<convidado>~<origem>; origem = t-<tarefa> ou a-<pessoa>_<data>-<item da agenda>. */
+const CV_SRC=["tasks","agendas","agpes"];
+const eu=()=>mode==="db"?myPerson():me;
+let DIR={};
+// Nome, cargo e loja de toda a rede, para convidar quem é de outra loja. Sem a função no banco, usa as pessoas que o app já lê.
+function loadDir(){B.directory?.().then(l=>{DIR=Object.fromEntries(l.map(p=>[p.id,{id:p.id,name:p.nome,titulo:p.cargo,role:p.papel,loja:p.loja}]));render()}).catch(()=>{})}
+const cvPeople=()=>Object.values({...DIR,...S.people}).filter(p=>p.name).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt"));
+const cvNome=(c,k)=>S.people[c[k]]?.name||c[k+"Nome"]||DIR[c[k]]?.name||"Colega";
+const cvId=(de,para,src)=>de+"~"+para+"~"+src;
+const cvK=c=>c.due+"|"+(c.hora||"");
+// A resposta vale para a data e a hora que a pessoa viu: se mudar, o app pergunta de novo.
+const cvSt=c=>{const x=S.convresp[c.id];return c.canc?"cancelado":x&&x.k===cvK(c)?x.st:"pendente"};
+const cvDone=c=>!!S.convresp[c.id]?.feito;
+const cvEnd=c=>c.fim&&c.fim>c.due?c.fim:c.due;
+const cvWhen=c=>shortDay(c.due)+(c.hora?" às "+c.hora:"")+(cvEnd(c)!==c.due?" até "+shortDay(c.fim):"");
+const cvSort=(a,b)=>(a.due+(a.hora||"99")).localeCompare(b.due+(b.hora||"99"));
+const cvToMe=()=>me&&me===eu()?Object.values(S.convites).filter(c=>c.para===me).sort(cvSort):[];
+const cvPend=()=>cvToMe().filter(c=>cvSt(c)==="pendente"&&!c.feito&&cvEnd(c)>=today());
+const cvAccepted=()=>cvToMe().filter(c=>cvSt(c)==="aceito"&&cvEnd(c)>=today());
+const cvAgenda=(pid,date)=>pid===me?cvToMe().filter(c=>cvSt(c)==="aceito"&&c.due<=date&&cvEnd(c)>=date):[];
+const CVT={pendente:"esperando",aceito:"aceitou",recusado:"recusou"};
+const comTxt=(l,src)=>(l||[]).map(c=>{const v=c.id&&S.convites[cvId(c.de,c.id,src)],s=v&&CVT[cvSt(v)];return (S.people[c.id]?.name||c.nome)+(s?` (${s})`:"")}).join(", ");
+
+/* campo "Com quem" */
+const COM={};
+const comFind=(k,q)=>{const n=nrm(q),c=COM[k],has=new Set([eu(),c.owner(),...c.list.map(x=>x.id)]);
+  return n?cvPeople().filter(p=>!has.has(p.id)&&(" "+nrm(p.name)).includes(" "+n)):[]};
+const comChips=k=>COM[k].list.map((c,i)=>`<span class="comchip ${c.id?"":"ext"}">${esc(c.nome)}${c.id?"":" <small>sem o app</small>"}<button type="button" data-comdel="${i}" aria-label="Tirar ${esc(c.nome)}">×</button></span>`).join("");
+const comSug=k=>{const q=COM[k].q.trim();if(!q)return"";
+  return comFind(k,q).slice(0,6).map(p=>`<button type="button" data-compick="${esc(p.id)}"><b>${esc(p.name)}</b> <small>${esc(pLabel(p).slice(p.name.length+3))}</small></button>`).join("")+`<button type="button" data-comfree><b>${esc(q)}</b> <small>só escrever o nome, sem convite no app</small></button>`};
+function comBox(k,list,owner){if(!eu())return"";COM[k]={q:COM[k]?.list===list?COM[k].q:"",list,owner};
+  return `<div class="com" data-com="${esc(k)}"><label for="cq-${esc(k)}">Com quem <small>opcional, a pessoa recebe o convite</small></label><div class="comc">${comChips(k)}</div><input id="cq-${esc(k)}" data-cq="${esc(k)}" type="text" autocomplete="off" maxlength="80" value="${esc(COM[k].q)}" placeholder="Escreva o nome"><div class="coms">${comSug(k)}</div></div>`}
+function comAdd(k,p,nome){const c=COM[k];c.list.push(p?{id:p.id,nome:p.name,de:eu()}:{id:"",nome:nome.trim().slice(0,80),de:eu()});c.q=""}
+function comDraw(k,focus){const b=document.querySelector(`[data-com="${CSS.escape(k)}"]`);if(!b)return;b.querySelector(".comc").innerHTML=comChips(k);b.querySelector(".coms").innerHTML=comSug(k);const i=b.querySelector("input");if(i.value!==COM[k].q)i.value=COM[k].q;if(focus)i.focus()}
+// Nome digitado e não tocado na lista: resolve ao salvar, sem perder o convite.
+function comFlush(k){const c=COM[k];if(!c||!c.q.trim())return true;const l=comFind(k,c.q),ex=l.filter(p=>nrm(p.name)===nrm(c.q)),one=ex.length===1?ex:l;
+  if(one.length>1){toast(`Há mais de uma pessoa com "${c.q.trim()}". Toque no nome certo.`);comDraw(k,true);return false}
+  comAdd(k,one[0],c.q);comDraw(k);return true}
+// Acha no texto falado quem foi citado ("estar com a Ana Cláudia"). Na dúvida entre duas pessoas, não escolhe.
+function comDetect(txt){
+  const t=" "+nrm(txt).replace(/[^a-z0-9]+/g," ")+" ",l=cvPeople().filter(p=>p.id!==eu()),w=p=>nrm(p.name).split(/\s+/),out=[];
+  for(const p of l){const n=w(p),two=n.slice(0,2).join(" "),f=n[0];
+    const same=(a,k)=>l.filter(x=>w(x).slice(0,k).join(" ")===a).length;
+    if(t.includes(" "+n.join(" ")+" ")||(n.length>1&&n[1].length>2&&t.includes(" "+two+" ")&&same(two,2)===1)||(same(f,1)===1&&new RegExp(" com (a |o )?"+f.replace(/[^a-z0-9]/g,"")+" ").test(t)))out.push({id:p.id,nome:p.name,de:eu()})}
+  return eu()?out:[]}
+document.addEventListener("input",e=>{const k=e.target.dataset?.cq;if(!k||!COM[k])return;COM[k].q=e.target.value;comDraw(k)});
+document.addEventListener("keydown",e=>{const k=e.target.dataset?.cq;if(!k||e.key!=="Enter")return;e.preventDefault();if(comFlush(k))comDraw(k,true)});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-com] button:not([data-mic])");if(!b)return;const k=b.closest("[data-com]").dataset.com,d=b.dataset;
+  if(d.comdel!==undefined)COM[k].list.splice(+d.comdel,1);else if(d.compick)comAdd(k,cvPeople().find(p=>p.id===d.compick));else comAdd(k,null,COM[k].q);comDraw(k)});
+function agComForm(id){
+  const pid=AG.pid,date=AG.date,it=(agDoc().items||[]).find(i=>i.id===id);if(!it)return;const com=(it.com||[]).map(c=>({...c}));
+  openForm(`<form class="f"><h3>Com quem você vai fazer?</h3><p class="sub">${esc((it.hora?it.hora+" ":"")+it.txt)}</p>${comBox("form",com,()=>pid)}${actions(false)}</form>`,
+  ()=>{if(!comFlush("form"))return false;agPut(pid,date,{items:(agGet(pid,date).items||[]).map(i=>i.id===id?{...i,com}:i)});toast(com.some(c=>c.id)?"Salvo. O convite aparece no Meu dia da pessoa.":"Salvo")});
+}
+
+/* mantém os convites iguais à atividade: mudou o texto, o dia ou a hora, o convite muda; tirou a pessoa ou excluiu, o convite é cancelado */
+let cvTimer=null;
+const cvSoon=ms=>{clearTimeout(cvTimer);cvTimer=setTimeout(cvSync,ms||0)};
+const cvGone=id=>{for(const c of Object.values(S.convites))if(c.de===eu()&&!c.canc&&c.src==="t-"+id)put("convites",{...c,canc:true},true)};
+function cvSync(){
+  const E=eu();if(!E||(mode==="db"&&!(GOT.convites&&GOT.tasks&&GOT.agendas&&GOT.agpes)))return;
+  const want={},live=new Set();let ch=0;
+  const add=(src,o,com)=>{for(const c of com||[])if(c.id&&c.de===E&&okDate(o.due))want[cvId(E,c.id,src)]={de:E,para:c.id,src,deNome:pName(E),paraNome:c.nome,...o}};
+  for(const t of Object.values(S.tasks)){const src="t-"+t.id;live.add(src);if(t.status==="excluida")continue;
+    add(src,{what:t.what,due:t.due,hora:t.hora||"",fim:t.fim||"",where:t.where||"",why:t.why||"",how:t.how||"",dono:t.ownerId!==E?pName(t.ownerId):"",feito:t.status==="aguardando"||t.status==="concluida"},t.com)}
+  const days=new Set([...Object.keys(S.agendas),...Object.keys(S.agpes)]);
+  for(const k of days)for(const i of [...(S.agendas[k]?.items||[]),...(S.agpes[k]?.items||[])])
+    add("a-"+k+"-"+i.id,{what:i.txt,due:k.slice(-10),hora:i.hora||"",fim:"",where:"",why:"",how:"",dono:k.slice(0,-11)!==E?pName(k.slice(0,-11)):"",feito:!!i.done},i.com);
+  for(const[id,w]of Object.entries(want)){const o=S.convites[id];if(!o&&w.due<today())continue;
+    // "Fazendo" traz a tarefa para hoje todo dia: isso não é data nova, então não pergunta de novo.
+    const t=w.src.startsWith("t-")&&S.tasks[w.src.slice(2)];if(o&&t&&t.status==="andamento"&&w.due===today()&&o.due<w.due){w.fim=w.fim>w.due?w.fim:w.due;w.due=o.due}
+    if(o&&!o.canc&&Object.keys(w).every(k=>o[k]===w[k]))continue;
+    put("convites",{createdAt:new Date().toISOString(),...o,...w,id,canc:false},true);ch++}
+  for(const c of Object.values(S.convites))if(c.de===E&&!c.canc&&!want[c.id]&&(live.has(c.src)||(c.src.startsWith("a-")&&[...days].some(k=>c.src.startsWith("a-"+k+"-"))))){put("convites",{...c,canc:true},true);ch++}
+  if(ch)render();
+}
+
+/* responder e acompanhar */
+function cvReply(id,st){const c=S.convites[id];if(!c)return;
+  put("convresp",{...S.convresp[id],id,de:c.de,para:c.para,st,k:cvK(c),at:new Date().toISOString(),feito:false});
+  toast(st==="aceito"?"Aceita. Já está no seu dia e na sua agenda.":"Recusada. "+cvNome(c,"de")+" vai ver no app.")}
+function cvToggle(id){const x=S.convresp[id];if(x)put("convresp",{...x,feito:!x.feito})}
+// "Ok" num aviso: quem convidou viu a recusa, ou o convidado viu o cancelamento.
+function cvSeen(id){const c=S.convites[id],x=S.convresp[id];if(!c||!x)return;if(c.de===eu())put("convites",{...c,visto:x.at});else put("convresp",{...x,st:"visto"})}
+const cvRow=(c,who,btns)=>`<div class="cvr" data-cv="${esc(c.id)}" role="button" tabindex="0"><span class="td">${esc(shortDay(c.due))}${c.hora?`<small>${esc(c.hora)}</small>`:""}</span><div><b>${esc(c.what)}</b><div class="sub">${who}</div></div><div class="acts">${btns}</div></div>`;
+const cvBtns=c=>`<button type="button" class="btn sm ok" data-cvok="${esc(c.id)}">Aceitar</button><button type="button" class="btn sm" data-cvno="${esc(c.id)}">Recusar</button>`;
+const cvTick=c=>`<button type="button" class="ib ck" data-cvdone="${esc(c.id)}" aria-pressed="${cvDone(c)}" aria-label="Feita">✓</button>`;
+const cvGroup=l=>l.length?`<section class="grp"><h2><span>Combinadas com colegas</span><span>${l.length}</span></h2>${l.map(c=>cvRow(c,"com "+esc(cvNome(c,"de"))+(c.dono?" e "+esc(c.dono):""),cvTick(c))).join("")}</section>`:"";
+const cvAgRow=c=>`<div class="ag cv ${cvDone(c)?"ok":""}" data-cv="${esc(c.id)}"><b>${esc(c.hora||"")}</b><div><span class="agt">${esc(c.what)}</span><small class="agcom">com ${esc(cvNome(c,"de"))}</small></div><div class="agb">${cvTick(c)}</div></div>`;
+function vConv(){
+  if(!me||me!==eu())return"";let h="";const td=today(),pe=cvPend();
+  if(pe.length)h+=`<section class="grp wait"><h2><span>Convites para você</span><span>${pe.length}</span></h2>${pe.map(c=>cvRow(c,`${esc(cvNome(c,"de"))} convidou você${S.convresp[c.id]&&S.convresp[c.id].st!=="visto"?". <b>Mudou o dia ou a hora</b>, responda de novo":""}`,cvBtns(c))).join("")}</section>`;
+  const ca=cvToMe().filter(c=>c.canc&&S.convresp[c.id]?.st==="aceito"&&cvEnd(c)>=td);
+  h+=ca.map(c=>`<div class="warnbox cvn"><span><b>Cancelada:</b> ${esc(c.what)}, ${esc(cvWhen(c))}, com ${esc(cvNome(c,"de"))}.</span><button type="button" class="btn sm" data-cvseen="${esc(c.id)}">Ok</button></div>`).join("");
+  const mine=Object.values(S.convites).filter(c=>c.de===me&&!c.canc&&!c.feito&&cvEnd(c)>=td).sort(cvSort);
+  h+=mine.filter(c=>cvSt(c)==="recusado"&&c.visto!==S.convresp[c.id].at).map(c=>`<div class="warnbox cvn"><span><b>${esc(cvNome(c,"para"))} recusou:</b> ${esc(c.what)}, ${esc(cvWhen(c))}.</span><button type="button" class="btn sm" data-cvseen="${esc(c.id)}">Ok</button></div>`).join("");
+  const wt=mine.filter(c=>cvSt(c)==="pendente");
+  if(wt.length)h+=`<section class="grp"><h2><span>Esperando resposta do convite</span><span>${wt.length}</span></h2>${wt.map(c=>{const wa=waTo(c.para,`Olá ${cvNome(c,"para").split(" ")[0]}, convidei você no app para "${c.what}", ${cvWhen(c)}. Abra o Meu dia para aceitar ou recusar.`);return cvRow(c,esc(cvNome(c,"para")),wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Avisar no WhatsApp</a>`:"")}).join("")}</section>`;
+  return h+cvGroup(cvAccepted().filter(c=>c.due<=addDays(td,7)));
+}
+function cvView(id){
+  const c=S.convites[id];if(!c)return;const st=cvSt(c),mineTo=c.para===eu(),L=(k,v)=>v?`<p class="tvl"><b>${k}:</b> ${esc(v)}</p>`:"";
+  dlg.innerHTML=`<div class="f tview"><h3>${esc(c.what)}</h3>${L("Quem convidou",cvNome(c,"de"))}${L("Convidado",cvNome(c,"para")+(CVT[st]?` (${CVT[st]})`:""))}${L("Responsável",c.dono)}${L("Quando",cvWhen(c))}${L("Por quê",c.why)}${L("Onde",c.where)}${c.how?`<div class="tvl"><b>Como:</b><div class="how">${esc(c.how)}</div></div>`:""}
+  <div class="fa"><span></span><div class="r">${mineTo&&!c.canc?(st!=="aceito"?`<button type="button" class="btn ok" data-r="aceito">Aceitar</button>`:"")+(st!=="recusado"?`<button type="button" class="btn" data-r="recusado">${st==="aceito"?"Não vou mais":"Recusar"}</button>`:""):""}<button type="button" class="btn" data-x>Fechar</button></div></div></div>`;
+  dlg.onclick=e=>{const b=e.target.closest("[data-r],[data-x]");if(!b)return;dlg.close();if(b.dataset.r)cvReply(id,b.dataset.r)};dlg.showModal();
+}
+
 /* tela de uma tarefa: detalhes e mudar o status */
 const canMove=t=>me&&(t.ownerId===me||bossOf(t.ownerId)===me||S.people[me]?.role==="diretor");
 function taskView(id){
@@ -975,7 +1089,7 @@ function taskView(id){
   const L=(k,v)=>v?`<p class="tvl"><b>${k}:</b> ${esc(v)}</p>`:"";
   dlg.innerHTML=`<div class="f tview"><h3>${esc(t.what)}</h3>
   <p><span class="ts ${st[0]}">${st[1]}</span> ${isLate(t)?`<span class="flag r">atrasada</span>`:""}</p>
-  ${L("Quem",pName(t.ownerId))}${L("Quando",(okDate(t.due)?dayName(t.due)+", "+fmt(t.due):"sem prazo")+(t.hora?" às "+t.hora:"")+(t.fim&&t.fim!==t.due?" até "+fmt(t.fim):""))}
+  ${L("Quem",pName(t.ownerId))}${L("Com quem",comTxt(t.com,"t-"+t.id))}${L("Quando",(okDate(t.due)?dayName(t.due)+", "+fmt(t.due):"sem prazo")+(t.hora?" às "+t.hora:"")+(t.fim&&t.fim!==t.due?" até "+fmt(t.fim):""))}
   ${t.planId?`<p class="sub" style="margin:4px 0">Tarefa do 5W2H${pl?" da semana de "+esc(wkLabel(pl.week)):""}</p>`:""}
   ${L("Por quê",t.why)}${L("Meta",t.kpi)}${L("Onde",t.where)}${t.how?`<div class="tvl"><b>Como:</b><div class="how">${esc(t.how)}</div></div>`:""}${t.planId?L("Quanto custa",t.cost||"Sem custo"):""}
   ${t.returnNote?`<p class="flag r">Devolvida: ${esc(t.returnNote)}</p>`:""}${t.excReason?`<p class="tvl"><b>Motivo da exclusão:</b> ${esc(t.excReason)}</p>`:""}
@@ -1180,7 +1294,7 @@ function view(){const h=location.hash.slice(1);return ["semana","dia","avulsa"].
 const HOW={
 semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui em cima: 5W2H da semana, Atividades do dia e Atividade avulsa. Tudo vai para Todas as atividades.","5W2H: uma atividade por vez. Segure o botão e fale; ao soltar, a atividade é preenchida. Confira e toque em Salvar atividade. Ela já vale, sem aprovação.","Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte. Sem as 3, o app trava na segunda.","Atividades do dia: fale a rotina com os horários, confira as horas e salve. Atividade avulsa: para o mês ou mais adiante.","O chefe só confere o Feito. Quem pode excluir é o dono da atividade ou o chefe, sempre com o motivo."]],
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
-ativ:["Como funciona",["Toque em Gravar (ou segure e solte no fim) e fale uma ou mais atividades, com o dia. Ao parar, elas aparecem escritas.","Em cada uma, escolha o tipo: Diária (simples: o quê, data e hora) ou Semanal ou mensal (5W2H: pede também por quê e como). Confira a data e toque em Salvar.","Tudo fica na mesma lista, da data mais próxima para a mais distante. Toque numa atividade para marcar A fazer, Fazendo ou Feito.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava.","O chefe só confere o Feito. Excluir pode o dono ou o chefe, com o motivo."]],
+ativ:["Como funciona",["Toque em Gravar (ou segure e solte no fim) e fale uma ou mais atividades, com o dia. Ao parar, elas aparecem escritas.","Em cada uma, escolha o tipo: Diária (simples: o quê, data e hora) ou Semanal ou mensal (5W2H: pede também por quê e como). Confira a data e toque em Salvar.","Tudo fica na mesma lista, da data mais próxima para a mais distante. Toque numa atividade para marcar A fazer, Fazendo ou Feito.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava.","Com quem: escreva o nome e toque na pessoa. Ela recebe o convite no Meu dia dela e aceita ou recusa; ela vê só essa atividade. Se a pessoa não usa o app, fica só o nome escrito.","O chefe só confere o Feito. Excluir pode o dono ou o chefe, com o motivo."]],
 metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Toque numa categoria para ver o dia a dia."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso no Meu dia.","A diretoria nunca trava."]]};
 const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
@@ -1194,7 +1308,7 @@ function render(){
   if($("#app").hidden)return;
   if(ptrDown){pendR=true;return}pendR=false;
   stats();const v=view();
-  const ae=document.activeElement,keep=ae&&ae.id&&(ae.id==="fq"||ae.id==="trans"||ae.id==="agTrans"||ae.id==="plTrans"||ae.id==="rvTrans"||ae.id==="dyTrans"||ae.id==="avTrans"||ae.id==="atTrans")?[ae.id,ae.selectionStart,ae.selectionEnd,ae.scrollTop]:null;
+  const ae=document.activeElement,keep=ae&&ae.id&&(ae.id==="fq"||ae.id==="trans"||ae.id==="agTrans"||ae.id==="plTrans"||ae.id==="rvTrans"||ae.id==="dyTrans"||ae.id==="avTrans"||ae.id==="atTrans"||ae.dataset.cq)?[ae.id,ae.selectionStart,ae.selectionEnd,ae.scrollTop]:null;
   const pf=ae&&ae.dataset&&ae.dataset.pf&&$("#main").contains(ae)?[`[data-pi="${ae.dataset.pi}"][data-pf="${ae.dataset.pf}"]`,ae.value,ae.selectionStart,ae.selectionEnd]:null;
   const tr=$("#trans");const draft=tr?tr.value:null;const atr=$("#agTrans"),adraft=atr&&agDirty?atr.value:null;
   autoApprove();const blk=blockedNow();
@@ -1214,11 +1328,13 @@ function maybeAlert(){
   if(alerted||!me||!S.people[me]||blockedNow())return;alerted=true;
   const late=Object.values(S.tasks).filter(x=>x.ownerId===me&&isLate(x)),ap=Object.values(S.tasks).filter(x=>x.status==="aguardando"&&canApprove(x));
   const teamLate=Object.values(S.tasks).filter(x=>x.ownerId!==me&&teamOf(me).has(x.ownerId)&&isLate(x));
-  if(!late.length&&!ap.length&&!teamLate.length)return;
+  const cv=cvPend();
+  if(!late.length&&!ap.length&&!teamLate.length&&!cv.length)return;
   dlg.innerHTML=`<div class="f alert"><h3>Atenção, ${esc(S.people[me].name.split(" ")[0])}</h3>
   ${late.length?`<p><b style="color:var(--red)">Você tem ${late.length} tarefa${late.length>1?"s":""} atrasada${late.length>1?"s":""}:</b></p><ul>${late.map(t=>`<li>${esc(t.what)} <span class="sub">(prazo ${esc(fmt(t.due))})</span></li>`).join("")}</ul>`:""}
   ${teamLate.length?`<p><b>Sua equipe tem ${teamLate.length} tarefa${teamLate.length>1?"s":""} atrasada${teamLate.length>1?"s":""}.</b></p>`:""}
   ${ap.length?`<p><b style="color:var(--blue)">${ap.length} tarefa${ap.length>1?"s":""} esperando sua aprovação.</b></p>`:""}
+  ${cv.length?`<p><b style="color:var(--blue)">${cv.length===1?"1 convite espera":cv.length+" convites esperam"} sua resposta:</b></p><ul>${cv.map(c=>`<li>${esc(c.what)} <span class="sub">(${esc(cvNome(c,"de"))}, ${esc(cvWhen(c))})</span></li>`).join("")}</ul>`:""}
   <div class="fa"><span></span><div class="r"><button class="btn" data-x>Fechar</button><button class="btn pri" id="goA">Ver agora</button></div></div></div>`;
   dlg.showModal();dlg.querySelector("[data-x]").onclick=()=>dlg.close();
   $("#goA").onclick=()=>{dlg.close();location.hash="meudia";render()};
@@ -1239,7 +1355,7 @@ function openForm(html,onSubmit,onDelete){
 function taskForm(id,preMeet){
   const m=S.meetings[preMeet];
   const t=S.tasks[id]||{what:"",why:"",kpi:"",ownerId:"",due:addDays(today(),7),loja:m?.loja||"",setor:"",status:"afazer",meetingId:preMeet||""};
-  const ms=Object.values(S.meetings).sort((a,b)=>b.date.localeCompare(a.date));
+  const ms=Object.values(S.meetings).sort((a,b)=>b.date.localeCompare(a.date)),com=(t.com||[]).map(c=>({...c}));
   openForm(`<form class="f"><h3>${id?"Editar tarefa":"Nova tarefa"}</h3>
   <label>O que fazer<input name="what" required maxlength="200" value="${esc(t.what)}"></label>
   <label>Por que fazer <small>qual meta queremos atingir</small><input name="why" maxlength="300" value="${esc(t.why)}" placeholder="Ex.: reduzir a fila para bater a meta de 4 min de espera"></label>
@@ -1247,12 +1363,13 @@ function taskForm(id,preMeet){
   <div class="two"><label>Quem<select name="ownerId" required>${opt("","Escolha…",t.ownerId)}${people().map(p=>opt(p.id,pLabel(p),t.ownerId)).join("")}</select></label>
   <label>Dia<input type="date" name="due" required ${id?"":`min="${today()}"`} value="${esc(t.due)}"></label></div>
   <div class="two"><label>Hora <small>opcional</small><input type="time" name="hora" value="${esc(t.hora||"")}"></label><label>Termina em <small>se levar vários dias</small><input type="date" name="fim" value="${esc(t.fim||"")}"></label></div>
+  ${comBox("form",com,()=>$("#dlg [name=ownerId]")?.value||t.ownerId)}
   <div class="two"><label>Loja<select name="loja">${opt("","—",t.loja)}${LOJAS.map(l=>opt(l,LJN(l),t.loja)).join("")}</select></label>
   <label>Setor<select name="setor">${setOpts(t.loja,t.setor)}</select></label></div>
   <label>Reunião de origem<select name="meetingId">${opt("","Fora de reunião",t.meetingId)}${ms.map(x=>opt(x.id,x.title+" · "+fmt(x.date),t.meetingId)).join("")}</select></label>
   ${people().length?"":`<p class="sub">Cadastre pessoas na aba Equipe para escolher o responsável.</p>`}
   ${actions(!!id)}</form>`,
-  d=>{if(d.fim&&d.fim<d.due){toast("O fim não pode ser antes do dia.");return false}put("tasks",{...t,id:id||uid(),what:d.what.trim(),why:d.why.trim(),kpi:d.kpi.trim(),ownerId:d.ownerId,due:d.due,hora:d.hora||"",fim:d.fim||"",loja:d.loja,setor:d.setor,meetingId:d.meetingId,createdAt:t.createdAt||new Date().toISOString(),createdBy:t.createdBy||me});toast("Tarefa salva")},
+  d=>{if(d.fim&&d.fim<d.due){toast("O fim não pode ser antes do dia.");return false}if(!comFlush("form"))return false;put("tasks",{...t,com:com.filter(c=>c.id!==d.ownerId),id:id||uid(),what:d.what.trim(),why:d.why.trim(),kpi:d.kpi.trim(),ownerId:d.ownerId,due:d.due,hora:d.hora||"",fim:d.fim||"",loja:d.loja,setor:d.setor,meetingId:d.meetingId,createdAt:t.createdAt||new Date().toISOString(),createdBy:t.createdBy||me});toast("Tarefa salva")},
   ()=>{del("tasks",id);toast("Tarefa excluída")});
 }
 function meetForm(id){
@@ -1426,7 +1543,7 @@ $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.s
 const main=$("#main");
 main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   const gp=e.target.closest("[data-goplan]");if(gp){e.preventDefault();PL.pid=me;PL.week=gp.dataset.goplan;if(!AT.rows.length)AT.rows.push(atRow({tipo:"5w2h",due:wkDays(gp.dataset.goplan).find(d=>d>=today())||""}));location.hash="tarefas";render();scrollTo(0,0);return}
-  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const tv=e.target.closest("[data-tv]");if(tv){taskView(tv.dataset.tv);return}const po=e.target.closest("[data-plopen]");if(po){planSaveNow(true);PL.open=po.dataset.plopen;render();$("#plOpen")?.scrollIntoView({block:"start"});return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const cvo=!e.target.closest("button,a")&&e.target.closest("[data-cv]");if(cvo){cvView(cvo.dataset.cv);return}const tv=e.target.closest("[data-tv]");if(tv){taskView(tv.dataset.tv);return}const po=e.target.closest("[data-plopen]");if(po){planSaveNow(true);PL.open=po.dataset.plopen;render();$("#plOpen")?.scrollIntoView({block:"start"});return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if(d.edit)taskForm(d.edit);else if(d.scope){F.scope=d.scope;render()}
   else if(d.meet!==undefined){if(openMeet)saveTrans();openMeet=d.meet||null;sugg=[];render();scrollTo(0,0)}
   else if(d.emeet)meetForm(d.emeet);else if(d.addt)taskForm(null,d.addt);
@@ -1439,6 +1556,8 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(b.id==="bFil"||b.id==="bFilOk"){F.open=!F.open;render()}else if(b.id==="bFilClr"){Object.assign(F,{loja:"",setor:"",who:"",team:true,done:false});render()}
   else if(d.agd!==undefined){saveAgTrans();AG.date=d.agd==="0"?today():addDays(AG.date||today(),+d.agd);render()}
   else if(d.apes)agItems(it=>it.map(i=>i.id===d.apes?{...i,pes:!isPes(i)}:i));
+  else if(d.acom)agComForm(d.acom);
+  else if(d.cvok)cvReply(d.cvok,"aceito");else if(d.cvno)cvReply(d.cvno,"recusado");else if(d.cvdone)cvToggle(d.cvdone);else if(d.cvseen)cvSeen(d.cvseen);
   else if(d.akey)agItems(it=>it.map(i=>i.id===d.akey?{...i,key:!i.key}:i));
   else if(d.hdone){const pid=view()==="meudia"?me:(AG.pid||me),date=view()==="meudia"?today():(AG.date||today());agPut(pid,date,{items:(agGet(pid,date).items||[]).map(i=>i.id===d.hdone?{...i,done:!i.done}:i)})}
   else if(d.adel){const pid=AG.pid||me,date=AG.date||today(),it=(agDoc().items||[]).find(i=>i.id===d.adel);agItems(l=>l.filter(i=>i.id!==d.adel));
@@ -1547,13 +1666,13 @@ async function enter(){
   }
   isAdmin=false;B.auth.isManager().then(v=>{isManager=v;render()});
   const bar=$("#statusBar");const got={};const timer=setTimeout(()=>{bar.hidden=false;bar.textContent="Ainda carregando os dados. Se demorar, verifique a internet."},10000);
-  render();
-  for(const c of["people","meetings","tasks","agendas","agpes","metas","config","goals","plans","ausencias","uso"])db.collection(c).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]={id:d.id,...d.data()};
+  loadDir();render();
+  for(const c of["people","meetings","tasks","agendas","agpes","metas","config","goals","plans","ausencias","uso","convites","convresp"])db.collection(c).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]={id:d.id,...d.data()};
       if(c==="meetings"&&transDirty&&openMeet&&o[openMeet])o[openMeet]={...o[openMeet],transcript:$("#trans")?.value??o[openMeet].transcript};
       if(c==="agpes"&&agDirty){const k=agKey();if(o[k])o[k]={...o[k],transcript:$("#agTrans")?.value??o[k].transcript}}
-      S[c]=o;
+      S[c]=o;if(CV_SRC.includes(c)||c==="convites")cvSoon(1500);
       if(c==="people"){const mp=myPerson();isAdmin=!mp;if(mp&&(!me||!canSwitch()))me=mp;if(!me){try{const sv=localStorage.getItem(LK+"-me");if(sv&&S.people[sv])me=sv}catch(e){}}if(me&&!S.people[me])me=mp;if(!AG.pid)AG.pid=me}
-      if(!snap.metadata.fromCache){got[c]=1;GOT[c]=1;if(c==="people")markUse();agSplitOld();if(got.people&&got.meetings&&got.tasks&&got.agendas&&got.metas&&got.plans&&got.goals&&got.ausencias){clearTimeout(timer);bar.hidden=true;maybeAlert()}}render()},
+      if(!snap.metadata.fromCache){got[c]=1;GOT[c]=1;if(c==="people")markUse();agSplitOld();if(got.people&&got.meetings&&got.tasks&&got.agendas&&got.metas&&got.plans&&got.goals&&got.ausencias&&got.convites&&got.convresp){clearTimeout(timer);bar.hidden=true;maybeAlert()}}render()},
     ()=>{clearTimeout(timer);bar.hidden=false;bar.textContent=navigator.onLine?"Não foi possível ler os dados agora. Recarregue mais tarde.":"Sem internet: mostrando o que estava salvo neste celular."});
 }
 

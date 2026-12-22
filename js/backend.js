@@ -156,5 +156,8 @@
     };
   })() : null;
 
-  window.Backend = { auth, db, sample, dict, users, configured };
+  // Nome, cargo e loja de todos, só para escolher quem convidar (função do banco em supabase/convites.sql).
+  const directory = async () => { if (!sb) return []; const { data, error } = await sb.rpc("pessoas_convite"); if (error) throw error; return data || []; };
+
+  window.Backend = { auth, db, directory, sample, dict, users, configured };
 })();
