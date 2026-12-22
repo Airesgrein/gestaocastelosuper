@@ -1078,7 +1078,7 @@ function evFacts(pid,w){
 // Metas do mês da loja e da rede, somadas por tipo.
 function evLevels(pid){
   const P=S.people[pid]||{},now=evGoals().filter(g=>inMonth(g,curMonth())),sum=l=>depSum(l).filter(x=>x.p&&x.p.ritmo!=null).map(x=>({meta:GTN[x.t]?.[1]||x.t,ritmoPct:Math.round(x.p.ritmo*10)/10}));
-  return{loja:P.loja&&P.loja!=="Rede"?sum(now.filter(g=>g.loja===P.loja)):[],rede:sum(now)};
+  return{loja:P.loja&&P.loja!=="Rede"?sum(now.filter(g=>g.loja===P.loja)):[],...(new Set(now.map(g=>g.loja||"")).size>1?{rede:sum(now)}:{})}; // quem só recebe as metas da própria loja não tem o total da rede
 }
 const rpLast=()=>Object.values(S.relatorios).filter(r=>r.personId===me).sort((a,b)=>b.week.localeCompare(a.week))[0];
 const evStale=r=>{const x=r&&S.evolucao[r.id];return !!r&&(!x||x.textoAt!==r.textoAt)};
