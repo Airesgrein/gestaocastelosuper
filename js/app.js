@@ -78,7 +78,7 @@ function vHome(){
   const mineWait=t.filter(x=>x.ownerId===me&&x.status==="aguardando");
   const D=["domingo","segunda","terça","quarta","quinta","sexta","sábado"][new Date().getDay()];
   const g=[["late","Minhas atrasadas",late],["","Minhas para esta semana",week],["wait","Para eu conferir",ap],["late","Atrasadas da minha equipe",tLate],["","Minhas mais adiante",later],["wait","Feitas, o chefe confere",mineWait]].filter(x=>x[2].length);
-  const agd=S.agendas[me+"_"+td],keys=(agd?.items||[]).filter(i=>i.key).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
+  const agd=S.agendas[me+"_"+td],keys=agSee(agd?.items,me).filter(i=>i.key).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
   const agBox=`<section class="grp"><h2><span>Minhas tarefas do dia (agenda)</span><span>${keys.filter(i=>i.done).length}/${keys.length}</span></h2>${keys.length?keys.map(i=>`<div class="ag key ${i.done?"ok":""}"><b>${esc(i.hora)}</b><span class="agt">${esc(i.txt)}</span><div class="agb"><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button></div></div>`).join(""):`<p class="empty" style="padding:12px 0">${agd&&(agd.items||[]).length?"Marque de 2 a 4 atividades da agenda como tarefas do dia.":"Você ainda não planejou seu dia."} <a href="#agenda">Abrir minha agenda</a></p>`}</section>`;
   return `<p class="hello">Olá, ${esc(String(P.name).split(" ")[0])}</p><p class="sub">${esc(LVN[P.role]||"")}${P.loja?" · "+esc(LJN(P.loja)):""} · ${D}, ${esc(fmt(td))}</p>
   <div class="stats"><div class="stat late"><b>${late.length}</b><span>atrasadas</span></div><div class="stat"><b>${week.length}</b><span>vencem na semana</span></div><div class="stat wait"><b>${ap.length}</b><span>para conferir</span></div><div class="stat late"><b>${tLate.length}</b><span>atrasadas da equipe</span></div></div>`
@@ -176,6 +176,12 @@ function sugHTML(){
 let agDirty=false,agTimer=null;
 const agKey=()=>(AG.pid||me)+"_"+(AG.date||today());
 const agDoc=()=>S.agendas[agKey()]||{id:agKey(),personId:AG.pid||me,date:AG.date||today(),transcript:"",items:[]};
+// Atividade pessoal: só o dono vê, e fica fora do WhatsApp a não ser que ele inclua. Vale a marca do dono; sem marca, o app deduz pelo texto.
+const agOwn=pid=>mode!=="db"||(!!myPerson()&&pid===myPerson());
+const PES_RE=/\b(dormir|acordar|banho|caminhada|caminhar|corrida|academia|musculacao|pilates|natacao|futebol|familia|filh[oa]s?|espos[oa]|marido|namorad[oa]|igreja|missa|culto|orar|oracao|biblia|dentista|descansar|lazer|(para|pra) casa|em casa)\b|^(treinar?|treino|almoc(o|ar)|jantar|cafe da manha|tomar cafe|correr)( (n?[ao]s? )?(perna|braco|peito|costas)s?)?$/;
+const TRAB_RE=/\b(lojas?|cd|setor(es)?|equipe|time|clientes?|fornecedor(es)?|reuniao|gerentes?|lider(es)?|colaborador(es)?|gondolas?|estoque|vendas?|entregas?|pedidos?)\b/;
+const isPes=i=>{if(typeof i.pes==="boolean")return i.pes;const t=nrm(i.txt);return PES_RE.test(t)&&!TRAB_RE.test(t)};
+const agSee=(items,pid)=>(items||[]).filter(i=>agOwn(pid)||!isPes(i));
 function agSave(patch,quiet){const a=agDoc();put("agendas",{...a,...patch,id:agKey(),personId:AG.pid||me,date:AG.date||today(),updatedAt:new Date().toISOString()},quiet)}
 function saveAgTrans(){const e=$("#agTrans");if(!e)return;clearTimeout(agTimer);agDirty=false;if((agDoc().transcript||"")!==e.value)agSave({transcript:e.value},true)}
 function vAgenda(){
@@ -185,14 +191,15 @@ function vAgenda(){
   <div class="filters"><select id="agP" aria-label="Pessoa">${o("","Escolha a pessoa",AG.pid)}${people().map(p=>o(p.id,pLabel(p),AG.pid)).join("")}</select>
   <button class="btn sm" data-agd="-1" aria-label="Dia anterior">←</button><input type="date" id="agD" value="${esc(AG.date)}" aria-label="Data"><button class="btn sm" data-agd="1" aria-label="Próximo dia">→</button>${AG.date!==today()?`<button class="btn sm" data-agd="0">Hoje</button>`:""}</div>`;
   if(!AG.pid||!S.people[AG.pid])return head+`<p class="empty">Escolha a pessoa para ver ou montar a agenda.</p>`;
-  const a=agDoc(),items=[...(a.items||[])].sort((x,y)=>String(x.hora).localeCompare(String(y.hora))),nk=items.filter(i=>i.key).length;
+  const own=agOwn(AG.pid),a=agDoc(),items=agSee(a.items,AG.pid).sort((x,y)=>String(x.hora).localeCompare(String(y.hora))),nk=items.filter(i=>i.key).length;
   const rows=items.map(i=>`<div class="ag ${i.key?"key":""} ${i.done?"ok":""}"><input type="time" data-ah="${esc(i.id)}" value="${esc(i.hora)}" aria-label="Hora"><textarea class="agt" rows="1" data-at="${esc(i.id)}" aria-label="Atividade" maxlength="200">${esc(i.txt)}</textarea>
-  <div class="agb"><button class="ib" data-akey="${esc(i.id)}" aria-pressed="${!!i.key}" title="Tarefa do dia" aria-label="Tarefa do dia">★</button><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button><button class="ib" data-adel="${esc(i.id)}" aria-label="Remover">×</button></div></div>`).join("");
+  <div class="agb">${own?`<button class="ib lk" data-apes="${esc(i.id)}" aria-pressed="${isPes(i)}" title="Pessoal: só você vê" aria-label="Atividade pessoal">${isPes(i)?"🔒":"🔓"}</button>`:""}<button class="ib" data-akey="${esc(i.id)}" aria-pressed="${!!i.key}" title="Tarefa do dia" aria-label="Tarefa do dia">★</button><button class="ib ck" data-hdone="${esc(i.id)}" aria-pressed="${!!i.done}" aria-label="Feita">✓</button><button class="ib" data-adel="${esc(i.id)}" aria-label="Remover">×</button></div></div>`).join("");
   const msg=!items.length?"":nk<2?`<div class="warnbox">Marque com ★ de 2 a 4 atividades como tarefas do dia (agora: ${nk}).</div>`:nk>4?`<div class="warnbox">São ${nk} tarefas do dia. O combinado é de 2 a 4.</div>`:`<div class="okbox">${nk} tarefas do dia escolhidas, ${(n=>n+(n===1?" feita":" feitas"))(items.filter(i=>i.key&&i.done).length)}.</div>`;
-  return head+`<section class="panel"><h3>Fale o seu dia</h3>${dict?recBtn("meu dia"):`<p class="sub">No iPhone, use o microfone do teclado dentro da caixa abaixo.</p>`}
+  const leg=own&&items.length?`<p class="agleg">🔒 pessoal: só você vê, não vai para o WhatsApp.</p>`:"";
+  return head+(own?`<section class="panel"><h3>Fale o seu dia</h3>${dict?recBtn("meu dia"):`<p class="sub">No iPhone, use o microfone do teclado dentro da caixa abaixo.</p>`}
   <textarea id="agTrans" rows="4" placeholder="Ex.: Às 7h confiro a abertura dos caixas, às 8h reviso a ruptura da mercearia, às 10h reunião com o açougue…">${esc(a.transcript||"")}</textarea>
-  <div class="acts" style="margin-top:8px">${sample?`<button class="btn pri" id="bAgSug" ${AG.busy?"disabled":""}>${AG.busy?"Montando a agenda…":"Montar agenda pela fala"}</button>${AG.busy?`<button class="btn" id="bAgStop">Parar</button>`:""}`:noAI}</div></section>
-  <section class="panel agp"><h3>Agenda de ${esc(pName(AG.pid))} · ${esc(fmt(AG.date).replace(/ \d{4}$/,""))}</h3>${msg}${rows||`<p class="empty" style="padding:8px 0">Nenhuma atividade ainda. Fale o seu dia ou adicione abaixo.</p>`}
+  <div class="acts" style="margin-top:8px">${sample?`<button class="btn pri" id="bAgSug" ${AG.busy?"disabled":""}>${AG.busy?"Montando a agenda…":"Montar agenda pela fala"}</button>${AG.busy?`<button class="btn" id="bAgStop">Parar</button>`:""}`:noAI}</div></section>`:"")+`
+  <section class="panel agp"><h3>Agenda de ${esc(pName(AG.pid))} · ${esc(fmt(AG.date).replace(/ \d{4}$/,""))}</h3>${msg}${leg}${rows||`<p class="empty" style="padding:8px 0">Nenhuma atividade ainda. Fale o seu dia ou adicione abaixo.</p>`}
   <form class="agadd" id="agAdd"><input type="time" name="h" required value="${esc(nextHour(items))}" aria-label="Hora"><input name="t" required maxlength="200" placeholder="Nova atividade" aria-label="Nova atividade"><button class="btn" aria-label="Adicionar">+</button></form>${items.length?`<button class="btn pri agshare" id="bAgShare">Compartilhar no WhatsApp</button>`:""}</section>`;
 }
 // A caixa do texto cresce com o conteúdo, para nada sair cortado no print.
@@ -203,16 +210,16 @@ addEventListener("resize",fitAgs);document.fonts?.addEventListener?.("loadingdon
 if(new Intl.DateTimeFormat(undefined,{hour:"numeric"}).resolvedOptions().hour12)document.documentElement.classList.add("h12");
 
 /* compartilhar a agenda: imagem pela folha de compartilhar do celular, ou texto pelo link do WhatsApp */
-const agSorted=()=>[...(agDoc().items||[])].sort((x,y)=>String(x.hora).localeCompare(String(y.hora)));
+const agSorted=all=>(agDoc().items||[]).filter(i=>(all&&agOwn(AG.pid))||!isPes(i)).sort((x,y)=>String(x.hora).localeCompare(String(y.hora)));
 const agDay=()=>SEM[pd(AG.date).getDay()]+", "+fmt(AG.date);
 const agWho=()=>{const p=S.people[AG.pid];return [p.titulo||LVN[p.role],p.loja&&LJN(p.loja)].filter(Boolean).join(" · ")};
 const agSum=items=>{const k=items.filter(i=>i.key),n=k.filter(i=>i.done).length;return k.length?`★ ${k.length} tarefa${k.length>1?"s":""} do dia · ${n} feita${n===1?"":"s"}`:""};
-function agText(){
-  const items=agSorted(),sum=agSum(items);
+function agText(items){
+  const sum=agSum(items);
   return [`*Planejamento do dia · ${agDay()}*`,[pName(AG.pid),agWho()].filter(Boolean).join(" · "),"",...items.map(i=>`${i.done?"✅":i.key?"⭐":"▫️"} ${i.hora?i.hora+" ":""}${i.key?`*${i.txt.trim()}*`:i.txt}`),...(sum?["",sum.replace("★","⭐")]:[])].join("\n");
 }
-async function agImage(){
-  const items=agSorted(),W=1080,M=56,HD=214,LH=46,TX=M+178,TW=W-M-70-TX,F="Archivo, system-ui, sans-serif";
+async function agImage(items){
+  const W=1080,M=56,HD=214,LH=46,TX=M+178,TW=W-M-70-TX,F="Archivo, system-ui, sans-serif";
   try{await Promise.all(["400 36px Archivo","700 36px Archivo","800 54px Archivo"].map(f=>document.fonts.load(f)))}catch(e){}
   const logo=await new Promise(res=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src="icons/icon-192.png"});
   const c=document.createElement("canvas");let x=c.getContext("2d");
@@ -244,14 +251,21 @@ async function agImage(){
 async function agShare(){
   // Texto ainda em edição entra na imagem mesmo sem sair do campo.
   const ae=document.activeElement;if(ae&&ae.dataset&&(ae.dataset.at||ae.dataset.ah))ae.blur();
-  let file;try{file=await agImage()}catch(e){toast("Não foi possível montar a imagem. Tente de novo.");return}
-  if(dlg.open)return;
-  const url=URL.createObjectURL(file),wa="https://wa.me/?text="+encodeURIComponent(agText()),can=!!(navigator.canShare&&navigator.canShare({files:[file]}));
-  dlg.innerHTML=`<div class="f"><h3>Compartilhar planejamento</h3><p class="sub">${can?"Toque em Enviar imagem, escolha o WhatsApp e depois o grupo.":"Este navegador não envia a imagem direto. Baixe e anexe no grupo, ou envie como texto."}</p>
-  <img class="agimg" src="${url}" alt="Imagem do planejamento do dia">
-  <div class="agsend"><a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Enviar texto</a>${can?`<button type="button" class="btn pri" id="agSend">Enviar imagem</button>`:`<a class="btn pri" href="${url}" download="${esc(file.name)}">Baixar imagem</a>`}<button type="button" class="linkbtn" data-x>Fechar</button></div></div>`;
-  dlg.showModal();dlg.addEventListener("close",()=>URL.revokeObjectURL(url),{once:true});
+  if(!dlg.open)agShareBox(false);
+}
+async function agShareBox(all,redo){
+  const items=agSorted(all),out=agOwn(AG.pid)?(agDoc().items||[]).filter(isPes):[];
+  let file=null;try{if(items.length)file=await agImage(items)}catch(e){toast("Não foi possível montar a imagem. Tente de novo.");return}
+  if(dlg.open!==!!redo)return;
+  URL.revokeObjectURL(agShareBox.u);const url=agShareBox.u=file?URL.createObjectURL(file):"",wa="https://wa.me/?text="+encodeURIComponent(agText(items)),can=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
+  dlg.innerHTML=`<div class="f"><h3>Compartilhar planejamento</h3><p class="sub">${!file?"Só há atividades pessoais neste dia, e elas ficam de fora.":can?"Toque em Enviar imagem, escolha o WhatsApp e depois o grupo.":"Este navegador não envia a imagem direto. Baixe e anexe no grupo, ou envie como texto."}</p>
+  ${out.length?`<div class="agpes"><label class="chk"><input type="checkbox" id="agAll" ${all?"checked":""}>Incluir as pessoais (${out.length})</label>${all?"":`<p class="sub">Ficam de fora: ${esc(out.map(i=>i.txt).join(", "))}.</p>`}</div>`:""}
+  ${file?`<img class="agimg" src="${url}" alt="Imagem do planejamento do dia">`:""}
+  <div class="agsend">${file?`<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Enviar texto</a>${can?`<button type="button" class="btn pri" id="agSend">Enviar imagem</button>`:`<a class="btn pri" href="${url}" download="${esc(file.name)}">Baixar imagem</a>`}`:""}<button type="button" class="linkbtn" data-x>Fechar</button></div></div>`;
+  if(!redo)dlg.showModal();
   dlg.querySelector("[data-x]").onclick=()=>dlg.close();
+  // Enquanto refaz a imagem, trava o envio para não mandar a versão anterior.
+  const c=$("#agAll");if(c)c.onchange=()=>{dlg.querySelectorAll(".agsend .btn").forEach(b=>{b.style.visibility="hidden"});agShareBox(c.checked,true)};
   const s=$("#agSend");if(s)s.onclick=async()=>{try{await navigator.share({files:[file]});dlg.close()}catch(e){if(e&&e.name!=="AbortError")toast("Não foi possível abrir o compartilhamento. Use Enviar texto.")}};
 }
 function nextHour(items){const l=items.length?String(items[items.length-1].hora||"07:00"):"06:00";const h=Math.min(23,(parseInt(l)||6)+1);return pad(h)+":00"}
@@ -264,11 +278,11 @@ async function agSuggest(){
   const prompt=`Você organiza a agenda diária de um ${LVN[P?.role]||"gestor"} de supermercado${P?.loja?" (loja "+LJN(P.loja)+")":""}. Data: ${AG.date}.
 O texto abaixo é o que a pessoa falou sobre o que vai fazer hoje (pode ter erros de reconhecimento de voz):
 """${txt.slice(-20000)}"""
-Transforme em agenda hora a hora. Use horários no formato HH:MM; se a pessoa não disse o horário, distribua de forma razoável ao longo do expediente, na ordem em que falou. Escreva cada atividade curta, começando com verbo. Marque como tarefaDoDia de 2 a 4 atividades mais importantes para o resultado da loja.
-Responda apenas com um array JSON assim: [{"hora":"07:00","atividade":"Conferir abertura dos caixas","tarefaDoDia":true}]`;
+Transforme em agenda hora a hora. Use horários no formato HH:MM; se a pessoa não disse o horário, distribua de forma razoável ao longo do expediente, na ordem em que falou. Escreva cada atividade curta, começando com verbo. Marque como tarefaDoDia de 2 a 4 atividades mais importantes para o resultado da loja. Marque pessoal como true no que não é do trabalho (sono, exercício, refeição, família, saúde, casa).
+Responda apenas com um array JSON assim: [{"hora":"07:00","atividade":"Conferir abertura dos caixas","tarefaDoDia":true,"pessoal":false}]`;
   AG.busy=true;AG.ctl=new AbortController();render();
   try{const r=await sample.json(prompt,{signal:AG.ctl.signal});
-    const arr=(Array.isArray(r)?r:[]).slice(0,30).map(x=>({id:uid(),hora:/^\d{1,2}:\d{2}$/.test(String(x.hora||""))?String(x.hora).padStart(5,"0"):"",txt:String(x.atividade||"").slice(0,200),key:!!x.tarefaDoDia,done:false})).filter(x=>x.txt);
+    const arr=(Array.isArray(r)?r:[]).slice(0,30).map(x=>({id:uid(),hora:/^\d{1,2}:\d{2}$/.test(String(x.hora||""))?String(x.hora).padStart(5,"0"):"",txt:String(x.atividade||"").slice(0,200),key:!!x.tarefaDoDia,done:false,...(typeof x.pessoal==="boolean"?{pes:x.pessoal}:{})})).filter(x=>x.txt);
     if(arr.length){agItems(it=>it.concat(arr));toast(arr.length+" atividade(s) na agenda")}else toast("Não encontrei atividades no texto.");
   }catch(e){aiErr(e,"montar")}
   AG.busy=false;render();
@@ -1400,6 +1414,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.rec!==undefined){if(recState!=="idle"&&micSel!==d.rec){dict.stop().catch(()=>{});return}micSel=d.rec;toggleRec()}else if(b.id==="bSug")suggest();else if(b.id==="bSugStop")sugCtl?.abort();
   else if(b.id==="bFil"||b.id==="bFilOk"){F.open=!F.open;render()}else if(b.id==="bFilClr"){Object.assign(F,{loja:"",setor:"",who:"",team:true,done:false});render()}
   else if(d.agd!==undefined){saveAgTrans();AG.date=d.agd==="0"?today():addDays(AG.date||today(),+d.agd);render()}
+  else if(d.apes)agItems(it=>it.map(i=>i.id===d.apes?{...i,pes:!isPes(i)}:i));
   else if(d.akey)agItems(it=>it.map(i=>i.id===d.akey?{...i,key:!i.key}:i));
   else if(d.hdone){const pid=view()==="meudia"?me:(AG.pid||me),date=view()==="meudia"?today():(AG.date||today());const k=pid+"_"+date,a=S.agendas[k];if(a)put("agendas",{...a,items:(a.items||[]).map(i=>i.id===d.hdone?{...i,done:!i.done}:i)})}
   else if(d.adel){const k=agKey(),it=(agDoc().items||[]).find(i=>i.id===d.adel);agItems(l=>l.filter(i=>i.id!==d.adel));
@@ -1434,7 +1449,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
 main.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.dk)DOPEN[me+"|"+d.dataset.dk]=d.open},true);
 main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   if(t.id==="agP"){saveAgTrans();AG.pid=t.value;render();return}if(t.id==="agD"){saveAgTrans();if(okDate(t.value))AG.date=t.value;render();return}if(t.id==="agTrans"){saveAgTrans();return}
-  if(d.ah){agItems(it=>it.map(i=>i.id===d.ah?{...i,hora:t.value}:i));return}if(d.at){agItems(it=>it.map(i=>i.id===d.at?{...i,txt:t.value.replace(/\s+/g," ").trim()}:i));return}
+  if(d.ah){agItems(it=>it.map(i=>i.id===d.ah?{...i,hora:t.value}:i));return}if(d.at){agItems(it=>it.map(i=>i.id===d.at?{...i,txt:t.value.replace(/\s+/g," ").trim(),...(agOwn(AG.pid)?{}:{pes:false})}:i));return}
   if(t.id==="gLoja"){GL=t.value;render();return}
   if(t.id==="dyDay"){if(okDate(t.value))DY.day=t.value;render();return}if(t.id==="avOwner"){AV.ownerId=t.value;return}
   if(t.id==="mMonth"){if(/^\d{4}-\d{2}$/.test(t.value))metaMonth=t.value;render();return}if(t.id==="mResp"){metaSave({respId:t.value});return}
@@ -1448,7 +1463,7 @@ main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   if(d.sf){sugg[+d.i][d.sf]=t.value;return}
   const map={floja:"loja",fsetor:"setor",fwho:"who"};if(map[t.id]){F[map[t.id]]=t.value;render()}
   else if(t.id==="fteam"){F.team=t.checked;render()}else if(t.id==="fdone"){F.done=t.checked;render()}else if(t.id==="trans")saveTrans()});
-main.addEventListener("submit",e=>{if(e.target.id==="agAdd"){e.preventDefault();const f=e.target;const h=f.h.value,t=f.t.value.trim();if(!t)return;agItems(it=>it.concat([{id:uid(),hora:h,txt:t,key:false,done:false}]));setTimeout(()=>$("#agAdd [name=t]")?.focus(),0)}});
+main.addEventListener("submit",e=>{if(e.target.id==="agAdd"){e.preventDefault();const f=e.target;const h=f.h.value,t=f.t.value.trim();if(!t)return;agItems(it=>it.concat([{id:uid(),hora:h,txt:t,key:false,done:false,...(agOwn(AG.pid)?{}:{pes:false})}]));setTimeout(()=>$("#agAdd [name=t]")?.focus(),0)}});
 main.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.at){e.preventDefault();e.target.blur()}});
 main.addEventListener("input",e=>{const t=e.target;if(t.dataset.at){fitAg(t);return}
   if(t.id==="atTrans"){AT.trans=t.value;return}if(t.dataset.ar&&t.dataset.arf){const r=AT.rows.find(x=>x.id===t.dataset.ar);if(r)r[t.dataset.arf]=t.value;return}

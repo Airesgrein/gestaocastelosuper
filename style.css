@@ -112,7 +112,9 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 /* 16px ao editar: abaixo disso o iPhone dá zoom na tela */
 .ag input[type=time]:focus,.ag textarea.agt:focus{font-size:16px;border-color:var(--line)}
 .agb{display:flex;gap:4px}.ib{min-width:44px;min-height:44px;border:2px solid var(--line);background:var(--bg);font-weight:800;cursor:pointer;border-radius:2px;font-size:18px;line-height:1}
-.ag .ib{min-width:34px;min-height:34px;padding:0;border-width:1px;font-size:15px}.ag .ib[data-adel]{min-width:28px;border-color:transparent;color:var(--mut)}
+.ag .ib{min-width:34px;min-height:34px;padding:0;border-width:1px;font-size:15px}.ag .agb{gap:3px}.ag .ib.lk{min-width:26px;border-color:transparent;background:none;font-size:13px}.ag .ib.lk[aria-pressed=false]{opacity:.35}
+.agleg{margin:0 0 2px;font-size:12px;color:var(--mut)}.agpes .chk{display:flex;font-size:15px}.agpes .sub{margin:0;font-size:13px}
+.ag .ib[data-adel]{min-width:24px;border-color:transparent;color:var(--mut)}
 .h12{--agh:104px;--agn:130px}
 .agp h3{font-size:16px;margin-bottom:6px}.agp .okbox,.agp .warnbox{margin:0 0 4px;padding:4px 10px;font-size:13px}
 .agsend{display:grid;grid-template-columns:1fr 1fr;gap:8px}.agsend .btn{padding:0 8px}.agsend a.btn:not(.pri){color:inherit}.agsend .linkbtn{grid-column:1/-1}
