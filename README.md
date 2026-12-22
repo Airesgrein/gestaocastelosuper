@@ -5,6 +5,7 @@ App das tarefas das reuniões, agenda do dia e metas do Castelo Supermercados. A
 - **Telas:** Meu dia, 5W2H da semana, Agenda, Tarefas, Reuniões, Metas e Lojas, Equipe e Painel (só diretoria).
 - **Rotina do líder:** todos, inclusive colaboradores. Sem o 5W2H da semana aprovado (mínimo 3 tarefas ligadas a uma meta) e sem dar retorno nas tarefas vencidas (Feito, Fazendo, Passar para outro dia ou Pedir exclusão), o app não abre. Tarefa passada 2 vezes ou 2 dias em "Fazendo" sobe para o chefe, que fica travado até registrar que verificou. Diretores não são travados.
 - **Login:** cada pessoa entra com um usuário e uma senha que a gerência cadastra na aba Equipe. Ninguém precisa de e-mail. Diretores, gerente geral e administradores criam logins e trocam senhas.
+- **Quem vê o quê:** o nível sai do cadastro da Equipe (cargo, loja, setor, "Responde a" e, para quem é da rede, os setores das lojas que acompanha). Tarefas e 5W2H: a diretoria vê tudo; a rede, os setores marcados; o gerente, a própria loja; o líder, o próprio setor; todos veem a equipe abaixo deles. Reuniões: quem participou e os chefes de quem conduziu. Indicadores: quem é da loja vê todos os setores dela, e só dela. Para valer no banco, rode [`supabase/acesso-por-nivel.sql`](supabase/acesso-por-nivel.sql) depois do `schema.sql`.
 - **Banco de dados:** Supabase, um só para o time inteiro, com atualização ao vivo entre os celulares.
 - **IA:** a função `ia` no Supabase chama o Claude para sugerir as tarefas da reunião e montar a agenda pela fala.
 - **Voz:** reconhecimento de voz do navegador (Chrome no Android). No iPhone, o microfone do teclado.
@@ -40,4 +41,3 @@ O app é servido pelo GitHub Pages a partir da branch `main` (pasta raiz). Toda 
 
 1. Avisos no celular (notificações) de atrasadas e aprovações.
 2. WhatsApp automático pela API oficial do WhatsApp Business.
-3. Bloqueio por unidade (cada loja vê só o que é seu).
