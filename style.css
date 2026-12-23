@@ -178,6 +178,19 @@ details.pdep>summary{cursor:pointer;font-weight:600;padding:5px 0}.pgh{font-weig
 .evo>summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0;color:var(--brand-t)}
 .hum{display:grid;grid-template-columns:repeat(5,minmax(0,56px));gap:4px;margin:3px 0 8px}.hum button{min-height:38px;font-size:18px;font-weight:600;border:0;background:none;border-radius:var(--r);cursor:pointer;color:var(--mut)}.hum button[aria-pressed=true]{background:light-dark(#e6eefb,#1c2c4b);color:var(--brand-t)}
 
+/* checklist de qualidade */
+.cktop{position:sticky;top:0;z-index:4;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}.cktop h2{font-size:17px;margin:0}.cktop .bar{max-width:none}
+.ckit{padding:12px 0;border-bottom:1px solid var(--line);display:grid;gap:8px;scroll-margin-top:70px}.ckit p{margin:0;font-size:15px}.ckit input{width:100%}
+.ckr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.ckr button{min-height:44px;padding:0 4px;border:0;border-radius:var(--r);background:var(--soft);font-weight:600;font-size:13.5px;cursor:pointer}
+.ckr .ck-sim[aria-pressed=true]{background:#1f7a3d;color:#fff}.ckr .ck-nao[aria-pressed=true]{background:#c8102e;color:#fff}.ckr .ck-na[aria-pressed=true]{background:#5f6b7d;color:#fff}
+/* sempre 16px: se a letra mudasse ao sair do campo, a tela andaria e o toque seguinte cairia fora do botão */
+#ckObs,#ckItens{font-size:16px}
+.ckob{display:block;margin:14px 0}.ckob textarea{margin-top:3px;color:var(--ink);font-weight:400}
+.cknovo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cknovo .btn{grid-column:1/-1}
+.cknota{display:flex;align-items:baseline;gap:10px;margin-top:10px}.cknota b{font-size:30px;line-height:1.1}.cknota span{color:var(--mut)}.ckm{max-width:none;height:8px;border-radius:4px}
+.ckl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;padding:9px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer}.ckl:hover{background:var(--soft)}
+.ckl .meter{grid-column:1/-1;max-width:none;height:6px;border-radius:3px;margin:3px 0}.ckl small{color:var(--mut);font-size:12.5px}.ckl>b.flag{font-size:15px}.ckl>b.flag,.ckl small+small{justify-self:end}
+
 /* janelas */
 dialog{border:0;border-radius:14px;padding:0;width:min(540px,94vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 16px 50px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(10,20,40,.4)}
 .f{padding:16px 18px;display:grid;gap:10px}.f h3{margin:0;font-size:17px;font-weight:700;line-height:1.25}.f p{margin:0}
@@ -194,6 +207,7 @@ dialog{border:0;border-radius:14px;padding:0;width:min(540px,94vw);max-height:92
 /* menu de baixo */
 .bnav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;z-index:5;padding-bottom:var(--safe)}
 .bnav a{flex:1 1 0;max-width:120px;height:var(--nav);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;color:var(--mut);text-decoration:none;position:relative}
+@media(max-width:380px){.bnav a{font-size:9.5px}}
 .bnav svg{width:21px;height:21px}.bnav a[aria-current=page]{color:var(--brand-t);font-weight:600}
 .bnav .bd{position:absolute;top:3px;left:calc(50% + 7px);background:var(--red);color:#fff;border-radius:8px;padding:0 5px;font-size:10px;line-height:15px;font-weight:600}
 
