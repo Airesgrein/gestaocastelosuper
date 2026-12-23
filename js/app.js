@@ -83,7 +83,7 @@ const acc=()=>{const id=me||myPerson(),k=id+"|"+isAdmin;if(!ACC||ACCk!==k){ACC=m
 // Passa para S só o que a pessoa pode ver. A Equipe segue quem entrou de verdade, para "Ver como" e o cadastro continuarem completos.
 function applyView(cols){
   if(mode!=="db")return;ACC=null;const a=acc(),real=acessoDe(RAW.people,myPerson());
-  for(const c of cols||Object.keys(RAW))S[c]=Object.fromEntries(Object.entries(RAW[c]).filter(([,x])=>podeVer(c==="people"?real:a,c,x)));
+  for(const c of cols||Object.keys(RAW))S[c]=Object.fromEntries(Object.entries(RAW[c]).filter(([,x])=>podeVer(c==="people"?real:a,c,x)&&!(c==="goals"&&GT_FORA.includes(x.tipo))));
 }
 const setMe=id=>{me=id;applyView()};
 const canSwitch=()=>isAdmin||S.people[me]?.role==="diretor"||RAW.people[myPerson()]?.role==="diretor"||!me;
@@ -118,9 +118,9 @@ function vAvisos(){const P=S.people[me];if(!P||P.role==="diretor"||!isSubject(me
   if(ck.length)h+=`<section class="panel"><h3>Atividades vencidas (${ck.length})</h3><p class="sub">Diga o que aconteceu com cada uma: feita, ainda fazendo, passar para outro dia ou excluir (com o motivo).</p>${ck.map(checkRow).join("")}</section>`;return h}
 /* painel da página inicial: uma barra por indicador (acumulado do mês) e a quantidade de tarefas */
 // Cada barra é o realizado dividido pela meta acumulada até o último dia lançado, e para em 100%:
-// um dia fraco derruba a barra; um dia acima da meta repõe. No limite (despesas, hora extra…), 100% é estar dentro dele.
+// um dia fraco derruba a barra; um dia acima da meta repõe. No limite (hora extra, sacola…), 100% é estar dentro dele.
 let DL=null,DLme=null;
-const DASH=["faturamento","quebra","lucratividade","despesa"]; // sempre aparecem, nesta ordem; os outros, só quando há meta no mês
+const DASH=["faturamento","quebra","lucratividade"]; // sempre aparecem, nesta ordem; os outros, só quando há meta no mês
 // Metas de um indicador numa loja no mês: a da loja toda; se ela não tem lançamento e as por categoria têm, valem as por categoria.
 function dashGoals(tipo,loja,mo=curMonth()){
   const l=Object.values(S.goals).filter(g=>g.status==="ativa"&&g.tipo===tipo&&(naRede(g.loja)?"":g.loja)===loja&&inMonth(g,mo)),
@@ -150,22 +150,20 @@ function dashCalc(tipo,loja,mo){
 // Eficiência operacional: 100% menos a quebra (total perdido dividido pelo faturamento da mesma loja nos mesmos dias).
 function dashEfic(loja,mo){
   const sets=dashSets("quebra",loja,mo);if(!sets.length)return{vazio:"sem meta de quebra neste mês"};
-  let perda=0,ni=0,temNi=false,fat=0,lim=0,last="",n=0,semFat=0,semLim=false;
+  let perda=0,fat=0,lim=0,last="",n=0,semFat=0,semLim=false;
   for(const l of sets){
     const e=l.flatMap(g=>Object.entries(g.real||{}).filter(([d])=>(!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)));if(!e.length)continue;
     const lj=naRede(l[0].loja)?"":l[0].loja,de=l.map(g=>g.inicio||"").sort()[0],ate=e.map(x=>x[0]).sort().pop();
     const f=(verTudoDaLoja(lj)?dashGoals("faturamento",lj,mo):[]).flatMap(g=>Object.entries(g.real||{})).filter(([d])=>d>=de&&d<=ate).reduce((a,x)=>a+(+x[1]||0),0);
     if(!(f>0)){semFat++;continue}
     const pv=Math.max(...l.map(g=>+g.pctVenda||0));if(!pv)semLim=true;
-    for(const g of l)for(const[d]of Object.entries(g.real||{}))if((!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)&&g.partes?.[d]?.n!==undefined){temNi=true;ni+=g.partes[d].n}
     n++;perda+=e.reduce((a,x)=>a+(+x[1]||0),0);fat+=f;lim+=f*pv/100;if(ate>last)last=ate;
   }
   if(!n)return{vazio:semFat?"falta o faturamento dos mesmos dias":"ainda sem lançamento"};
   const ef=Math.max(0,1-perda/fat),alvo=semLim?null:1-lim/fat,nb=(v)=>String(Math.round(v*1000)/10).replace(".",",")+"%";
   const ating=alvo===null?null:perda<=0?1:lim/perda; // quanto da meta de quebra foi atingido (a nota usa)
   return{x:ef,ating,st:ating===null?"":stOf(ating),marca:alvo,last,lojas:dashLojas(loja,sets,n),pct:nb(ef),
-    txt:`Quebra ${nb(perda/fat)}: ${dashVal(perda,"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo),
-    mais:temNi?`Identificadas ${dashVal(perda-ni,"R$")} · não identificadas ${dashVal(ni,"R$")}`:"Só perdas identificadas; as não identificadas ainda não foram lançadas"};
+    txt:`Quebra ${nb(perda/fat)}: ${dashVal(perda,"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo)};
 }
 function dashBar(tipo,loja){
   const q=tipo==="quebra",nome=q?"Eficiência operacional":GTN[tipo][1],c=q?dashEfic(loja):dashCalc(tipo,loja);
@@ -173,7 +171,7 @@ function dashBar(tipo,loja){
   const w=Math.max(0,Math.min(1,c.x))*100,st=c.st??stOf(c.x),v=c.pct||pct1(w);
   return `<div class="db ${st}"><div class="dbt"><b>${esc(nome)}</b><b class="dbp">${v}</b></div>
   <div class="dbm" role="img" aria-label="${esc(nome+": "+v)}"><i style="width:${w.toFixed(2)}%"></i>${c.marca!=null?`<u style="left:${(c.marca*100).toFixed(2)}%"></u>`:""}</div>
-  <div class="dbs"><span>${esc(c.txt)}${c.dif?` · <em>${esc(c.dif)}</em>`:""}</span><span>${esc([c.lojas,"até "+shortDay(c.last)].filter(Boolean).join(" · "))}</span></div>${c.mais?`<div class="dbs"><span>${esc(c.mais)}</span></div>`:""}</div>`;
+  <div class="dbs"><span>${esc(c.txt)}${c.dif?` · <em>${esc(c.dif)}</em>`:""}</span><span>${esc([c.lojas,"até "+shortDay(c.last)].filter(Boolean).join(" · "))}</span></div></div>`;
 }
 function vDash(){
   const a=acc(),daLoja=["gerente","setor"].includes(a.nivel),pick=!daLoja||a.lanca;
@@ -298,7 +296,7 @@ function pesosForm(){
 const metaNome=k=>k==="nenhuma"?"Nenhuma meta":k==="quebra"?"Quebra (eficiência operacional)":GTN[k]?.[1]||"";
 const metaOpts=(cur,vazio)=>opt("",vazio,cur||"")+GT.map(g=>opt(g[0],metaNome(g[0]),cur)).join("")+opt("nenhuma","Nenhuma meta",cur);
 // Sem a IA, um palpite pelas palavras.
-const CHUTE=[["quebra",/quebra|perda|vencid|validade|avaria|desperdic|furto/],["hora_extra",/hora extra|banco de horas/],["turnover",/turnover|contrat|entrevista|rotatividade/],["sacola",/sacola/],["ticket",/ticket/],["despesa",/despesa|energia|economi/],["lucratividade",/margem|lucro|precifica/],["clientes",/fila|atendimento|cliente/],["faturamento",/vend|oferta|gondola|ponta|exposi|promoc|ruptura|abastec|repor/]];
+const CHUTE=[["quebra",/quebra|perda|vencid|validade|avaria|desperdic|furto/],["hora_extra",/hora extra|banco de horas/],["turnover",/turnover|contrat|entrevista|rotatividade/],["sacola",/sacola/],["ticket",/ticket/],["lucratividade",/margem|lucro|precifica/],["clientes",/fila|atendimento|cliente/],["faturamento",/vend|oferta|gondola|ponta|exposi|promoc|ruptura|abastec|repor/]];
 const metaChute=t=>{const x=nrm([t.what,t.why,t.kpi].join(" "));return CHUTE.find(c=>c[1].test(x))?.[0]||"nenhuma"};
 let mtQ=new Set(),mtT=null;
 const metaFila=id=>{mtQ.add(id);clearTimeout(mtT);mtT=setTimeout(metaSug,1500)};
@@ -686,14 +684,16 @@ const waTo=(pid,msg)=>{const n=String(S.people[pid]?.phone||"").replace(/\D/g,""
 
 /* metas */
 // Tipos de meta: [código, nome, unidade, como juntar os lançamentos do dia, bom é acima (>) ou abaixo (<)]
-const GT=[["faturamento","Faturamento","R$","soma",">"],["quebra","Quebra","R$","soma","<"],["lucratividade","Lucro","R$","soma",">"],["despesa","Despesas","R$","soma","<"],["sacola","Consumo de sacola por setor","un","soma","<"],["ticket","Ticket médio","R$","media",">"],["clientes","Quantidade de clientes que compraram","un","soma",">"],["hora_extra","Hora extra","h","soma","<"],["turnover","Turnover","%","ultimo","<"]];
+// Indicadores fora do app por enquanto: não aparecem, não contam e não são importados. O que já está no banco fica guardado; para voltar, tire daqui (e ponha em DASH, se for ter barra fixa).
+const GT_FORA=["despesa"];
+const GT=[["faturamento","Faturamento","R$","soma",">"],["quebra","Quebra","R$","soma","<"],["lucratividade","Lucro","R$","soma",">"],["despesa","Despesas","R$","soma","<"],["sacola","Consumo de sacola por setor","un","soma","<"],["ticket","Ticket médio","R$","media",">"],["clientes","Quantidade de clientes que compraram","un","soma",">"],["hora_extra","Hora extra","h","soma","<"],["turnover","Turnover","%","ultimo","<"]].filter(g=>!GT_FORA.includes(g[0]));
 const GTN=Object.fromEntries(GT.map(g=>[g[0],g]));
 const AGG=[["soma","Somar os lançamentos (ex.: faturamento)"],["media","Média dos lançamentos (ex.: % de quebra)"],["ultimo","Último lançamento (ex.: turnover)"]];
 const parseNum=v=>{let t=String(v??"").replace(/[^\d,.-]/g,"");if(!t)return null;if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");else if(/^-?\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,"");const n=Number(t);return isFinite(n)?n:null};
 const fmtVal=(v,u)=>v===null||v===undefined?"–":u==="R$"?Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:Number.isInteger(+v)?0:2}):Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2})+(u==="%"?"%":" "+u);
 const goalWhere=g=>[LJN(g.loja||""),g.setor,g.categoria].filter(Boolean).join(" · ");
 const goalName=g=>(g.titulo||GTN[g.tipo]?.[1]||"Meta")+(goalWhere(g)?" · "+goalWhere(g):"");
-// Andamento da meta. Meta somada (faturamento, despesas…) é comparada ao ritmo: o quanto já deveria ter sido feito até o último dia lançado.
+// Andamento da meta. Meta somada (faturamento, lucro…) é comparada ao ritmo: o quanto já deveria ter sido feito até o último dia lançado.
 // Quebra com % sobre a venda: o limite é esse % do faturamento lançado da mesma loja no mesmo período.
 // Cor: verde a partir de 100% do ritmo, amarelo de 97% a 99,99%, vermelho abaixo de 97%.
 const dayDiff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
@@ -783,29 +783,17 @@ function storeGoals(loja,l,myDep,showOthers){
   return (top.length?`<div class="dep flat"><div class="dtop"><span class="dn">Loja toda</span>${feedBtn(top,loja+"|")}</div>${goalTable(top)}</div>`:"")+ks.map(box).join("");
 }
 // Lança o dia de várias metas de uma vez (todas as categorias de um departamento).
-// Quebra do dia em duas partes: g.partes[dia]={i,n} (identificadas e não identificadas), e g.real[dia] é a soma, que é o que as metas usam.
-// Dia lançado antes da divisão só tem o total e aparece como identificada.
-const QP=[["i","Perdas identificadas"],["n","Perdas não identificadas"]];
-const qPart=(g,day)=>g.partes?.[day]||((g.real||{})[day]!==undefined?{i:g.real[day],total:true}:{});
-const qLock=(g,day,k)=>{const p=qPart(g,day);return !canFixFeed()&&(p[k]!==undefined||!!p.total)};
-// Junta o que foi digitado ao que já estava lançado; campo vazio não muda nada. Devolve null se não há nada novo.
-function qPatch(g,day,vals){
-  const old=qPart(g,day),p={};for(const[k]of QP){if(old[k]!==undefined)p[k]=old[k];const v=parseNum(vals[k]);if(v!==null&&!qLock(g,day,k))p[k]=v}
-  if(!QP.some(([k])=>p[k]!==old[k]))return null;
-  return{...g,partes:{...(g.partes||{}),[day]:p},real:{...(g.real||{}),[day]:Math.round(((p.i||0)+(p.n||0))*100)/100},realBy:{...(g.realBy||{}),[day]:me}};
-}
-const qRows=(g,day,pre,nome)=>QP.map(([k,n])=>{const v=qPart(g,day)[k];return `<label class="fm"><span>${esc(n)}${nome?` <span class="sub">· ${esc(nome)}</span>`:""}</span><input name="${esc(pre+k)}" inputmode="decimal" placeholder="R$" value="${v!==undefined?esc(String(v).replace(".",",")):""}" ${qLock(g,day,k)?"disabled":""}></label>`}).join("");
 function feedManyForm(key){
   const[loja,k]=key.split("|"),fix=canFixFeed(),ont=addDays(today(),-1);
   const l=Object.values(S.goals).filter(g=>g.status==="ativa"&&(g.loja||"Rede")===loja&&depKey(g.setor)===k&&inMonth(g,metaMonth)&&canFeed(g)).sort((a,b)=>tipoIdx(a.tipo)-tipoIdx(b.tipo)||String(a.categoria||"").localeCompare(b.categoria||""));
   if(!l.length)return;const d0=fix?today():ont;
-  const rows=day=>l.map(g=>{if(g.tipo==="quebra")return qRows(g,day,"v_"+g.id+"_",g.categoria);const v=(g.real||{})[day],lock=!fix&&v!==undefined;return `<label class="fm"><span>${esc(g.categoria||GTN[g.tipo]?.[1]||"Meta")}${l.some(x=>x.tipo!==g.tipo)?` <span class="sub">· ${esc(GTN[g.tipo]?.[1]||"")}</span>`:""}</span><input name="v_${esc(g.id)}" inputmode="decimal" placeholder="${esc(g.unidade||"")}" value="${v!==undefined?esc(String(v).replace(".",",")):""}" ${lock?"disabled":""}></label>`}).join("");
+  const rows=day=>l.map(g=>{const v=(g.real||{})[day],lock=!fix&&v!==undefined;return `<label class="fm"><span>${esc(g.categoria||GTN[g.tipo]?.[1]||"Meta")}${l.some(x=>x.tipo!==g.tipo)?` <span class="sub">· ${esc(GTN[g.tipo]?.[1]||"")}</span>`:""}</span><input name="v_${esc(g.id)}" inputmode="decimal" placeholder="${esc(g.unidade||"")}" value="${v!==undefined?esc(String(v).replace(".",",")):""}" ${lock?"disabled":""}></label>`}).join("");
   openForm(`<form class="f"><h3>Lançar o dia</h3><p class="sub">${esc(LJN(loja))}${k?" · "+esc(depName(k)):""} · só o número deste dia, não o acumulado</p>
   <label>Dia<input type="date" name="d" id="fmDay" required value="${d0}" max="${today()}" ${fix?"":`min="${ont}"`}></label>
   ${fix?"":`<p class="sub">Você lança hoje ou ontem. O que já foi lançado aparece travado; só a diretoria corrige.</p>`}
   <div id="fmRows" class="fmrows">${rows(d0)}</div>${actions(false)}</form>`,
   d=>{if(!fix&&(d.d<ont||d.d>today())){toast("Lance só o dia de hoje ou de ontem.");return false}
-    let n=0;for(const g of l){if(g.tipo==="quebra"){const q=qPatch(g,d.d,{i:d["v_"+g.id+"_i"],n:d["v_"+g.id+"_n"]});if(q){put("goals",q,true);n++}continue}const raw=d["v_"+g.id];if(raw===undefined||String(raw).trim()==="")continue;const v=parseNum(raw);if(v===null)continue;
+    let n=0;for(const g of l){const raw=d["v_"+g.id];if(raw===undefined||String(raw).trim()==="")continue;const v=parseNum(raw);if(v===null)continue;
       if(!fix&&(g.real||{})[d.d]!==undefined)continue;if((g.real||{})[d.d]===v)continue;
       put("goals",{...g,real:{...(g.real||{}),[d.d]:v},realBy:{...(g.realBy||{}),[d.d]:me}},true);n++}
     if(!n){toast("Nada novo para lançar.");return false}render();toast(n+" resultado(s) lançado(s)")});
@@ -841,7 +829,7 @@ function goalForm(id){
     <p><b>${g0.dir==="<"?"Limite":"Meta"}:</b> ${esc(fmtVal(p.alvo,u))} · <b>Realizado:</b> ${esc(fmtVal(p.real,u))}</p>
     ${(()=>{const ds=[...new Set([...Object.keys(g0.diaria||{}),...Object.keys(g0.real||{})])].sort(),hasD=Object.keys(g0.diaria||{}).length;
       if(!ds.length)return `<p class="sub">Nenhum lançamento ainda.</p>`;
-      return `${hasD?`<p class="sub">Meta diária importada da planilha: ${Object.keys(g0.diaria).length} dias.</p>`:`<p class="sub">Sem meta diária: o ritmo divide a meta igualmente pelos dias.</p>`}<div class="scroll" style="max-height:320px;overflow:auto"><table class="lt"><thead><tr><th>Dia</th>${hasD?`<th class="n">Meta do dia</th>`:""}<th class="n">Lançado</th><th>Por</th></tr></thead><tbody>${ds.map(d=>`<tr><td>${esc(fmt(d))} <span class="sub">${esc(SEM[pd(d).getDay()])}</span></td>${hasD?`<td class="n">${g0.diaria[d]!==undefined?esc(fmtVal(g0.diaria[d],u)):"–"}</td>`:""}<td class="n">${g0.real?.[d]!==undefined?esc(fmtVal(g0.real[d],u)):"–"}${g0.partes?.[d]?`<div class="sub">${QP.filter(([k])=>g0.partes[d][k]!==undefined).map(([k])=>(k==="i"?"ident. ":"não ident. ")+esc(fmtVal(g0.partes[d][k],u))).join("<br>")}</div>`:""}</td><td>${esc(g0.realBy?.[d]?pName(g0.realBy[d]):"")}</td></tr>`).join("")}</tbody></table></div>`})()}
+      return `${hasD?`<p class="sub">Meta diária importada da planilha: ${Object.keys(g0.diaria).length} dias.</p>`:`<p class="sub">Sem meta diária: o ritmo divide a meta igualmente pelos dias.</p>`}<div class="scroll" style="max-height:320px;overflow:auto"><table class="lt"><thead><tr><th>Dia</th>${hasD?`<th class="n">Meta do dia</th>`:""}<th class="n">Lançado</th><th>Por</th></tr></thead><tbody>${ds.map(d=>`<tr><td>${esc(fmt(d))} <span class="sub">${esc(SEM[pd(d).getDay()])}</span></td>${hasD?`<td class="n">${g0.diaria[d]!==undefined?esc(fmtVal(g0.diaria[d],u)):"–"}</td>`:""}<td class="n">${g0.real?.[d]!==undefined?esc(fmtVal(g0.real[d],u)):"–"}</td><td>${esc(g0.realBy?.[d]?pName(g0.realBy[d]):"")}</td></tr>`).join("")}</tbody></table></div>`})()}
     ${isDir()?`<p class="sub">A meta não é alterada. Para mudar, exclua e lance de novo. Para corrigir um dia, use "Lançar resultado do dia" com a mesma data.</p>`:""}
     <div class="fa">${isDir()?`<button type="button" class="btn del" data-del>Excluir meta</button>`:"<span></span>"}<div class="r"><button type="button" class="btn" data-x>Fechar</button></div></div></form>`,
     ()=>{},()=>{del("goals",id);toast("Meta excluída")});return}
@@ -867,17 +855,7 @@ function goalForm(id){
   const f=dlg.querySelector("form"),k=n=>f.querySelector(`[data-k=${n}]`);
   f.tipo.onchange=()=>{const t=GTN[f.tipo.value];if(t){f.unidade.value=t[2];f.agg.value=t[3];f.dir.value=t[4]}const q=f.tipo.value==="quebra";k("alvo").hidden=q;k("pct").hidden=!q;k("qhelp").hidden=!q};f.tipo.onchange();
 }
-function feedQuebraForm(g){
-  const fix=canFixFeed(),ont=addDays(today(),-1),d0=fix?today():ont;
-  openForm(`<form class="f"><h3>Lançar a quebra do dia</h3><p class="sub">${esc(goalName(g))} · só o número deste dia. O app soma as duas.</p>
-  <label>Dia<input type="date" name="d" id="fqDay" required value="${d0}" max="${today()}" ${fix?"":`min="${ont}"`}></label><div id="fqRows" class="fmrows">${qRows(g,d0,"q_")}</div>
-  ${fix?"":`<p class="sub">Você lança hoje ou ontem. Pode lançar uma parte agora e a outra depois; o que já foi lançado, só a diretoria corrige.</p>`}${actions(false)}</form>`,
-  d=>{if(!fix&&(d.d<ont||d.d>today())){toast("Lance só o dia de hoje ou de ontem.");return false}
-    const q=qPatch(S.goals[g.id]||g,d.d,{i:d.q_i,n:d.q_n});if(!q){toast("Nada novo para lançar.");return false}put("goals",q);toast("Quebra lançada")});
-  const di=$("#fqDay");if(di)di.addEventListener("change",()=>{if(okDate(di.value))$("#fqRows").innerHTML=qRows(g,di.value,"q_")});
-}
 function feedForm(g){
-  if(g.tipo==="quebra"){feedQuebraForm(g);return}
   const u=g.unidade||"",fix=canFixFeed(),ont=addDays(today(),-1),last=Object.entries(g.real||{}).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7);
   openForm(`<form class="f"><h3>Lançar resultado do dia</h3><p class="sub">${esc(goalName(g))}</p>
   <div class="two"><label>Dia<input type="date" name="d" required value="${fix?today():ont}" max="${today()}" ${fix?"":`min="${ont}"`}></label><label>Realizado só neste dia (${esc(u)}) <small>não o acumulado</small><input name="v" required inputmode="decimal"></label></div>
@@ -902,12 +880,12 @@ function parseGoals(txt){
   const dayIdx={};head.forEach((h,i)=>{const m=h.match(/^dia\s*(\d{1,2})$/);if(m&&+m[1]>=1&&+m[1]<=31)dayIdx[+m[1]]=i});
   if(idx.tipo<0||idx.loja<0||idx.de<0||idx.ate<0)return{rows:[],err:"A primeira linha precisa ter as colunas Tipo, Loja, Valor, De e Até."};
   const g=(r,k)=>idx[k]>=0?(r[idx[k]]||""):"";
-  const tipoOf=v=>{const t=nrm(v);if(!t)return"";const f=GT.find(x=>nrm(x[1])===t||x[0]===t||nrm(x[1]).startsWith(t)||t.startsWith(nrm(x[1]).split(" ")[0]));return f?f[0]:t.startsWith("lucr")?"lucratividade":t.startsWith("cliente")?"clientes":t.startsWith("ticket")?"ticket":t.startsWith("sacola")?"sacola":t.startsWith("despesa")?"despesa":""};
+  const tipoOf=v=>{const t=nrm(v);if(!t)return"";const f=GT.find(x=>nrm(x[1])===t||x[0]===t||nrm(x[1]).startsWith(t)||t.startsWith(nrm(x[1]).split(" ")[0]));return f?f[0]:t.startsWith("lucr")?"lucratividade":t.startsWith("cliente")?"clientes":t.startsWith("ticket")?"ticket":t.startsWith("sacola")?"sacola":""};
   const lojaOf=v=>{const t=String(v||"").toUpperCase().replace(/\s/g,"");if(!t||t.startsWith("REDE")||t==="TODAS")return"";const m=t.match(/^F?0*(\d{1,2})/);if(m){const c="F"+String(+m[1]).padStart(2,"0");if(LOJAS.includes(c)&&c!=="F07")return c}return null};
   const who=v=>{const t=nrm(v);if(!t)return"";const p=Object.values(S.people).find(p=>normLogin(p.login)===normLogin(v)||nrm(p.name)===t||nrm(p.name).startsWith(t+" "));return p?p.id:null};
   const rows=lines.slice(1).map(l=>{const r=split(l),e=[];
     const o={tipo:tipoOf(g(r,"tipo")),loja:lojaOf(g(r,"loja")),setor:g(r,"setor"),valor:parseNum(g(r,"valor")),pct:parseNum(g(r,"pct")),de:dateOf(g(r,"de")),ate:dateOf(g(r,"ate")),resp:who(g(r,"resp")),nome:g(r,"nome"),categoria:g(r,"categoria"),tipoTxt:g(r,"tipo"),lojaTxt:g(r,"loja")};
-    if(!o.tipo)e.push("tipo não reconhecido: "+(o.tipoTxt||"vazio"));if(o.loja===null)e.push("loja não reconhecida: "+o.lojaTxt);
+    if(!o.tipo)e.push(nrm(o.tipoTxt).startsWith("despesa")?"despesas estão fora do app por enquanto":"tipo não reconhecido: "+(o.tipoTxt||"vazio"));if(o.loja===null)e.push("loja não reconhecida: "+o.lojaTxt);
     if(o.tipo==="quebra"){if(!(o.pct>0))o.pct=2}else if(!(o.valor>0))e.push("meta zero ou vazia");
     if(!o.de||!o.ate)e.push("datas De e Até (dd/mm/aaaa)");else if(o.ate<o.de)e.push("Até antes de De");
     if(o.tipo==="sacola"&&!o.setor)e.push("sacola precisa do setor");if(o.resp===null)e.push("responsável não encontrado");
@@ -1875,7 +1853,7 @@ const HOW={
 semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui em cima: 5W2H da semana, Atividades do dia e Atividade avulsa. Tudo vai para Todas as atividades.","5W2H: uma atividade por vez. Segure o botão e fale; ao soltar, a atividade é preenchida. Confira e toque em Salvar atividade. Ela já vale, sem aprovação.","Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte. Sem as 3, o app trava na segunda.","Atividades do dia: fale a rotina com os horários, confira as horas e salve. Atividade avulsa: para o mês ou mais adiante.","O chefe só confere o Feito. Quem pode excluir é o dono da atividade ou o chefe, sempre com o motivo."]],
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 ativ:["Como funciona",["Aqui fica tudo: o seu dia, hora a hora, e as atividades dos próximos dias. Segure o microfone azul do canto e fale o dia inteiro ou uma atividade só. Confira o que foi escrito e toque em Salvar.","Diária é a rotina: só tem o ✓. Semanal (5W2H) pede também por quê e como, e o chefe confere o Feito. O que o chefe passa para alguém também volta para ele conferir.","★ marca as 2 a 4 tarefas mais importantes do dia. Toque no nome de uma atividade para mudar a hora, o dia, convidar alguém ou excluir.","🔒 é pessoal: só você vê, nem o chefe, e fica fora do WhatsApp se você não incluir.","👥 convida um colega: ele recebe o convite no Meu dia, aceita ou recusa, e vê só essa atividade.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava."]],
-metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê os indicadores de todos os departamentos dela, e só dela.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","A quebra é lançada em duas partes, perdas identificadas e não identificadas, e o app soma. Pode lançar uma agora e a outra depois.","Toque numa categoria para ver o dia a dia."]],
+metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê os indicadores de todos os departamentos dela, e só dela.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","A quebra é um número só por dia: o total, identificada mais não identificada.","Toque numa categoria para ver o dia a dia."]],
 checklist:["Como funciona o checklist",["Quem confere vai até o setor e marca cada ponto: Faz, Não faz ou Não se aplica. Cada Faz vale um ponto; Não se aplica fica fora da conta.","O percentual é o total de acertos dividido pelos pontos conferidos. Verde a partir de 90%, amarelo de 70% a 89,9%, vermelho abaixo de 70%.","Dá para parar no meio e continuar depois no mesmo celular. O resultado só aparece para a loja quando a conferência termina.","Quem confere: a diretoria, o gerente geral e o coordenador da rede. Quem é da loja vê os resultados dela."]],
 nota:["Como funciona a nota",["A nota vai de 0 a 100 e soma três partes: metas (o resultado em número), checklist (a qualidade) e tarefas. A diretoria muda o peso de cada uma em Metas.","Metas: a média dos indicadores com lançamento no mês, cada um até 100%. Passar da meta num não esconde a falta em outro.","Checklist: a média das conferências do mês. Checklist feito com pontos em rascunho ainda não conta.","Tarefas: das que venceram ou foram conferidas, quantas foram feitas no prazo, sem adiar, e conferidas pelo chefe. Ter mais tarefas não dá mais ponto. A que espera o chefe, ou foi aprovada sozinha, fica fora da conta.","Se ainda não há meta lançada ou checklist no mês, as outras partes valem proporcionalmente e a lista avisa o que falta.","Cada um vê as três partes só da própria loja ou setor. Das outras lojas aparece só a nota."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso no Meu dia.","A diretoria nunca trava."]]};
