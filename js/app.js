@@ -115,6 +115,71 @@ const myPerson=()=>{if(!myLogin)return"";const p=Object.values(mode==="db"?RAW.p
 function vAvisos(){const P=S.people[me];if(!P||P.role==="diretor"||!isSubject(me))return"";const w=wkStart(today()),n=planSaved(planOf(me,w)).length,ck=pendingChecks(me);let h="";
   if(n<3)h+=`<div class="warnbox"><b>5W2H desta semana: ${n} de 3.</b> Grave as principais atividades da semana em <a href="#tarefas">Atividades</a> e marque como 5W2H.</div>`;
   if(ck.length)h+=`<section class="panel"><h3>Atividades vencidas (${ck.length})</h3><p class="sub">Diga o que aconteceu com cada uma: feita, ainda fazendo, passar para outro dia ou excluir (com o motivo).</p>${ck.map(checkRow).join("")}</section>`;return h}
+/* painel da página inicial: uma barra por indicador (acumulado do mês) e a quantidade de tarefas */
+// Cada barra é o realizado dividido pela meta acumulada até o último dia lançado, e para em 100%:
+// um dia fraco derruba a barra; um dia acima da meta repõe. No limite (despesas, hora extra…), 100% é estar dentro dele.
+let DL=null,DLme=null;
+const DASH=["faturamento","quebra","lucratividade","despesa"]; // sempre aparecem, nesta ordem; os outros, só quando há meta no mês
+// Metas de um indicador numa loja no mês: a da loja toda; se ela não tem lançamento e as por categoria têm, valem as por categoria.
+function dashGoals(tipo,loja){
+  const l=Object.values(S.goals).filter(g=>g.status==="ativa"&&g.tipo===tipo&&(naRede(g.loja)?"":g.loja)===loja&&inMonth(g,curMonth())),
+    t=l.filter(g=>!g.categoria&&!g.setor),c=l.filter(g=>g.categoria||g.setor),has=x=>x.some(g=>Object.keys(g.real||{}).length);
+  return t.length&&(has(t)||!has(c))?t:c;
+}
+// "" é a rede: soma as lojas; se o indicador só tem meta da rede, usa ela.
+function dashSets(tipo,loja){
+  const x=(loja?[loja]:LOJAS_META).map(l=>dashGoals(tipo,l)).filter(l=>l.length);
+  return x.length||loja?x:[dashGoals(tipo,"")].filter(l=>l.length);
+}
+const pct1=v=>String(Math.floor(Math.max(0,v)*10+1e-6)/10).replace(".",",")+"%"; // arredonda para baixo: 99,96% não vira 100%
+// Na visão de todas as lojas, avisa quando o número não tem as cinco.
+const dashLojas=(loja,sets,n)=>!loja&&!naRede(sets[0][0].loja)&&n<LOJAS_META.length?`${n} de ${LOJAS_META.length} lojas`:"";
+const stOf=x=>x===null?"":x>=1?"g":x>=.97?"y":"r";
+const dashVal=(v,u)=>fmtVal(Math.abs(v)>=1000?Math.round(v):Math.round(v*100)/100,u);
+function dashCalc(tipo,loja){
+  const T=GTN[tipo],sets=dashSets(tipo,loja);if(!sets.length)return{vazio:"sem meta neste mês"};
+  const L=sets.map(l=>l.map(g=>goalProg(g)).filter(p=>p.n&&p.esp>0)),ok=L.filter(l=>l.length),P=ok.flat();
+  if(!P.length)return{vazio:"ainda sem lançamento"};
+  const last=P.map(p=>p.last).sort().pop(),lojas=dashLojas(loja,sets,ok.length),menos=T[4]==="<";
+  if(T[3]!=="soma"&&P.length>1){const x=P.reduce((a,p)=>a+Math.min(1,p.razao),0)/P.length;return{x,txt:"média de "+P.length+" metas",last,lojas}}
+  const real=P.reduce((a,p)=>a+p.real,0),esp=P.reduce((a,p)=>a+p.esp,0),x=menos?(real<=0?1:esp/real):real/esp,d=Math.abs(real-esp);
+  return{x,last,lojas,txt:`${dashVal(real,T[2])} de ${dashVal(esp,T[2])}${menos?" de limite":""}`,
+    dif:d<.005?"":x>=1?menos?`sobram ${dashVal(d,T[2])}`:`${dashVal(d,T[2])} acima da meta`:menos?`passou ${dashVal(d,T[2])}`:`faltam ${dashVal(d,T[2])}`};
+}
+// Eficiência operacional: 100% menos a quebra (total perdido dividido pelo faturamento da mesma loja nos mesmos dias).
+function dashEfic(loja){
+  const sets=dashSets("quebra",loja);if(!sets.length)return{vazio:"sem meta de quebra neste mês"};
+  let perda=0,fat=0,lim=0,last="",n=0,semFat=0,semLim=false;
+  for(const l of sets){
+    const e=l.flatMap(g=>Object.entries(g.real||{}).filter(([d])=>(!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)));if(!e.length)continue;
+    const lj=naRede(l[0].loja)?"":l[0].loja,de=l.map(g=>g.inicio||"").sort()[0],ate=e.map(x=>x[0]).sort().pop();
+    const f=(verTudoDaLoja(lj)?dashGoals("faturamento",lj):[]).flatMap(g=>Object.entries(g.real||{})).filter(([d])=>d>=de&&d<=ate).reduce((a,x)=>a+(+x[1]||0),0);
+    if(!(f>0)){semFat++;continue}
+    const pv=Math.max(...l.map(g=>+g.pctVenda||0));if(!pv)semLim=true;
+    n++;perda+=e.reduce((a,x)=>a+(+x[1]||0),0);fat+=f;lim+=f*pv/100;if(ate>last)last=ate;
+  }
+  if(!n)return{vazio:semFat?"falta o faturamento dos mesmos dias":"ainda sem lançamento"};
+  const ef=Math.max(0,1-perda/fat),alvo=semLim?null:1-lim/fat,nb=(v)=>String(Math.round(v*1000)/10).replace(".",",")+"%";
+  return{x:ef,st:alvo===null?"":stOf(perda<=0?1:lim/perda),marca:alvo,last,lojas:dashLojas(loja,sets,n),pct:nb(ef),
+    txt:`Quebra ${nb(perda/fat)}: ${dashVal(perda,"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo)};
+}
+function dashBar(tipo,loja){
+  const q=tipo==="quebra",nome=q?"Eficiência operacional":GTN[tipo][1],c=q?dashEfic(loja):dashCalc(tipo,loja);
+  if(c.vazio)return `<div class="db off"><div class="dbt"><b>${esc(nome)}</b><span class="sub">${esc(c.vazio)}</span></div><div class="dbm"></div></div>`;
+  const w=Math.max(0,Math.min(1,c.x))*100,st=c.st??stOf(c.x),v=c.pct||pct1(w);
+  return `<div class="db ${st}"><div class="dbt"><b>${esc(nome)}</b><b class="dbp">${v}</b></div>
+  <div class="dbm" role="img" aria-label="${esc(nome+": "+v)}"><i style="width:${w.toFixed(2)}%"></i>${c.marca!=null?`<u style="left:${(c.marca*100).toFixed(2)}%"></u>`:""}</div>
+  <div class="dbs"><span>${esc(c.txt)}${c.dif?` · <em>${esc(c.dif)}</em>`:""}</span><span>${esc([c.lojas,"até "+shortDay(c.last)].filter(Boolean).join(" · "))}</span></div></div>`;
+}
+function vDash(){
+  const a=acc(),daLoja=["gerente","setor"].includes(a.nivel),pick=!daLoja||a.lanca;
+  if(DLme!==me){DLme=me;DL=daLoja&&LOJAS_META.includes(a.loja)?a.loja:""}
+  if(daLoja&&!pick&&!LOJAS_META.includes(a.loja))return""; // o CD não tem metas
+  const outros=GT.map(g=>g[0]).filter(t=>!DASH.includes(t)&&dashSets(t,DL).length);
+  const parte=a.nivel==="rede"&&!verLojas(a);
+  return `<section class="dash"><div class="dbh"><h2>Metas de ${esc(MESL(curMonth()).split(" ")[0])}${pick?"":" · "+esc(DL)}${parte?` <span class="sub">só os setores que você acompanha</span>`:""}</h2>${pick?`<select id="dLoja" aria-label="Loja">${opt("","Todas as lojas",DL)}${LOJAS_META.map(l=>opt(l,l,DL)).join("")}</select>`:""}<a href="#metas">Ver metas</a></div>
+  ${[...DASH,...outros].map(t=>dashBar(t,DL)).join("")}</section>`;
+}
 function vHome(){
   if(!me||!S.people[me])return `<p class="hello">Bom dia!</p><p class="empty" style="padding-top:8px">${isAdmin?`Seu usuário ainda não está ligado a ninguém da Equipe. Cadastre-se na aba Equipe com o usuário ${esc(myLogin)}, ou escolha uma pessoa em "Ver como".`:`Escolha seu nome em "Ver como", lá em cima.`}${people().length?"":" Antes, cadastre a equipe na aba Equipe."}</p>`;
   const P=S.people[me],t=Object.values(S.tasks),td=today(),wk=addDays(td,7),srt=(a,b)=>(a.due||"9999").localeCompare(b.due||"9999");
@@ -130,6 +195,8 @@ function vHome(){
   const day=dayItems(me,td),dayT=new Set(day.filter(x=>x.k==="t").map(x=>x.id));for(const x of g)if(x[1].startsWith("Minhas"))x[2]=x[2].filter(y=>!dayT.has(y.id));
   const agBox=`<section class="grp"><h2><span>Hoje</span><span>${dayCount(day)}</span></h2>${day.map(dayRow).join("")||`<p class="empty">Você ainda não planejou seu dia.</p>`}<p class="sub"><a href="#tarefas" data-godia>${day.length?"Abrir o dia":"Planejar o dia"}</a></p></section>`;
   return `<p class="hello">Olá, ${esc(String(P.name).split(" ")[0])}</p><p class="sub">${esc(LVN[P.role]||"")}${P.loja?" · "+esc(LJN(P.loja)):""} · ${D}, ${esc(fmt(td))}</p>
+  ${vDash()}
+  <div class="dbh"><h2>Minhas tarefas</h2><span class="sub"><b>${mine.length}</b> ${mine.length===1?"aberta":"abertas"}</span><a href="#tarefas">Ver tarefas</a></div>
   <div class="stats"><div class="stat late"><b>${late.length}</b><span>atrasadas</span></div><div class="stat"><b>${week.length}</b><span>vencem na semana</span></div><div class="stat wait"><b>${ap.length}</b><span>para conferir</span></div><div class="stat late"><b>${tLate.length}</b><span>atrasadas da equipe</span></div></div>`
   +vConv()+vRelatorio()+vEvolucao()+vAvisos()+vRoutineHome()+vEvTeam()+`<div class="cols">`+agBox+(g.some(x=>x[2].length)?g.filter(x=>x[2].length).map(([c,h,l])=>`<section class="grp ${c}"><h2><span>${h}</span><span>${l.length}</span></h2>${l.map(x=>taskRow(x)).join("")}</section>`).join(""):`<p class="empty">Tudo em dia. Nenhuma outra atividade aberta para você.</p>`)+`</div>`;
 }
@@ -485,13 +552,13 @@ function goalProg(g,upTo){
   if(g.tipo==="quebra"&&g.pctVenda)alvo=fat?Math.round(fat.alvo*g.pctVenda)/100:null;
   if(!v.length)return{real:null,pct:null,ritmo:null,st:null,ok:null,alvo,n:0,bateu:false};
   const last=e[e.length-1][0],real=g.agg==="media"?v.reduce((a,b)=>a+b,0)/v.length:g.agg==="ultimo"?v[v.length-1]:v.reduce((a,b)=>a+b,0);
-  let ratio=null;
-  if(g.tipo==="quebra"&&g.pctVenda){if(fat){const fr=Object.entries(fat.real||{}).filter(([d])=>inP(d)).reduce((a,x)=>a+(+x[1]),0),lim=fr*g.pctVenda/100;ratio=real<=0?1:lim/real}}
+  let ratio=null,esp=null; // esp: quanto já devia ter sido feito (ou o limite) até o último dia lançado
+  if(g.tipo==="quebra"&&g.pctVenda){if(fat){const fr=Object.entries(fat.real||{}).filter(([d])=>inP(d)).reduce((a,x)=>a+(+x[1]),0),lim=fr*g.pctVenda/100;esp=lim;ratio=real<=0?1:lim/real}}
   else if(alvo){const dm=g.diaria&&Object.keys(g.diaria).length?Object.entries(g.diaria).filter(([d])=>inP(d)&&d<=last).reduce((a,x)=>a+(+x[1]||0),0):null;
     // Com meta diária importada da planilha, o ritmo é a soma das metas dos dias até o último lançado.
-    const exp=g.agg==="soma"&&dm!==null&&dm>0?dm:g.agg==="soma"&&g.inicio&&g.fim?alvo*Math.min(1,(dayDiff(g.inicio,last)+1)/(dayDiff(g.inicio,g.fim)+1)):alvo;ratio=g.dir==="<"?(real<=0?1:exp/real):real/exp}
+    const exp=g.agg==="soma"&&dm!==null&&dm>0?dm:g.agg==="soma"&&g.inicio&&g.fim?alvo*Math.min(1,(dayDiff(g.inicio,last)+1)/(dayDiff(g.inicio,g.fim)+1)):alvo;esp=exp;ratio=g.dir==="<"?(real<=0?1:exp/real):real/exp}
   const st=ratio===null?null:ratio>=1?"verde":ratio>=0.97?"amarelo":"vermelho";
-  return{real,alvo,pct:alvo?Math.round(real/alvo*100):null,ritmo:ratio===null?null:Math.round(ratio*1000)/10,st,ok:st===null?null:st==="verde",n:v.length,bateu:g.dir!=="<"&&g.agg==="soma"&&!!alvo&&real>=alvo};
+  return{real,alvo,esp,last,razao:ratio,pct:alvo?Math.round(real/alvo*100):null,ritmo:ratio===null?null:Math.round(ratio*1000)/10,st,ok:st===null?null:st==="verde",n:v.length,bateu:g.dir!=="<"&&g.agg==="soma"&&!!alvo&&real>=alvo};
 }
 const activeGoals=()=>Object.values(S.goals).filter(g=>g.status==="ativa"&&(!g.fim||g.fim>=addDays(today(),-7))).sort((a,b)=>String(a.tipo).localeCompare(b.tipo)||String(a.loja||"").localeCompare(b.loja||"")||String(a.fim).localeCompare(b.fim));
 // O resultado não é lançado pelo próprio líder: só a diretoria ou quem a gerência marcar na Equipe como "lança o resultado das metas".
@@ -1857,7 +1924,7 @@ main.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.dk)D
 main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   if(t.id==="agP"){AG.pid=t.value;whoSync();render();return}if(d.arf==="ownerId"){render();return}if(t.id==="agD"){if(okDate(t.value))AG.date=t.value;render();return}
   if(t.id==="mtDay"){put("config",{...(S.config.reuniao||{}),id:"reuniao",dia:+t.value});toast("Reunião dos líderes: "+DSEM[+t.value]);return}
-  if(t.id==="gLoja"){GL=t.value;render();return}
+  if(t.id==="dLoja"){DL=t.value;render();return}if(t.id==="gLoja"){GL=t.value;render();return}
   if(t.id==="dyDay"){if(okDate(t.value))DY.day=t.value;render();return}if(t.id==="avOwner"){AV.ownerId=t.value;return}
   if(t.id==="mMonth"){if(/^\d{4}-\d{2}$/.test(t.value))metaMonth=t.value;render();return}if(t.id==="mResp"){metaSave({respId:t.value});return}
   if(t.id==="mGlobal"){metaSave({global:parseBRL(t.value)});return}
