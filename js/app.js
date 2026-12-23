@@ -93,7 +93,7 @@ const LK="castelo-tarefas-v2";
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
 function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LK)||"null");if(d)for(const k in S)S[k]=d[k]||{}}catch(e){}}
 async function put(col,obj,quiet){const{id,...body}=obj;if(col==="tasks"&&!RAW.tasks[id]&&!S.tasks[id]&&!body.metaTipo&&body.createdBy===me)metaFila(id);S[col][id]=RAW[col][id]={id,...body};if(col==="people")applyView();if(CV_SRC.includes(col))cvSoon();if(!quiet)render();
-  if(mode==="db"){try{await db.collection(col).doc(id).set(body)}catch(e){toast(e&&e.code==="42501"?"Você não tem permissão para editar.":navigator.onLine?"Não foi possível salvar. Tente de novo.":"Sem internet: não foi salvo. Tente de novo quando voltar.")}}else saveLocal()}
+  if(mode==="db"){try{await db.collection(col).doc(id).set(body)}catch(e){toast(e&&e.code==="42501"?"Você não tem permissão para editar.":navigator.onLine?"Não foi possível salvar. Tente de novo.":"Sem internet: não foi salvo. Tente de novo quando voltar.");return false}}else saveLocal()}
 async function del(col,id){delete S[col][id];delete RAW[col][id];if(col==="tasks")cvGone(id);render();
   if(mode==="db"){try{await db.collection(col).doc(id).delete()}catch(e){toast("Não foi possível apagar.")}}else saveLocal()}
 
@@ -125,8 +125,16 @@ const DASH=["faturamento","quebra","lucratividade"]; // sempre aparecem, nesta o
 function dashGoals(tipo,loja,mo=curMonth()){
   const l=Object.values(S.goals).filter(g=>g.status==="ativa"&&g.tipo===tipo&&(naRede(g.loja)?"":g.loja)===loja&&inMonth(g,mo)),
     t=l.filter(g=>!g.categoria&&!g.setor),c=l.filter(g=>g.categoria||g.setor),has=x=>x.some(g=>Object.keys(g.real||{}).length);
-  return t.length&&(has(t)||!has(c))?t:c;
+  return t.length&&(has(t)||!has(c))?t:semDobro(c);
 }
+// O mesmo setor pode ter a meta total (vinda do Power BI) e as por categoria (da planilha). Vale uma só: a total, a não ser que só as categorias tenham lançamento.
+function semDobro(l){
+  const by={},has=x=>x.some(g=>Object.keys(g.real||{}).length);for(const g of l){const k=[g.tipo,g.loja||"",depKey(g.setor)].join("|");(by[k]=by[k]||[]).push(g)}
+  return Object.values(by).flatMap(x=>{const t=x.filter(g=>!g.categoria),c=x.filter(g=>g.categoria);return !t.length||!c.length?x:has(t)||!has(c)?t:c});
+}
+// O mesmo entre a meta da loja toda e as dos setores.
+function semTotal(l){const by={};for(const g of l){const k=g.tipo+"|"+(g.loja||"");(by[k]=by[k]||[]).push(g)}
+  return Object.values(by).flatMap(x=>{const t=x.filter(g=>!g.categoria&&!g.setor),c=x.filter(g=>g.categoria||g.setor),has=y=>y.some(g=>Object.keys(g.real||{}).length);return !t.length||!c.length?x:has(t)||!has(c)?t:c})}
 // "" é a rede: soma as lojas; se o indicador só tem meta da rede, usa ela.
 function dashSets(tipo,loja,mo){
   const x=(loja?[loja]:LOJAS_META).map(l=>dashGoals(tipo,l,mo)).filter(l=>l.length);
@@ -160,7 +168,7 @@ function dashEfic(loja,mo){
     n++;perda+=e.reduce((a,x)=>a+(+x[1]||0),0);fat+=f;lim+=f*pv/100;if(ate>last)last=ate;
   }
   if(!n)return{vazio:semFat?"falta o faturamento dos mesmos dias":"ainda sem lançamento"};
-  const ef=Math.max(0,1-perda/fat),alvo=semLim?null:1-lim/fat,nb=(v)=>String(Math.round(v*1000)/10).replace(".",",")+"%";
+  const ef=Math.max(0,1-perda/fat),alvo=semLim?null:1-lim/fat,nb=(v)=>String(Math.round(v*1e4)/100).replace(".",",")+"%";
   const ating=alvo===null?null:perda<=0?1:lim/perda; // quanto da meta de quebra foi atingido (a nota usa)
   return{x:ef,ating,st:ating===null?"":stOf(ating),marca:alvo,last,lojas:dashLojas(loja,sets,n),pct:nb(ef),
     txt:`Quebra ${nb(perda/fat)}: ${dashVal(perda,"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo)};
@@ -179,7 +187,7 @@ function vDash(){
   if(daLoja&&!pick&&!LOJAS_META.includes(a.loja))return""; // o CD não tem metas
   const outros=GT.map(g=>g[0]).filter(t=>!DASH.includes(t)&&dashSets(t,DL).length);
   const parte=a.nivel==="rede"&&!verLojas(a);
-  return `<section class="blk dash"><div class="dbh"><h2>Metas de ${esc(MESL(curMonth()).split(" ")[0])}${pick?"":" · "+esc(DL)}${parte?` <span class="sub">só os setores que você acompanha</span>`:""}</h2>${pick?`<select id="dLoja" aria-label="Loja">${opt("","Todas as lojas",DL)}${LOJAS_META.map(l=>opt(l,l,DL)).join("")}</select>`:""}<a href="#metas">Ver metas</a></div>
+  return `<section class="blk dash"><div class="dbh"><h2>Metas de ${esc(MESL(curMonth()).split(" ")[0])}${pick?"":" · "+esc(DL)}${parte?` <span class="sub">só os setores que você acompanha</span>`:""}</h2>${pick?`<select id="dLoja" aria-label="Loja">${opt("","Todas as lojas",DL)}${LOJAS_META.map(l=>opt(l,l,DL)).join("")}</select>`:""}${isDir()?`<button type="button" class="linkbtn" id="bPbi">Importar do Power BI</button>`:""}<a href="#metas">Ver metas</a></div>
   ${[...DASH,...outros].map(t=>dashBar(t,DL)).join("")}</section>`;
 }
 // Bloco das tarefas da própria pessoa: tarefas, 5W2H, convites aceitos e diárias de trabalho. As pessoais (🔒) não contam.
@@ -208,7 +216,7 @@ const media=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:null;
 // Quanto cada indicador atingiu (1 = 100% da meta), pela mesma conta das barras da página inicial. dep vazio = loja toda.
 function metaRazao(tipo,loja,dep,mo){
   if(!dep){const c=tipo==="quebra"?dashEfic(loja,mo):dashCalc(tipo,loja,mo);return c.vazio?null:tipo==="quebra"?c.ating:c.x}
-  const l=Object.values(S.goals).filter(g=>g.status==="ativa"&&g.tipo===tipo&&g.loja===loja&&depKey(g.setor)===dep&&inMonth(g,mo)),P=l.map(g=>goalProg(g)).filter(p=>p.n&&p.esp>0),T=GTN[tipo];
+  const l=semDobro(Object.values(S.goals).filter(g=>g.status==="ativa"&&g.tipo===tipo&&g.loja===loja&&depKey(g.setor)===dep&&inMonth(g,mo))),P=l.map(g=>goalProg(g)).filter(p=>p.n&&p.esp>0),T=GTN[tipo];
   if(!P.length)return null;if(T[3]!=="soma")return media(P.map(p=>p.razao));
   const r=P.reduce((a,p)=>a+p.real,0),e=P.reduce((a,p)=>a+p.esp,0);return T[4]==="<"?(r<=0?1:e/r):r/e;
 }
@@ -607,7 +615,7 @@ function metaSave(patch){const m=metaDoc();put("metas",{...m,...patch,id:metaMon
 // Soma das metas de faturamento cadastradas (por categoria ou total) de uma loja no mês: meta do mês (pela meta diária, quando há) e realizado lançado.
 function fatMonth(l,mo){
   const a=mo+"-01",z=iso(new Date(+mo.slice(0,4),+mo.slice(5,7),0));
-  const gs=Object.values(S.goals).filter(g=>g.tipo==="faturamento"&&g.status==="ativa"&&(g.loja||"")===l&&g.inicio<=z&&g.fim>=a);if(!gs.length)return null;
+  const gs=dashGoals("faturamento",l,mo);if(!gs.length)return null; // a total da loja ou as por categoria, nunca as duas somadas
   let meta=0,real=0;
   for(const g of gs){const inM=d=>d>=a&&d<=z&&d>=g.inicio&&d<=g.fim,dd=Object.entries(g.diaria||{}).filter(([d])=>inM(d));
     meta+=dd.length?dd.reduce((s,x)=>s+(+x[1]||0),0):(+g.alvo||0)*(dayDiff(g.inicio>a?g.inicio:a,g.fim<z?g.fim:z)+1)/(dayDiff(g.inicio,g.fim)+1);
@@ -700,7 +708,7 @@ const dayDiff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
 // Quem é da rede e acompanha só alguns setores não tem a venda inteira da loja: sem ela, o limite da quebra não é calculado.
 const verTudoDaLoja=loja=>{const a=acc();return verLojas(a)||["gerente","setor"].includes(a.nivel)&&a.loja===(loja||"")};
 // Faturamento da mesma loja e período: a meta total da loja, ou a soma das metas por categoria quando não há total.
-const fatGoals=g=>{const l=Object.values(S.goals).filter(x=>x.tipo==="faturamento"&&x.status==="ativa"&&(x.loja||"")===(g.loja||"")&&x.inicio<=g.fim&&x.fim>=g.inicio),t=l.filter(x=>!x.categoria&&!x.setor);return t.length?t.slice(0,1):verTudoDaLoja(g.loja)?l:[]};
+const fatGoals=g=>{const l=Object.values(S.goals).filter(x=>x.tipo==="faturamento"&&x.status==="ativa"&&(x.loja||"")===(g.loja||"")&&x.inicio<=g.fim&&x.fim>=g.inicio),t=l.filter(x=>!x.categoria&&!x.setor);return t.length?t.slice(0,1):verTudoDaLoja(g.loja)?semDobro(l):[]};
 const fatGoalOf=g=>fatGoals(g).length?{alvo:fatGoals(g).reduce((a,x)=>a+(+x.alvo||0),0),real:fatGoals(g).reduce((o,x)=>{for(const[d,v]of Object.entries(x.real||{}))o[d]=(o[d]||0)+(+v);return o},{})}:null;
 function goalProg(g,upTo){
   const inP=d=>(!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)&&(!upTo||d<=upTo);
@@ -740,7 +748,7 @@ const STC={verde:"g",amarelo:"y",vermelho:"r"};
 const stFlag=p=>p.st===null?`<span class="sub">${p.n?"sem base para comparar":"sem lançamentos"}</span>`:`<span class="flag ${STC[p.st]}">${p.bateu?"meta batida":p.st==="verde"?"no ritmo":p.st==="amarelo"?"atenção":"fora do ritmo"}${p.ritmo!==null?" · "+String(p.ritmo).replace(".",",")+"% do ritmo":""}</span>`;
 // Soma das metas de um departamento, por tipo. O ritmo de cada categoria conta só até o último dia lançado nela.
 function depSum(l){
-  const by={};for(const g of l)(by[g.tipo]=by[g.tipo]||[]).push(g);
+  const by={};for(const g of semDobro(l))(by[g.tipo]=by[g.tipo]||[]).push(g);
   return Object.entries(by).sort((a,b)=>tipoIdx(a[0])-tipoIdx(b[0])).map(([t,x])=>{const T=GTN[t]||[t,t,"","soma",">"];
     if(x.length===1)return{t,u:x[0].unidade||T[2],p:goalProg(x[0]),n:1};
     if(T[3]!=="soma"||x.some(g=>g.pctVenda))return{t,u:T[2],p:null,n:x.length};
@@ -816,7 +824,7 @@ function vGoals(){
     +(myDep&&l.some(g=>depKey(g.setor)&&depKey(g.setor)!==myDep)?`<div class="acts" style="margin-top:12px"><button class="btn sm" id="bGoalOthers">${GO?"Esconder os outros departamentos":"Ver os outros departamentos"}</button></div>`:"")
     :`<p class="empty">Nenhuma meta em ${esc(MESL(mo))}${loja!=="todas"?" para "+esc(loja==="Rede"?"a Rede":LJN(loja)):""}. Use as setas para ver outro mês.</p>`;
   return `<p class="hello">Metas</p><p class="sub">${intro}</p>
-  ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>${goalDups().length?`<div class="warnbox"><b>Há ${goalDups().reduce((a,l)=>a+l.length-1,0)} meta(s) duplicada(s).</b> <button class="btn sm" id="bGoalDedup">Remover duplicadas</button> <span class="sub">Fica uma de cada, com todos os lançamentos.</span></div>`:""}`:""}
+  ${isDir()?`<div class="filters"><button class="btn pri" id="bGoal">Nova meta</button><button class="btn" id="bPbi">Importar do Power BI</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>${goalDups().length?`<div class="warnbox"><b>Há ${goalDups().reduce((a,l)=>a+l.length-1,0)} meta(s) duplicada(s).</b> <button class="btn sm" id="bGoalDedup">Remover duplicadas</button> <span class="sub">Fica uma de cada, com todos os lançamentos.</span></div>`:""}`:""}
   ${(p=>`<div class="ntl"><span class="sub">Nota da loja e do setor: metas ${n1(p.metas)} · checklist ${n1(p.checklist)} · tarefas ${n1(p.tarefas)}</span>${isDir()?`<button class="btn sm" id="bPesos">Mudar os pesos</button>`:""}<a href="#ranking">Ver ranking</a></div>`)(notaPesos())}
   ${howBox("metas")}${ctl}${body}`
   +(verLojas(a)?`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`:"");
@@ -871,20 +879,21 @@ function feedForm(g){
 /* importar metas de uma planilha (colar do Excel ou arquivo .csv) */
 const GCOLS={tipo:["tipo","meta"],loja:["loja","unidade","filial"],setor:["setor","departamento"],categoria:["categoria","subcategoria"],valor:["valor","valor da meta","meta (r$)"],pct:["% quebra","%","percentual","% de quebra"],de:["de","inicio","início","data inicial"],ate:["ate","até","fim","data final"],resp:["responsavel","responsável","usuario","usuário"],nome:["nome"]};
 const dateOf=v=>{const t=String(v||"").trim();let m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(m){const y=m[3].length===2?"20"+m[3]:m[3];return y+"-"+pad(+m[2])+"-"+pad(+m[1])}m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+"-"+m[2]+"-"+m[3];if(/^\d{5}$/.test(t)){const d=new Date(Date.UTC(1899,11,30)+(+t)*864e5);return d.toISOString().slice(0,10)}return""};
+const splitCSV=(l,sep)=>{const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===sep&&!q){out.push(cur);cur=""}else cur+=c}out.push(cur);return out.map(x=>x.trim())};
+const codLoja=v=>{const t=String(v||"").toUpperCase().replace(/\s/g,"");if(!t||t.startsWith("REDE")||t==="TODAS")return"";const m=t.match(/^F?0*(\d{1,2})/);if(m){const c="F"+String(+m[1]).padStart(2,"0");if(LOJAS.includes(c)&&c!=="F07")return c}return null};
 function parseGoals(txt){
   txt=String(txt||"").replace(/^\uFEFF/,"").replace(/\r/g,"");const lines=txt.split("\n").filter(l=>l.trim());if(lines.length<2)return{rows:[],err:"Cole o cabeçalho e pelo menos uma linha."};
   const sep=lines[0].includes("\t")?"\t":lines[0].split(";").length>lines[0].split(",").length?";":",";
-  const split=l=>{const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===sep&&!q){out.push(cur);cur=""}else cur+=c}out.push(cur);return out.map(x=>x.trim())};
+  const split=l=>splitCSV(l,sep);
   const head=split(lines[0]).map(nrm),idx={};
   for(const k in GCOLS)idx[k]=head.findIndex(h=>GCOLS[k].some(n=>h===nrm(n)));
   const dayIdx={};head.forEach((h,i)=>{const m=h.match(/^dia\s*(\d{1,2})$/);if(m&&+m[1]>=1&&+m[1]<=31)dayIdx[+m[1]]=i});
   if(idx.tipo<0||idx.loja<0||idx.de<0||idx.ate<0)return{rows:[],err:"A primeira linha precisa ter as colunas Tipo, Loja, Valor, De e Até."};
   const g=(r,k)=>idx[k]>=0?(r[idx[k]]||""):"";
   const tipoOf=v=>{const t=nrm(v);if(!t)return"";const f=GT.find(x=>nrm(x[1])===t||x[0]===t||nrm(x[1]).startsWith(t)||t.startsWith(nrm(x[1]).split(" ")[0]));return f?f[0]:t.startsWith("lucr")?"lucratividade":t.startsWith("cliente")?"clientes":t.startsWith("ticket")?"ticket":t.startsWith("sacola")?"sacola":""};
-  const lojaOf=v=>{const t=String(v||"").toUpperCase().replace(/\s/g,"");if(!t||t.startsWith("REDE")||t==="TODAS")return"";const m=t.match(/^F?0*(\d{1,2})/);if(m){const c="F"+String(+m[1]).padStart(2,"0");if(LOJAS.includes(c)&&c!=="F07")return c}return null};
   const who=v=>{const t=nrm(v);if(!t)return"";const p=Object.values(S.people).find(p=>normLogin(p.login)===normLogin(v)||nrm(p.name)===t||nrm(p.name).startsWith(t+" "));return p?p.id:null};
   const rows=lines.slice(1).map(l=>{const r=split(l),e=[];
-    const o={tipo:tipoOf(g(r,"tipo")),loja:lojaOf(g(r,"loja")),setor:g(r,"setor"),valor:parseNum(g(r,"valor")),pct:parseNum(g(r,"pct")),de:dateOf(g(r,"de")),ate:dateOf(g(r,"ate")),resp:who(g(r,"resp")),nome:g(r,"nome"),categoria:g(r,"categoria"),tipoTxt:g(r,"tipo"),lojaTxt:g(r,"loja")};
+    const o={tipo:tipoOf(g(r,"tipo")),loja:codLoja(g(r,"loja")),setor:g(r,"setor"),valor:parseNum(g(r,"valor")),pct:parseNum(g(r,"pct")),de:dateOf(g(r,"de")),ate:dateOf(g(r,"ate")),resp:who(g(r,"resp")),nome:g(r,"nome"),categoria:g(r,"categoria"),tipoTxt:g(r,"tipo"),lojaTxt:g(r,"loja")};
     if(!o.tipo)e.push(nrm(o.tipoTxt).startsWith("despesa")?"despesas estão fora do app por enquanto":"tipo não reconhecido: "+(o.tipoTxt||"vazio"));if(o.loja===null)e.push("loja não reconhecida: "+o.lojaTxt);
     if(o.tipo==="quebra"){if(!(o.pct>0))o.pct=2}else if(!(o.valor>0))e.push("meta zero ou vazia");
     if(!o.de||!o.ate)e.push("datas De e Até (dd/mm/aaaa)");else if(o.ate<o.de)e.push("Até antes de De");
@@ -895,7 +904,7 @@ function parseGoals(txt){
   return{rows};
 }
 // Lê um .xlsx direto no celular, sem biblioteca: abre o zip, pega as abas cujo cabeçalho tem Tipo e Loja e devolve o texto separado por tabulação.
-async function xlsxToTSV(buf){
+async function xlsxToTSV(buf,ehCab=h=>h.includes("tipo")&&h.includes("loja"),ate=1){ // o cabeçalho pode estar em qualquer das primeiras "ate" linhas
   const u8=new Uint8Array(buf),dv=new DataView(buf),td=new TextDecoder();
   let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error("zip");
   const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const ent={};
@@ -911,8 +920,8 @@ async function xlsxToTSV(buf){
     let t=rels[sh.getAttribute("r:id")||sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id")]||"";t=t.replace(/^\/?(xl\/)?/,"xl/");
     const rows=tags(X(await read(t)),"row").map(row=>{const a=[];for(const c of tags(row,"c")){const ty=c.getAttribute("t"),v=tags(c,"v")[0]?.textContent??"";
       a[col(c.getAttribute("r")||"A1")]=ty==="s"?ss[+v]??"":ty==="inlineStr"?tags(c,"t").map(x=>x.textContent).join(""):ty==="str"||ty==="b"?v:v.replace(".",",")}return Array.from(a,x=>String(x??"").replace(/[\t\n]/g," "))});
-    const h=(rows[0]||[]).map(nrm);if(!(h.includes("tipo")&&h.includes("loja")))continue;
-    out.push(...(out.length?rows.slice(1):rows).map(r=>r.join("\t")));
+    const i=rows.slice(0,ate).findIndex(r=>ehCab(r.map(nrm)));if(i<0)continue;
+    out.push(...rows.slice(out.length?i+1:i).map(r=>r.join("\t")));
   }
   return out.join("\n");
 }
@@ -951,6 +960,145 @@ function goalImportForm(){
       else{put("goals",{id:uid(),...g,ownerId:o.resp||"",status:"ativa",createdBy:me,createdAt:new Date().toISOString(),real:{}},true);nv++}}
     dlg.close();render();toast([nv?nv+" meta(s) nova(s)":"",up?up+" atualizada(s), sem duplicar":""].filter(Boolean).join(" e ")||"Nada para importar")});
 }
+
+/* importar os resultados do Power BI: relatório "Metas, quebras e consumo diário" (Sysmo), uma linha por dia */
+// Com as colunas Empresa e Departamento, um arquivo traz todas as lojas e setores; sem elas, a pessoa escolhe na tela.
+const PBC={data:h=>h==="data",loja:h=>/^(empresa|loja|filial)\b/.test(h),setor:h=>/^(departamento|setor)\b/.test(h),meta:h=>/^metas?( r\$)?$/.test(h),
+  faturamento:h=>/^(vendas?|faturamento)( r\$)?$/.test(h),quebra:h=>/^quebras?( r\$)?$/.test(h),lucratividade:h=>/^lucro( r\$)?$/.test(h),ticket:h=>/^ticket medio/.test(h),clientes:h=>/^(qtde|qtd|quantidade)\.?( de)? clientes/.test(h)};
+const PBV=["meta","faturamento","quebra","lucratividade","ticket","clientes"];
+const pbCab=h=>h.some(PBC.data)&&h.some(PBC.faturamento);
+// O arquivo mistura "50865,57" com 42276.41 e 80.567949. Vírgula é sempre decimal; ponto só é milhar quando a coluna inteira combina com isso (1.234).
+function pbNums(l){
+  const cru=l.some(v=>/^-?\d+\.\d+$/.test(v)&&!/^-?\d{1,3}\.\d{3}$/.test(v))&&!l.some(v=>v.includes(","));
+  return l.map(v=>{let t=v.replace(/R\$|\s/g,"");if(!t)return null;if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");else if(!cru&&/^-?\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,"");const n=Number(t);return isFinite(n)?n:NaN});
+}
+function parsePbi(txt,arq){
+  const lines=String(txt||"").replace(/^\uFEFF/,"").replace(/\r/g,"").split("\n").filter(l=>l.trim());let sep=",",hi=-1;
+  for(let i=0;i<Math.min(10,lines.length)&&hi<0;i++)for(const s of["\t",";",","])if(pbCab(splitCSV(lines[i],s).map(nrm))){sep=s;hi=i;break}
+  if(hi<0)return{err:"Este arquivo não tem as colunas Data e Vendas R$. Exporte a tabela diária do relatório Metas, quebras e consumo diário."};
+  const cab=splitCSV(lines[hi],sep),h=cab.map(nrm),ix={};for(const k in PBC)ix[k]=h.findIndex(PBC[k]);
+  const raw=lines.slice(hi+1).map(l=>splitCSV(l,sep)).map(c=>({c,d:dateOf(String(c[ix.data]||"").split(/[ T]/)[0].replace(/,0+$/,""))})).filter(x=>x.d); // a linha de total não tem data
+  if(!raw.length)return{err:"Não achei nenhum dia no arquivo."};
+  const N={};let ruins=0;for(const k of PBV)N[k]=ix[k]<0?raw.map(()=>null):pbNums(raw.map(x=>x.c[ix[k]]||"")).map(v=>Number.isNaN(v)?(ruins++,null):v);
+  if(ruins)return{err:`${ruins} valor(es) do arquivo não são números. Nada foi importado: exporte de novo e confira.`};
+  // A quebra sai negativa do relatório. No app a perda é positiva.
+  if(N.quebra.reduce((a,v)=>a+(v||0),0)<0)N.quebra=N.quebra.map(v=>v===null?null:-v||0);
+  const temLoja=ix.loja>=0,temSetor=ix.setor>=0,fora=new Set(),rows=[];
+  raw.forEach((x,i)=>{const o={d:x.d};for(const k of PBV)o[k]=N[k][i];
+    if(temLoja){const t=x.c[ix.loja]||"";o.loja=codLoja(t);if(!o.loja){fora.add(t||"sem empresa");return}}
+    if(temSetor)o.setor=x.c[ix.setor]||"";rows.push(o)});
+  const m=String(arq||"").toUpperCase().match(/(?:^|[^A-Z0-9])F(\d{2})(?!\d)/),lj=m&&LOJAS_META.includes("F"+m[1])?"F"+m[1]:"";
+  // "F01 Padaria.csv": o nome do arquivo já sugere a loja e o departamento.
+  const na=nrm(arq),sd=/repos/.test(na)?"reposicao":/caixa|frente/.test(na)?"frente":/perec|acoug/.test(na)?"pereciveis":/padar/.test(na)?"padaria":"";
+  return{rows,temLoja,temSetor,fora:[...fora],sugLoja:lj,sugSetor:sd,extra:cab.filter((c,i)=>c&&!Object.values(ix).includes(i)&&!["dia","% meta atingido"].includes(h[i])),ate:rows.map(r=>r.d).sort().pop()};
+}
+// Junta por loja, setor e mês e diz o que muda em cada meta do app. Nada é gravado aqui.
+function pbiPlano(p,loja,setor,pct,divide=true){
+  const G={},hoje=today(),r2=v=>Math.round(v*100)/100;let deHoje=0;
+  const add=(lj,dep,nome,r)=>{const mo=r.d.slice(0,7),k=[lj,dep,mo].join("|"),g=G[k]=G[k]||{loja:lj,dep,nome,mo,v:{}};
+    for(const t of PBV){if(r[t]===null||t!=="meta"&&r.d>=hoje){if(t==="faturamento"&&r[t]!==null&&r.d===hoje)deHoje=1;continue}
+      const x=g.v[t]=g.v[t]||{};if(r.d in x&&["ticket","clientes"].includes(t))g["varios_"+t]=1;x[r.d]=(x[r.d]||0)+r[t]}};
+  // Setor em branco numa tabela com a coluna Departamento não some: entra no total da loja.
+  const deps={};if(p.temSetor)for(const r of p.rows)(deps[r.loja||loja]=deps[r.loja||loja]||new Set()).add(depKey(r.setor));
+  for(const r of p.rows){const lj=p.temLoja?r.loja:loja;if(!p.temSetor){add(lj,setor,setor?depName(setor):"",r);continue}
+    const k=depKey(r.setor);if(k)add(lj,k,depName(k,r.setor),r);
+    if(DEPS.every(d=>deps[lj].has(d[0])))add(lj,"","",{...r,ticket:null,clientes:null})} // clientes e ticket não se somam entre setores
+  const itens=[],semMeta=new Set();
+  for(const g of Object.values(G).sort((a,b)=>a.loja.localeCompare(b.loja)||a.mo.localeCompare(b.mo)||depOrder(a.dep||"")-depOrder(b.dep||""))){
+    const a=g.mo+"-01",z=iso(new Date(+g.mo.slice(0,4),+g.mo.slice(5),0)),out={...g,l:[]};
+    for(const t of PBV.slice(1)){
+      const real=Object.fromEntries(Object.entries(g.v[t]||{}).map(([d,v])=>[d,r2(v)])),n=Object.keys(real).length,metas=t==="faturamento"?g.v.meta||{}:{};
+      if(!n&&!Object.keys(metas).length||g["varios_"+t]||!GTN[t])continue;
+      const cand=Object.values(S.goals).filter(x=>x.status==="ativa"&&x.tipo===t&&(x.loja||"")===g.loja&&!x.categoria&&depKey(x.setor)===g.dep&&inMonth(x,g.mo)),
+        old=cand.find(x=>x.inicio<=a&&x.fim>=z)||cand[0];
+      const cria=t==="faturamento"&&Object.values(metas).some(v=>v>0)||t==="quebra"&&n>0;
+      if(!old&&!cria){semMeta.add(GTN[t][1]);continue}
+      const T=GTN[t],base=old||{id:uid(),tipo:t,titulo:"",loja:g.loja,setor:g.dep?setNome(g):"",categoria:"",alvo:0,pctVenda:t==="quebra"?pct:0,unidade:T[2],dir:T[4],agg:T[3],inicio:a,fim:z,
+        ownerId:(g.dep?people().find(x=>x.loja===g.loja&&x.role==="lider"&&depKey(x.setor)===g.dep):null)?.id||people().find(x=>x.role==="gerente"&&x.loja===g.loja)?.id||"",status:"ativa",origem:"powerbi",createdBy:me,createdAt:new Date().toISOString(),real:{}};
+      const antes=base.real||{},ds=Object.keys(real),muda=ds.filter(d=>d in antes&&+antes[d]!==real[d]),novo=ds.filter(d=>!(d in antes));
+      const doc={...base,real:{...antes,...real},realBy:{...(base.realBy||{}),...Object.fromEntries([...muda,...novo].map(d=>[d,me]))}};let mMeta=false;
+      // A meta do dia só é trocada quando veio do Power BI. A que a diretoria cadastrou no app fica como está.
+      if(t==="faturamento"&&base.origem==="powerbi"&&Object.keys(metas).length){
+        doc.diariaRel={...(base.diariaRel||{}),...Object.fromEntries(Object.entries(metas).map(([d,v])=>[d,r2(v)]))};doc.alvo=r2(Object.values(doc.diariaRel).reduce((x,v)=>x+v,0));
+        doc.domFechado=domFechado(doc);if(doc.domFechado)out.dom=1;doc.diaria=doc.domFechado&&divide?semDomingo(doc.diariaRel):doc.diariaRel;
+        mMeta=!old||JSON.stringify(Object.entries(base.diaria||{}).sort())!==JSON.stringify(Object.entries(doc.diaria).sort())}
+      // Venda igual no centavo à de outra loja ou setor: é o mesmo arquivo com a escolha errada.
+      if(t==="faturamento"&&n>=3){const ig=Object.values(S.goals).find(x=>x.id!==base.id&&x.status==="ativa"&&x.tipo===t&&!x.categoria&&((x.loja||"")!==g.loja||depKey(x.setor)!==g.dep)&&ds.filter(d=>real[d]>0&&(x.real||{})[d]===real[d]).length>=3);
+        if(ig)out.igual=[LJN(ig.loja||"Rede"),ig.setor||"loja toda"].join(" · ")}
+      out.l.push({t,doc,old,n,novo:novo.length,muda:muda.length,grava:!old||!!(novo.length||muda.length)||mMeta,mMeta,soma:Object.values(real).reduce((x,v)=>x+v,0),last:ds.sort().pop()||"",
+        // Sem a coluna Empresa, um arquivo de outra loja passaria despercebido: a venda dos mesmos dias muito diferente denuncia.
+        estranho:t==="faturamento"&&muda.length>=3&&muda.filter(d=>Math.abs(real[d]-antes[d])>.2*Math.max(Math.abs(antes[d]),1)).length>muda.length/2&&muda.length>ds.length/2});
+    }
+    out.metaFim=Object.keys(g.v.meta||{}).sort().pop()||"";
+    out.cats=Object.values(S.goals).filter(x=>x.status==="ativa"&&x.tipo==="faturamento"&&x.loja===g.loja&&inMonth(x,g.mo)&&(x.categoria||!g.dep&&x.setor)&&(!g.dep||depKey(x.setor)===g.dep)).length;
+    if(out.l.length)itens.push(out);
+  }
+  return{dom:itens.some(x=>x.dom),igual:itens.find(x=>x.igual)?.igual,itens,semMeta:[...semMeta],deHoje,grava:itens.flatMap(x=>x.l).filter(x=>x.grava)};
+}
+// Loja que não abre aos domingos: o relatório traz meta neles, mas nenhuma venda. Antes do primeiro domingo do mês, vale o que se sabe dos outros meses.
+function domFechado(g){
+  const dom=d=>pd(d).getDay()===0,v=Object.entries(g.real||{});if(v.some(([d,x])=>dom(d)&&x>0))return false;
+  const last=v.filter(x=>x[1]>0).map(x=>x[0]).sort().pop()||"";if(Object.keys(g.diariaRel).some(d=>dom(d)&&d<last&&g.diariaRel[d]>0))return true;
+  return !!Object.values(S.goals).filter(x=>x.origem==="powerbi"&&x.status==="ativa"&&x.loja===g.loja&&x.domFechado!==undefined&&x.id!==g.id&&x.inicio<g.inicio).sort((a,b)=>b.inicio.localeCompare(a.inicio))[0]?.domFechado;
+}
+// Divide a meta dos domingos pelos outros dias, na proporção da meta de cada um. A meta do mês continua a mesma.
+function semDomingo(rel){
+  const dom=d=>pd(d).getDay()===0,ds=Object.keys(rel).sort(),ab=ds.filter(d=>!dom(d)&&rel[d]>0),tot=ds.reduce((a,d)=>a+rel[d],0),ba=ab.reduce((a,d)=>a+rel[d],0);if(!ba)return rel;
+  const o={};let ac=0;for(const d of ds)o[d]=0;ab.forEach((d,i)=>{o[d]=r2v(i===ab.length-1?tot-ac:rel[d]*tot/ba);ac+=o[d]});return o;
+}
+// Usa o nome do setor como já está nas metas da loja ("01 – Padaria"), para ficar no mesmo grupo.
+const setNome=g=>Object.values(S.goals).find(x=>x.loja===g.loja&&x.setor&&depKey(x.setor)===g.dep)?.setor||g.nome;
+async function lerPlanilha(file,ehCab,ate){
+  const buf=await file.arrayBuffer();if(/\.xlsx$/i.test(file.name))return xlsxToTSV(buf,ehCab,ate);
+  try{return new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){return new TextDecoder("windows-1252").decode(buf)}
+}
+function pbiForm(){
+  if(!isDir()){toast("Só a diretoria importa resultados.");return}
+  let P=null,plano=null;
+  dlg.innerHTML=`<form class="f"><h3>Importar do Power BI</h3>
+  <p class="sub">Use o arquivo exportado da tabela diária do relatório <b>Metas, quebras e consumo diário</b>. Pode repetir quando quiser: o dia que mudou é corrigido e nada duplica.</p>
+  <label>Arquivo <small>CSV ou Excel (.xlsx)</small><input type="file" id="pbFile" accept=".csv,.xlsx,.txt"></label>
+  <div class="two" id="pbOnde" hidden><label id="pbLojaL">Loja deste arquivo<select id="pbLoja">${opt("","Escolha…","")}${LOJAS_META.map(l=>opt(l,l,"")).join("")}</select></label>
+  <label id="pbSetorL">Departamento<select id="pbSetor">${opt("","Loja toda","")}${DEPS.map(d=>opt(d[0],d[1],"")).join("")}</select></label></div>
+  <label id="pbPctL" hidden>Limite de quebra <small>% da venda; esta loja ainda não tem meta de quebra no mês</small><input id="pbPct" inputmode="decimal" value="2"></label>
+  <label class="chk" id="pbDomL" hidden><input type="checkbox" id="pbDom" checked> A loja não abre aos domingos: dividir a meta deles pelos outros dias do mês</label>
+  <div id="pbPrev"></div><p class="err" id="pbErr" role="alert" style="color:var(--red);font-weight:600;margin:0"></p>
+  <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri" id="pbGo" disabled>Importar</button></div></div></form>`;
+  dlg.showModal();const f=dlg.querySelector("form");f.querySelector("[data-x]").onclick=()=>dlg.close();
+  const show=()=>{
+    const err=t=>{$("#pbErr").textContent=t||""};plano=null;$("#pbGo").disabled=true;$("#pbPrev").innerHTML="";err();
+    $("#pbOnde").hidden=!P||!!P.err||P.temLoja&&P.temSetor;$("#pbPctL").hidden=$("#pbDomL").hidden=true;if(!P)return;if(P.err){err(P.err);return}
+    $("#pbLojaL").hidden=P.temLoja;$("#pbSetorL").hidden=P.temSetor;
+    if(!P.temLoja&&!$("#pbLoja").value){$("#pbPrev").innerHTML=`<p class="sub">O arquivo não diz de onde é. Escolha a loja e o departamento que estavam no filtro do relatório.</p>`;return}
+    const pct=parseNum($("#pbPct").value);plano=pbiPlano(P,$("#pbLoja").value,$("#pbSetor").value,pct,$("#pbDom").checked);$("#pbDomL").hidden=!plano.dom;
+    const L=plano.itens.flatMap(x=>x.l),novaQ=L.some(x=>x.t==="quebra"&&!x.old);$("#pbPctL").hidden=!novaQ;
+    const st=x=>[x.novo?x.novo+(x.novo>1?" dias novos":" dia novo"):"",x.muda?x.muda+(x.muda>1?" corrigidos":" corrigido"):"",x.mMeta&&x.old?"meta atualizada":""].filter(Boolean).join(", ")||(x.grava?"meta":"igual ao app");
+    const av=[];
+    if(L.some(x=>x.estranho))av.push("<b>Confira a loja:</b> a venda destes dias está bem diferente da que já está no app.");
+    if(P.fora.length)av.push("Fora da importação: "+esc(P.fora.join(", "))+".");
+    if(plano.itens.some(x=>x.dep&&!Object.values(S.goals).some(g=>g.status==="ativa"&&g.tipo==="faturamento"&&g.loja===x.loja&&!g.setor&&!g.categoria&&inMonth(g,x.mo))&&!plano.itens.some(y=>y.loja===x.loja&&y.mo===x.mo&&!y.dep)))av.push("Importe também o arquivo da loja toda: sem ele, o painel soma só os departamentos que já entraram.");
+    if(plano.deHoje)av.push("A venda de hoje ficou de fora, porque o dia ainda não fechou.");
+    if(plano.semMeta.length)av.push(esc(plano.semMeta.join(", "))+": sem meta cadastrada no app, não entra.");
+    if(plano.itens.some(x=>x.cats&&x.l.some(y=>y.t==="faturamento")))av.push("Há metas por categoria neste mês. O painel passa a usar o total do Power BI no lugar da soma delas.");
+    for(const x of plano.itens)if(x.metaFim&&x.l.some(y=>y.t==="faturamento"&&y.doc.origem==="powerbi")&&!x.dep&&x.metaFim<x.mo+"-28")av.push(`A meta de ${esc(MESL(x.mo))} só vai até o dia ${+x.metaFim.slice(8)}. Exporte o mês inteiro para a meta do mês ficar certa.`);
+    if(P.extra.length)av.push("Colunas que o app não usa: "+esc(P.extra.join(", "))+".");
+    $("#pbPrev").innerHTML=(plano.itens.map(x=>`<p style="margin-top:6px"><b>${esc([x.loja,x.dep?x.nome:"loja toda",MESL(x.mo)].join(" · "))}</b></p><table class="lt" style="margin-top:0"><tbody>${x.l.map(y=>{const p=goalProg(y.doc),u=GTN[y.t][2],som=GTN[y.t][3]==="soma";
+      return `<tr><td>${esc(y.t==="faturamento"?"Venda":GTN[y.t][1])}<div class="sub">${esc(st(y))}</div></td><td class="n"><b>${esc(y.n?fmtVal(r2v(som?y.soma:y.soma/y.n),u):"–")}</b>${y.t==="faturamento"&&p.esp?`<div class="sub">meta até ${esc(shortDay(p.last))}: ${esc(fmtVal(r2v(p.esp),u))}</div><div class="sub">meta do mês: ${esc(fmtVal(p.alvo,u))}</div>`:y.last?`<div class="sub">até ${esc(shortDay(y.last))}</div>`:""}</td></tr>`}).join("")}</tbody></table>`).join("")||`<p class="sub">Nada para importar deste arquivo.</p>`)
+      +(av.length?`<div class="${L.some(x=>x.estranho)?"warnbox":"sub"}">${av.map(t=>`<p>${t}</p>`).join("")}</div>`:"");
+    if(plano.igual){err(`Este arquivo é igual ao que já foi importado em ${plano.igual}. Confira a loja e o departamento.`);return}
+    if(novaQ&&!(pct>0)){err("Informe o limite de quebra.");return}
+    if(L.length&&!plano.grava.length)$("#pbPrev").insertAdjacentHTML("beforeend",`<div class="okbox">O app já está igual a este arquivo.</div>`);
+    $("#pbGo").disabled=!plano.grava.length};
+  $("#pbFile").onchange=async e=>{const file=e.target.files[0];P=null;show();if(!file)return;
+    try{const t=await lerPlanilha(file,pbCab,10);P=parsePbi(t,file.name);if(P.sugLoja)$("#pbLoja").value=P.sugLoja;if(!P.err)$("#pbSetor").value=P.sugSetor}catch(x){P={err:"Não consegui ler este arquivo. Exporte de novo do Power BI e tente outra vez."}}show()};
+  for(const k of["#pbLoja","#pbSetor"])$(k).onchange=show;$("#pbPct").onchange=$("#pbDom").onchange=show;
+  f.addEventListener("submit",async e=>{e.preventDefault();if(!plano||!plano.grava.length)return;
+    show();const l=plano?.grava||[];if(!l.length||$("#pbGo").disabled)return; // refaz a conta com o que está no app agora
+    $("#pbGo").disabled=true;metaMonth=l[l.length-1].doc.inicio.slice(0,7);const lj=[...new Set(l.map(x=>x.doc.loja))];DLme=me;DL=lj.length===1?lj[0]:"";dlg.close();
+    const ok=await Promise.all(l.map(x=>put("goals",x.doc,true)));if(ok.includes(false)){render();toast("Nem tudo foi salvo. Importe o mesmo arquivo de novo.");return}
+    location.hash="meudia";render();scrollTo(0,0);toast("Resultados do Power BI importados")});
+}
+const r2v=v=>Math.round(v*100)/100;
 
 /* Como em passos: o texto guarda um passo por linha; a tela mostra uma lista. Os passos já feitos ficam em howOk, pelo texto. */
 const passos=v=>{let t=String(v||"").replace(/\r/g,"");if(/^\s*1\s*[.)-]\s/.test(t))t=t.replace(/\s+(?=\d{1,2}\s*[.)-]\s+\S)/g,"\n");
@@ -1605,7 +1753,7 @@ function evFacts(pid,w){
 }
 // Metas do mês da loja e da rede, somadas por tipo.
 function evLevels(pid){
-  const P=S.people[pid]||{},now=evGoals().filter(g=>inMonth(g,curMonth())),sum=l=>depSum(l).filter(x=>x.p&&x.p.ritmo!=null).map(x=>({meta:GTN[x.t]?.[1]||x.t,ritmoPct:Math.round(x.p.ritmo*10)/10}));
+  const P=S.people[pid]||{},now=evGoals().filter(g=>inMonth(g,curMonth())),sum=l=>depSum(semTotal(l)).filter(x=>x.p&&x.p.ritmo!=null).map(x=>({meta:GTN[x.t]?.[1]||x.t,ritmoPct:Math.round(x.p.ritmo*10)/10}));
   return{loja:P.loja&&P.loja!=="Rede"?sum(now.filter(g=>g.loja===P.loja)):[],...(verLojas(acc())&&new Set(now.map(g=>g.loja||"")).size>1?{rede:sum(now)}:{})}; // quem só recebe as metas da própria loja não tem o total da rede
 }
 const rpLast=()=>Object.values(S.relatorios).filter(r=>r.personId===me).sort((a,b)=>b.week.localeCompare(a.week))[0];
@@ -1853,7 +2001,7 @@ const HOW={
 semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui em cima: 5W2H da semana, Atividades do dia e Atividade avulsa. Tudo vai para Todas as atividades.","5W2H: uma atividade por vez. Segure o botão e fale; ao soltar, a atividade é preenchida. Confira e toque em Salvar atividade. Ela já vale, sem aprovação.","Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte. Sem as 3, o app trava na segunda.","Atividades do dia: fale a rotina com os horários, confira as horas e salve. Atividade avulsa: para o mês ou mais adiante.","O chefe só confere o Feito. Quem pode excluir é o dono da atividade ou o chefe, sempre com o motivo."]],
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 ativ:["Como funciona",["Aqui fica tudo: o seu dia, hora a hora, e as atividades dos próximos dias. Segure o microfone azul do canto e fale o dia inteiro ou uma atividade só. Confira o que foi escrito e toque em Salvar.","Diária é a rotina: só tem o ✓. Semanal (5W2H) pede também por quê e como, e o chefe confere o Feito. O que o chefe passa para alguém também volta para ele conferir.","★ marca as 2 a 4 tarefas mais importantes do dia. Toque no nome de uma atividade para mudar a hora, o dia, convidar alguém ou excluir.","🔒 é pessoal: só você vê, nem o chefe, e fica fora do WhatsApp se você não incluir.","👥 convida um colega: ele recebe o convite no Meu dia, aceita ou recusa, e vê só essa atividade.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava."]],
-metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê os indicadores de todos os departamentos dela, e só dela.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","A quebra é um número só por dia: o total, identificada mais não identificada.","Toque numa categoria para ver o dia a dia."]],
+metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê os indicadores de todos os departamentos dela, e só dela.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","A quebra é um número só por dia: o total, identificada mais não identificada.","Importar do Power BI: a diretoria escolhe o arquivo exportado e o app preenche venda, meta do dia e quebra. Pode repetir quando quiser: o dia que mudou é corrigido, nada duplica.","Toque numa categoria para ver o dia a dia."]],
 checklist:["Como funciona o checklist",["Quem confere vai até o setor e marca cada ponto: Faz, Não faz ou Não se aplica. Cada Faz vale um ponto; Não se aplica fica fora da conta.","O percentual é o total de acertos dividido pelos pontos conferidos. Verde a partir de 90%, amarelo de 70% a 89,9%, vermelho abaixo de 70%.","Dá para parar no meio e continuar depois no mesmo celular. O resultado só aparece para a loja quando a conferência termina.","Quem confere: a diretoria, o gerente geral e o coordenador da rede. Quem é da loja vê os resultados dela."]],
 nota:["Como funciona a nota",["A nota vai de 0 a 100 e soma três partes: metas (o resultado em número), checklist (a qualidade) e tarefas. A diretoria muda o peso de cada uma em Metas.","Metas: a média dos indicadores com lançamento no mês, cada um até 100%. Passar da meta num não esconde a falta em outro.","Checklist: a média das conferências do mês. Checklist feito com pontos em rascunho ainda não conta.","Tarefas: das que venceram ou foram conferidas, quantas foram feitas no prazo, sem adiar, e conferidas pelo chefe. Ter mais tarefas não dá mais ponto. A que espera o chefe, ou foi aprovada sozinha, fica fora da conta.","Se ainda não há meta lançada ou checklist no mês, as outras partes valem proporcionalmente e a lista avisa o que falta.","Cada um vê as três partes só da própria loja ou setor. Das outras lojas aparece só a nota."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso no Meu dia.","A diretoria nunca trava."]]};
@@ -1986,7 +2134,7 @@ const COLS={name:["nome"],login:["usuario","login","user"],password:["senha","se
 function parseSheet(txt){
   txt=String(txt||"").replace(/^\uFEFF/,"").replace(/\r/g,"");const lines=txt.split("\n").filter(l=>l.trim());if(lines.length<2)return{rows:[],err:"Cole o cabeçalho e pelo menos uma linha."};
   const sep=lines[0].includes("\t")?"\t":lines[0].split(";").length>lines[0].split(",").length?";":",";
-  const split=l=>{const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===sep&&!q){out.push(cur);cur=""}else cur+=c}out.push(cur);return out.map(x=>x.trim())};
+  const split=l=>splitCSV(l,sep);
   const head=split(lines[0]).map(nrm),idx={};
   for(const k in COLS)idx[k]=head.findIndex(h=>COLS[k].some(n=>h===n||h.startsWith(n)));
   if(idx.name<0||idx.login<0)return{rows:[],err:"A primeira linha precisa ter pelo menos as colunas Nome e Usuário."};
@@ -2160,7 +2308,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(d.exno){const t=S.tasks[d.exno];if(t)put("tasks",{...t,status:"afazer",due:t.due<today()?today():t.due,excReason:"",hist:hist(t,"mantida")});toast("Tarefa mantida")}
   else if(b.id==="bSkipBlock"){skipBlock=true;render()}
   else if(b.id==="bPesos")pesosForm();else if(d.rkt){RK.tab=d.rkt;render()}else if(b.id==="bElo")eloIA();
-  else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(b.id==="bGoalDedup")goalDedup();else if(d.gedit)goalForm(d.gedit);else if(d.gm){const x=pd(metaMonth+"-01");x.setMonth(x.getMonth()+(+d.gm));metaMonth=iso(x).slice(0,7);render()}else if(b.id==="bGoalOthers"){GO=!GO;render()}
+  else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(b.id==="bPbi")pbiForm();else if(b.id==="bGoalDedup")goalDedup();else if(d.gedit)goalForm(d.gedit);else if(d.gm){const x=pd(metaMonth+"-01");x.setMonth(x.getMonth()+(+d.gm));metaMonth=iso(x).slice(0,7);render()}else if(b.id==="bGoalOthers"){GO=!GO;render()}
   else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}else if(d.gfeedm)feedManyForm(d.gfeedm);
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
