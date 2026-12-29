@@ -2109,13 +2109,13 @@ async function pdfNovo(titulo,sub){
 }
 async function pdfRegras(setor){
   const p=await pdfNovo("Regras · "+setor,"Em ordem de prioridade: a regra 1 é a mais importante.");
-  const alt=i=>Math.max(30,p.quebra(i.txt,p.W-38,12.5).length*16+14),l=rgNum(rgDe(setor));
+  const alt=i=>p.quebra(i.txt,p.W-24,10).length*12.5+7,l=rgNum(rgDe(setor));
   l.forEach((i,k)=>{
     // O título do tópico nunca fica sozinho no pé da folha.
-    if(i.top){const t=p.quebra(i.txt,p.W,14,1),h=t.length*18+18,x=l[k+1];p.cabe(h+(x&&!x.top?alt(x):0));t.forEach((v,j)=>p.txt([v],p.L,p.y+24+j*18,{s:14,b:1,c:"#0b4da2"}));p.y+=h;p.linha(p.y,"#0b4da2");p.y+=2;return}
-    const t=p.quebra(i.txt,p.W-38,12.5),h=alt(i);p.cabe(h);
-    p.d.setFillColor("#0b4da2");p.d.circle(p.L+11,p.y+15,11,"F");p.txt(String(i.n),p.L+11,p.y+19,{s:11.5,b:1,c:"#ffffff",a:"center"});
-    t.forEach((x,j)=>p.txt([x],p.L+34,p.y+19+j*16,{s:12.5}));p.y+=h;p.linha(p.y);p.y+=2});
+    if(i.top){const t=p.quebra(i.txt,p.W,11,1),h=t.length*13+11,x=l[k+1];p.cabe(h+(x&&!x.top?alt(x):0));t.forEach((v,j)=>p.txt([v],p.L,p.y+18+j*13,{s:11,b:1,c:"#0b4da2"}));p.y+=h;p.linha(p.y,"#0b4da2");return}
+    const t=p.quebra(i.txt,p.W-24,10),h=alt(i);p.cabe(h);
+    p.d.setFillColor("#0b4da2");p.d.circle(p.L+7,p.y+9.7,7,"F");p.txt(String(i.n),p.L+7,p.y+12.4,{s:7.5,b:1,c:"#ffffff",a:"center"});
+    t.forEach((x,j)=>p.txt([x],p.L+21,p.y+13.2+j*12.5,{s:10}));p.y+=h;p.linha(p.y)});
   return p.fim("regras-"+ckKey(setor));
 }
 // Sem "x", sai em branco para marcar à caneta; com "x", sai o checklist já feito.
