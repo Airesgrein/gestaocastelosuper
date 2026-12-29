@@ -1893,7 +1893,7 @@ const ckLojas=()=>LOJAS.filter(l=>l!=="Rede");
 const ckConta=itens=>{const ok=itens.filter(i=>i.r==="sim").length,n=itens.filter(i=>i.r==="sim"||i.r==="nao").length;return{acertos:ok,conferidos:n,pct:n?Math.round(ok/n*1000)/10:null}};
 const ckCor=p=>p>=90?"g":p>=70?"y":"r";
 const pctBR=p=>p===null||p===undefined?"–":String(p).replace(".",",")+"%";
-const CK={ver:"",loja:"",setor:"",fazer:false,busy:false};
+const CK={aba:"",rg:"",ver:"",loja:"",setor:"",fazer:false,busy:false};
 // A conferência em andamento fica neste celular até terminar: dá para fechar o app ou ficar sem internet no meio.
 const ckDK=()=>"castelo-checklist-"+(me||"adm");
 const ckRascunho=()=>{try{return JSON.parse(localStorage.getItem(ckDK())||"null")}catch(e){return null}};
@@ -1933,27 +1933,28 @@ function ckVer(x){
   ${x.obs?`<p>${esc(x.obs)}</p>`:""}
   <section class="grp late"><h2><span>Para treinar com a equipe</span><span>${mal.length}</span></h2>${mal.map(i=>`<div class="person"><div>${esc(i.txt)}${i.obs?`<div class="meta">${esc(i.obs)}</div>`:""}</div></div>`).join("")||`<p class="empty">Nada. A equipe acertou tudo.</p>`}</section>
   ${bem.length?`<section class="grp"><h2><span>O que a equipe faz</span><span>${bem.length}</span></h2>${L(bem)}</section>`:""}${na.length?`<section class="grp"><h2><span>Não se aplica</span><span>${na.length}</span></h2>${L(na)}</section>`:""}
-  ${ckPode()&&(a.nivel==="diretoria"||x.porId===me)?`<div class="fa"><button type="button" class="btn del sm" data-ckdel="${esc(x.id)}">Excluir este checklist</button></div>`:""}`;
+  <div class="fa">${ckPode()&&(a.nivel==="diretoria"||x.porId===me)?`<button type="button" class="btn del sm" data-ckdel="${esc(x.id)}">Excluir este checklist</button>`:""}<div class="r"><button type="button" class="btn pri" data-pdfver="${esc(x.id)}">PDF para imprimir</button></div></div>`;
 }
 function vChecklist(){
   const pode=ckPode(),d=pode?ckRascunho():null;
   if(CK.fazer&&d)return ckFazer(d);CK.fazer=false;
   if(CK.ver&&S.checklists[CK.ver])return ckVer(S.checklists[CK.ver]);CK.ver="";
+  if(CK.aba==="regras")return vRegras()+howBox("checklist");
   const l=ckLista(),by={};for(const x of l){const k=x.loja+"|"+ckKey(x.setor);(by[k]=by[k]||[]).push(x)}
   const ult=Object.values(by).sort((a,b)=>a[0].loja.localeCompare(b[0].loja)||a[0].setor.localeCompare(b[0].setor,"pt"));
   const lj=CK.loja,st=lj?setores(lj).filter(s=>s!=="Gerência"):[];if(!st.includes(CK.setor)||!ckTem(CK.setor))CK.setor=st.find(ckTem)||"";
   const linha=([x,ant])=>{const df=ant?Math.round((x.pct-ant.pct)*10)/10:0;return `<button type="button" class="ckl" data-ckver="${esc(x.id)}"><span><b>${esc(x.setor)} · ${esc(LJN(x.loja))}</b>${ckTag(x)}</span><b class="flag ${ckCor(x.pct)}">${pctBR(x.pct)}</b><span class="meter ${ckCor(x.pct)}"><i style="width:${x.pct}%"></i></span><small>${x.acertos} de ${x.conferidos} pontos · ${esc(shortDay(x.data))} · ${esc(ckQuem(x)||"–")}</small><small>${df?(df>0?"▲ subiu ":"▼ caiu ")+String(Math.abs(df)).replace(".",","):""}</small></button>`};
-  return `<p class="hello">Checklist</p><p class="sub">Conferência no setor. Cada acerto soma um ponto.</p>
+  return `<p class="hello">Checklist</p>${ckAbas()}<p class="sub">Conferência no setor. Cada acerto soma um ponto.</p>
   ${pode?(d?`<div class="okbox dtop"><span><b>${esc(d.setor)} · ${esc(LJN(d.loja))}</b> em andamento: ${d.itens.filter(i=>i.r).length} de ${d.itens.length}</span><button type="button" class="btn pri sm" data-ckcont>Continuar</button></div>`
   :`<section class="grp"><h2><span>Fazer um checklist</span></h2><div class="cknovo"><select id="ckLoja" aria-label="Loja">${opt("","Escolha a loja",lj)}${ckLojas().map(x=>opt(x,LJN(x),lj)).join("")}</select>
   <select id="ckSetor" aria-label="Setor" ${lj?"":"disabled"}>${CK.setor?"":opt("",lj?"Nenhum setor com pontos":"Setor","")}${st.map(s=>`<option value="${esc(s)}" ${s===CK.setor?"selected":""} ${ckTem(s)?"":"disabled"}>${esc(s)}${ckTem(s)?"":" (sem pontos)"}</option>`).join("")}</select>
   <button type="button" class="btn pri" data-ckcomeca ${CK.setor?"":"disabled"}>Começar</button></div></section>`):""}
   <section class="grp"><h2><span>Último resultado de cada setor</span></h2>${ult.map(linha).join("")||`<p class="empty">Nenhum checklist feito ainda.</p>`}</section>
   ${l.length>ult.length?`<details class="fd" data-dk="ck-hist" ${dOpen("ck-hist",false)?"open":""}><summary><b>Todos os checklists</b><span class="sub">${l.length}</span></summary>${l.slice(0,60).map(x=>linha([x])).join("")}${l.length>60?`<p class="sub">Mostrando os 60 mais recentes.</p>`:""}</details>`:""}
-  ${pode?`<section class="grp"><h2><span>Pontos de cada setor</span></h2>${[...new Set(ckLojas().flatMap(x=>setores(x)))].filter(s=>s!=="Gerência").map(s=>{const m=ckModelo(s);return `<div class="person"><div><b>${esc(s)}</b><div class="meta"><span>${m?.itens?.length?m.itens.length+" pontos":"sem pontos ainda"}</span>${m?.itens?.length&&m.rascunho?`<span class="flag y">rascunho</span>`:""}</div></div><button type="button" class="btn sm" data-ckmod="${esc(s)}">${m?.itens?.length?"Ajustar":"Criar"}</button></div>`}).join("")}</section>`:""}`+howBox("checklist");
+  ${pode?`<section class="grp"><h2><span>Pontos de cada setor</span></h2>${[...new Set(ckLojas().flatMap(x=>setores(x)))].filter(s=>s!=="Gerência").map(s=>{const m=ckModelo(s);return `<div class="person"><div><b>${esc(s)}</b><div class="meta"><span>${m?.itens?.length?m.itens.length+" pontos":"sem pontos ainda"}</span>${m?.itens?.length&&m.rascunho?`<span class="flag y">rascunho</span>`:""}</div></div><div class="st">${m?.itens?.length?`<button type="button" class="btn sm" data-pdfck="${esc(s)}" aria-label="PDF em branco do checklist de ${esc(s)}">PDF</button>`:""}<button type="button" class="btn sm" data-ckmod="${esc(s)}">${m?.itens?.length?"Ajustar":"Criar"}</button></div></div>`}).join("")}</section>`:""}`+howBox("checklist");
 }
 function ckModForm(setor){
-  if(!ckPode())return;const m=ckModelo(setor)||{itens:[],rascunho:true},linhas=v=>[...new Set(String(v).split("\n").map(x=>x.replace(/^\s*(?:\d{1,2}\s*[.)]|[-•])\s*/,"").trim().slice(0,200)).filter(Boolean))];
+  if(!ckPode()||!ckPronto())return;const m=ckModelo(setor)||{itens:[],rascunho:true},linhas=v=>ckLinhas(v,200);
   openForm(`<form class="f"><h3>Pontos do checklist · ${esc(setor)}</h3><p class="sub">Um ponto por linha, escrito como o certo a fazer. O ideal é de 16 a 20. Os checklists já feitos não mudam.</p>
   <label>Pontos <small id="ckN">${m.itens.length}</small><textarea name="itens" id="ckItens" rows="14">${esc(m.itens.map(i=>i.txt).join("\n"))}</textarea></label>
   <label class="chk"><input type="checkbox" name="rasc" ${m.rascunho?"checked":""}> Ainda é rascunho</label>${actions(false)}</form>`,
@@ -1975,6 +1976,120 @@ document.addEventListener("click",e=>{const b=e.target.closest("#main button");i
 document.addEventListener("change",e=>{const t=e.target;if(t.id==="ckLoja"){CK.loja=t.value;render()}else if(t.id==="ckSetor"){CK.setor=t.value;render()}});
 document.addEventListener("input",e=>{const t=e.target,o=t.dataset?.ckobs;if(!o&&t.id!=="ckObs")return;const x=ckRascunho();if(!x)return;
   ckGuarda(o?{...x,itens:x.itens.map(i=>i.id===o?{...i,obs:t.value}:i)}:{...x,obs:t.value})});
+
+/* regras dos setores: a ordem da lista é a prioridade (a 1 é a mais importante). Todos leem; quem confere o checklist altera.
+   Ficam em "ckmodelos" com o código "regras~setor", para valer a mesma proteção do banco que já existe para os pontos. */
+const rgId=s=>"regras~"+ckKey(s);
+const rgDe=s=>S.ckmodelos[rgId(s)]?.itens||[];
+const ckPronto=()=>{if(mode!=="db"||GOT.ckmodelos)return true;toast(navigator.onLine?"Ainda carregando. Tente de novo em alguns segundos.":"Sem internet: tente de novo quando voltar.");return false};
+// Um item por linha, sem a numeração que veio do texto colado ("1.", "2)", "3 -").
+const ckLinhas=(v,max)=>[...new Set(String(v).split("\n").map(x=>x.replace(/^\s*(?:\d{1,2}\s*[.)](?!\d)|\d{1,2}\s*[-–]\s|[-•*]\s)\s*/,"").replace(/\s+/g," ").trim().slice(0,max)).filter(Boolean))];
+const rgSetores=()=>{const a=acc(),l=["gerente","setor"].includes(a.nivel)?setores(a.loja):[...new Set(ckLojas().flatMap(x=>setores(x)))];return a.setor?[...l].sort((x,y)=>(depKey(y)===a.setor)-(depKey(x)===a.setor)):l};
+const ckAbas=()=>`<div class="chips seg" role="group" aria-label="Mostrar">${[["","Checklist"],["regras","Regras dos setores"]].map(([k,n])=>`<button type="button" class="chip" data-ckaba="${k}" aria-pressed="${CK.aba===k}">${n}</button>`).join("")}</div>`;
+function vRegras(){
+  const pode=ckPode(),st=rgSetores();
+  if(CK.rg&&st.includes(CK.rg)){const l=rgDe(CK.rg);
+    return `<button class="back" data-rgver="">← Regras dos setores</button><div class="mt"><h2>Regras · ${esc(CK.rg)}</h2><p class="sub">Em ordem de prioridade: a 1 é a mais importante.</p></div>
+    ${l.length?`<ol class="rgl">${l.map(i=>`<li><span>${esc(i.txt)}</span></li>`).join("")}</ol>`:`<p class="empty">Nenhuma regra ainda.</p>`}
+    <div class="acts rgb">${pode?`<button type="button" class="btn${l.length?"":" pri"}" data-rgmod="${esc(CK.rg)}">${l.length?"Ajustar regras":"Colocar as regras"}</button>`:""}${l.length?`<button type="button" class="btn pri" data-pdfrg="${esc(CK.rg)}">PDF para imprimir</button>`:""}</div>`}
+  CK.rg="";
+  return `<p class="hello">Checklist</p>${ckAbas()}<section class="grp"><h2><span>Regras de cada setor</span></h2>${st.map(s=>{const n=rgDe(s).length;return `<div class="person"><button type="button" class="rgs" data-rgver="${esc(s)}"><b>${esc(s)}</b><span class="meta">${n?n+(n===1?" regra":" regras"):"sem regras ainda"}</span></button>${n?`<button type="button" class="btn sm" data-pdfrg="${esc(s)}" aria-label="PDF das regras de ${esc(s)}">PDF</button>`:pode?`<button type="button" class="btn sm" data-rgmod="${esc(s)}">Colocar</button>`:""}</div>`}).join("")}</section>`;
+}
+// Lê as regras de um arquivo: a primeira aba do Excel, ou um texto com uma regra por linha. Se toda linha começa com um número, ele é a prioridade.
+async function rgArquivo(file){
+  let t;if(/\.xlsx$/i.test(file.name)){let um=true;t=await xlsxToTSV(await file.arrayBuffer(),()=>{const r=um;um=false;return r})}
+  else{const b=await file.arrayBuffer();t=new TextDecoder().decode(b);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(b);if(/\.csv$/i.test(file.name)&&t.includes(";"))t=t.replace(/;/g,"\t")}
+  let r=t.replace(/[\r\ufeff]/g,"").split("\n").map(l=>l.split("\t").map(c=>c.replace(/^"|"$/g,"").trim()).filter(Boolean)).filter(l=>l.length);
+  if(r.length&&r[0].every(c=>/^(n[ºo°]?|#|ordem|prioridade|regras?|descricao|setor)$/.test(nrm(c))))r=r.slice(1);
+  if(r.length&&r.every(l=>l.length>1&&/^\d+$/.test(l[0])))r=r.sort((a,b)=>a[0]-b[0]).map(l=>l.slice(1));
+  return r.map(l=>l.join(" · ")).join("\n");
+}
+function rgForm(setor){
+  if(!ckPode()||!ckPronto())return;let l=rgDe(setor).map(i=>({...i}));const MAX=60;
+  openForm(`<form class="f"><h3>Regras · ${esc(setor)}</h3><p class="sub">A ordem é a prioridade: a 1 é a mais importante. Para mudar, use as setas ou troque o número.</p>
+  <div id="rgL"></div>
+  <label>Colocar regras <small>uma por linha; pode colar a lista inteira</small><textarea id="rgNovo" rows="3"></textarea></label>
+  <div class="acts"><button type="button" class="btn sm" id="rgAdd">Colocar na lista</button><label class="btn sm rgarq">Carregar arquivo<input type="file" id="rgArq" accept=".xlsx,.csv,.txt" aria-label="Arquivo com as regras (Excel, CSV ou texto)"></label></div>${actions(false)}</form>`,
+  ()=>{if(!junta($("#rgNovo").value))return false;l=l.map(i=>({...i,txt:i.txt.replace(/\s+/g," ").trim()})).filter(i=>i.txt);
+    put("ckmodelos",{id:rgId(setor),tipo:"regras",setor,itens:l,porId:me||"",em:new Date().toISOString()});toast(l.length?"Regras salvas: "+l.length:"Regras apagadas")});
+  const box=$("#rgL"),novo=$("#rgNovo");
+  const draw=()=>{box.innerHTML=l.map((i,k)=>`<div class="rge" data-k="${k}"><input inputmode="numeric" value="${k+1}" aria-label="Prioridade da regra ${k+1}"><textarea rows="1" maxlength="300" aria-label="Regra ${k+1}">${esc(i.txt)}</textarea><span><button type="button" class="ib" data-m="-1" aria-label="Subir" ${k?"":"disabled"}>↑</button><button type="button" class="ib" data-m="1" aria-label="Descer" ${k<l.length-1?"":"disabled"}>↓</button></span><button type="button" class="ib" data-m="0" aria-label="Tirar a regra ${k+1}">×</button></div>`).join("");box.querySelectorAll("textarea").forEach(fitAg)};
+  const move=(a,b)=>{b=Math.max(0,Math.min(l.length-1,b));l.splice(b,0,...l.splice(a,1));draw()};
+  function junta(t){const n=ckLinhas(t,300).filter(x=>!l.some(i=>i.txt===x));if(l.length+n.length>MAX){toast("São no máximo "+MAX+" regras por setor.");return false}l.push(...n.map(txt=>({id:uid(),txt})));return true}
+  box.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){l[+e.target.closest(".rge").dataset.k].txt=e.target.value;fitAg(e.target)}});
+  box.addEventListener("change",e=>{if(e.target.tagName!=="INPUT")return;const k=+e.target.closest(".rge").dataset.k,n=parseInt(e.target.value);if(n)move(k,n-1);else draw()});
+  // Enter no número ou no texto não pode salvar a janela sem querer.
+  box.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
+  box.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(!b)return;const k=+b.closest(".rge").dataset.k,m=+b.dataset.m;if(m)move(k,k+m);else{l.splice(k,1);draw()}});
+  $("#rgAdd").onclick=()=>{if(!novo.value.trim()){novo.focus();return}if(junta(novo.value)){novo.value="";draw()}};
+  $("#rgArq").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const a=l.length,t=await rgArquivo(f);if(!junta(t))return;draw();toast(l.length>a?"Regras carregadas: "+(l.length-a)+". Confira e salve.":"Não achei regras novas neste arquivo.")}catch(x){toast("Não consegui ler este arquivo. Copie as regras e cole na caixa.")}};
+  draw();
+}
+
+/* PDF para imprimir: regras do setor, checklist em branco e checklist feito. A biblioteca só é baixada na primeira vez que alguém pede um PDF. */
+let pdfLib=null;
+const pdfCarrega=()=>pdfLib||(pdfLib=new Promise((ok,no)=>{const s=document.createElement("script");s.src="js/vendor/jspdf.js";s.onload=()=>ok(window.jspdf.jsPDF);s.onerror=()=>{pdfLib=null;s.remove();no(new Error("pdf"))};document.head.append(s)}));
+// A letra do PDF só tem os caracteres do português; o resto (emoji, por exemplo) sai.
+const pdfT=v=>String(v??"").replace(/≥/g,">=").replace(/≤/g,"<=").replace(/[^\n\x20-\x7e\xa0-\xff–—‘’“”•…€]/g,"").replace(/ {2,}/g," ").trim();
+async function pdfNovo(titulo,sub){
+  const J=await pdfCarrega(),d=new J({unit:"pt",format:"a4"}),L=42,R=553,B=790;let y=0;
+  const p={d,L,R,W:R-L,get y(){return y},set y(v){y=v},
+    cor:c=>d.setTextColor(c),
+    txt(t,x,yy,o={}){d.setFont("helvetica",o.b?"bold":"normal");d.setFontSize(o.s||11);d.setTextColor(o.c||"#16202f");d.text(typeof t==="string"?pdfT(t):t,x,yy,{align:o.a||"left"})},
+    quebra(t,w,s,b){d.setFont("helvetica",b?"bold":"normal");d.setFontSize(s);return d.splitTextToSize(pdfT(t),w)},
+    // Passa para a próxima folha quando o próximo bloco não cabe inteiro.
+    cabe(h,topo){if(y+h<=B)return;d.addPage();y=46;p.txt(titulo,L,y,{s:9.5,c:"#5f6b7d"});y+=16;topo&&topo()},
+    linha(yy,c){d.setDrawColor(c||"#dfe5ee");d.setLineWidth(.7);d.line(L,yy,R,yy)}};
+  const g=[["#4d8fe0",10,40,30,20,32,40],["#2f74d0",30,20,50,40,32,40],["#6aa6ec",30,20,70,20,50,40],["#2f74d0",70,20,68,40,50,40],["#1d5fb8",70,20,90,40,68,40],["#1a5bb0",10,40,32,40,50,86],["#0b4da2",32,40,50,40,50,86],["#083d84",50,40,68,40,50,86],["#062f68",68,40,90,40,50,86]];
+  for(const[c,...a]of g){d.setFillColor(c);d.triangle(...a.map((v,i)=>v*.34+(i%2?30:L-3)),"F")}
+  p.txt("Castelo Supermercados",L+36,52,{s:10.5,b:1,c:"#0a2a5e"});p.txt("Elite do Varejo",R,52,{s:9.5,c:"#5f6b7d",a:"right"});
+  y=90;for(const t of p.quebra(titulo,p.W,20,1)){p.txt([t],L,y,{s:20,b:1,c:"#0a2a5e"});y+=24}
+  y-=6;for(const t of p.quebra(sub,p.W,11)){p.txt([t],L,y,{c:"#5f6b7d"});y+=15}y+=6;
+  p.fim=nome=>{const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);p.txt("Impresso em "+fmt(today()),L,818,{s:8.5,c:"#5f6b7d"});if(n>1)p.txt("Folha "+i+" de "+n,R,818,{s:8.5,c:"#5f6b7d",a:"right"})}
+    d.setProperties({title:pdfT(titulo),creator:"Elite do Varejo"});return new File([d.output("blob")],nome+".pdf",{type:"application/pdf"})};
+  return p;
+}
+async function pdfRegras(setor){
+  const p=await pdfNovo("Regras · "+setor,"Em ordem de prioridade: a regra 1 é a mais importante.");
+  rgDe(setor).forEach((i,k)=>{const t=p.quebra(i.txt,p.W-38,12.5),h=Math.max(30,t.length*16+14);p.cabe(h);
+    p.d.setFillColor("#0b4da2");p.d.circle(p.L+11,p.y+15,11,"F");p.txt(String(k+1),p.L+11,p.y+19,{s:11.5,b:1,c:"#ffffff",a:"center"});
+    t.forEach((x,j)=>p.txt([x],p.L+34,p.y+19+j*16,{s:12.5}));p.y+=h;p.linha(p.y);p.y+=2});
+  return p.fim("regras-"+ckKey(setor));
+}
+// Sem "x", sai em branco para marcar à caneta; com "x", sai o checklist já feito.
+async function pdfChecklist(setor,x){
+  const m=x||ckModelo(setor),p=await pdfNovo("Checklist · "+setor+(x?" · "+LJN(x.loja):""),x?dayName(x.data)+", "+fmt(x.data)+" · conferido por "+(ckQuem(x)||"–"):"Marque um quadrado em cada ponto. Cada \"Faz\" vale 1 ponto.");
+  if(m.rascunho){p.txt("Rascunho: pontos ainda não validados.",p.L,p.y,{s:10.5,b:1,c:"#8f4e00"});p.y+=18}
+  if(x){p.y+=12;p.txt(pctBR(x.pct),p.L,p.y,{s:26,b:1,c:{g:"#1f7a3d",y:"#8f4e00",r:"#c8102e"}[ckCor(x.pct)]});const w=p.d.getTextWidth(pctBR(x.pct));p.txt(x.acertos+(x.acertos===1?" ponto de ":" pontos de ")+x.conferidos,p.L+w+10,p.y,{c:"#5f6b7d"});p.y+=16}
+  else{p.y+=10;[["Loja",0,.24],["Data",.27,.51],["Conferido por",.54,1]].forEach(([n,a,b])=>{const xa=p.L+a*p.W,w=(p.txt(n,xa,p.y,{s:10.5,c:"#5f6b7d"}),p.d.getTextWidth(n));p.d.setDrawColor("#5f6b7d");p.d.setLineWidth(.7);p.d.line(xa+w+5,p.y+2,p.L+b*p.W,p.y+2)});p.y+=16}
+  const C=[["sim","Faz",430],["nao","Não faz",475],["na","Não se aplica",526]],topo=()=>{for(const[,n,cx]of C)p.txt(n,cx,p.y+8,{s:8.5,b:1,c:"#5f6b7d",a:"center"});p.y+=14;p.linha(p.y,"#5f6b7d")};
+  topo();
+  m.itens.forEach((i,k)=>{const t=p.quebra(i.txt,345,11),o=i.obs?p.quebra("Faltou: "+i.obs,345,9.5):[],h=t.length*14+o.length*12+11;p.cabe(h,topo);
+    p.txt(k+1+".",p.L+16,p.y+17,{b:1,c:"#0b4da2",a:"right"});t.forEach((s,j)=>p.txt([s],p.L+23,p.y+17+j*14));o.forEach((s,j)=>p.txt([s],p.L+23,p.y+16+t.length*14+j*12,{s:9.5,c:"#c8102e"}));
+    for(const[r,,cx]of C){const by=p.y+h/2-6.5;p.d.setLineWidth(1);p.d.setDrawColor("#5f6b7d");p.d.rect(cx-6.5,by,13,13,"S");
+      if(i.r===r){p.d.setDrawColor({sim:"#1f7a3d",nao:"#c8102e",na:"#5f6b7d"}[r]);p.d.setLineWidth(2);if(r==="sim"){p.d.line(cx-4,by+7,cx-1,by+10);p.d.line(cx-1,by+10,cx+4.5,by+3)}else{p.d.line(cx-3.5,by+3,cx+3.5,by+10);p.d.line(cx+3.5,by+3,cx-3.5,by+10)}}}
+    p.y+=h;p.linha(p.y)});
+  if(x){if(x.obs){const t=p.quebra(x.obs,p.W,11);p.cabe(34);p.y+=20;p.txt("Observação",p.L,p.y,{b:1,c:"#0a2a5e"});p.y+=4;for(const s of t){p.cabe(15);p.y+=14;p.txt([s],p.L,p.y)}}}
+  else{p.cabe(92);p.y+=24;p.txt("Acertos: ______ de ______",p.L,p.y,{b:1});p.txt("Observações",p.L,p.y+=22,{c:"#5f6b7d"});for(let i=0;i<2;i++)p.linha(p.y+=22,"#93a0b6")}
+  return p.fim("checklist-"+ckKey(setor)+(x?"-"+x.loja.toLowerCase()+"-"+x.data:""));
+}
+async function pdfAbre(faz,b){
+  const n=b.textContent;b.disabled=true;b.textContent="Montando…";let f;
+  try{f=await faz()}catch(e){toast(navigator.onLine?"Não foi possível montar o PDF. Tente de novo.":"Sem internet: o primeiro PDF precisa dela.");return}finally{b.disabled=false;b.textContent=n}
+  if(dlg.open)return;
+  URL.revokeObjectURL(pdfAbre.u);const u=pdfAbre.u=URL.createObjectURL(f),can=!!(navigator.canShare&&navigator.canShare({files:[f]}));
+  dlg.innerHTML=`<div class="f"><h3>PDF pronto</h3><p class="sub">${can?"Em Enviar ou imprimir, escolha a impressora ou o WhatsApp.":"Abra o arquivo e use Imprimir."}</p>
+  <div class="agsend">${can?`<button type="button" class="btn pri" id="pdfEnv" style="grid-column:1/-1">Enviar ou imprimir</button>`:""}<a class="btn${can?"":" pri"}" href="${u}" target="_blank" rel="noopener">Abrir</a><a class="btn" href="${u}" download="${esc(f.name)}">Baixar</a><button type="button" class="linkbtn" data-x>Fechar</button></div></div>`;
+  dlg.onclick=null;dlg.showModal();dlg.querySelector("[data-x]").onclick=()=>dlg.close();
+  const s=$("#pdfEnv");if(s)s.onclick=async()=>{try{await navigator.share({files:[f]});dlg.close()}catch(e){if(e&&e.name!=="AbortError")toast("Não foi possível abrir o compartilhamento. Use Baixar.")}};
+}
+document.addEventListener("click",e=>{const b=e.target.closest("#main button");if(!b)return;const d=b.dataset;
+  if(d.ckaba!==undefined){CK.aba=d.ckaba;CK.rg="";render()}
+  else if(d.rgver!==undefined){CK.rg=d.rgver;render();scrollTo(0,0)}
+  else if(d.rgmod)rgForm(d.rgmod);
+  else if(d.pdfrg)pdfAbre(()=>pdfRegras(d.pdfrg),b);
+  else if(d.pdfck)pdfAbre(()=>pdfChecklist(d.pdfck),b);
+  else if(d.pdfver){const x=S.checklists[d.pdfver];if(x)pdfAbre(()=>pdfChecklist(x.setor,x),b)}});
 
 /* microfone em todo campo de texto */
 let micSel="";
@@ -2002,7 +2117,7 @@ semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui 
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 ativ:["Como funciona",["Aqui fica tudo: o seu dia, hora a hora, e as atividades dos próximos dias. Segure o microfone azul do canto e fale o dia inteiro ou uma atividade só. Confira o que foi escrito e toque em Salvar.","Diária é a rotina: só tem o ✓. Semanal (5W2H) pede também por quê e como, e o chefe confere o Feito. O que o chefe passa para alguém também volta para ele conferir.","★ marca as 2 a 4 tarefas mais importantes do dia. Toque no nome de uma atividade para mudar a hora, o dia, convidar alguém ou excluir.","🔒 é pessoal: só você vê, nem o chefe, e fica fora do WhatsApp se você não incluir.","👥 convida um colega: ele recebe o convite no Meu dia, aceita ou recusa, e vê só essa atividade.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava."]],
 metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê os indicadores de todos os departamentos dela, e só dela.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","A quebra é um número só por dia: o total, identificada mais não identificada.","Importar do Power BI: a diretoria escolhe o arquivo exportado e o app preenche venda, meta do dia e quebra. Pode repetir quando quiser: o dia que mudou é corrigido, nada duplica.","Toque numa categoria para ver o dia a dia."]],
-checklist:["Como funciona o checklist",["Quem confere vai até o setor e marca cada ponto: Faz, Não faz ou Não se aplica. Cada Faz vale um ponto; Não se aplica fica fora da conta.","O percentual é o total de acertos dividido pelos pontos conferidos. Verde a partir de 90%, amarelo de 70% a 89,9%, vermelho abaixo de 70%.","Dá para parar no meio e continuar depois no mesmo celular. O resultado só aparece para a loja quando a conferência termina.","Quem confere: a diretoria, o gerente geral e o coordenador da rede. Quem é da loja vê os resultados dela."]],
+checklist:["Como funciona o checklist",["Quem confere vai até o setor e marca cada ponto: Faz, Não faz ou Não se aplica. Cada Faz vale um ponto; Não se aplica fica fora da conta.","O percentual é o total de acertos dividido pelos pontos conferidos. Verde a partir de 90%, amarelo de 70% a 89,9%, vermelho abaixo de 70%.","Dá para parar no meio e continuar depois no mesmo celular. O resultado só aparece para a loja quando a conferência termina.","Quem confere: a diretoria, o gerente geral e o coordenador da rede. Quem é da loja vê os resultados dela.","Regras dos setores: a lista fica em ordem de prioridade, a 1 é a mais importante. Todos leem; quem confere o checklist é quem altera.","PDF: dá para imprimir as regras, o checklist em branco (para marcar à caneta) e o checklist já feito."]],
 nota:["Como funciona a nota",["A nota vai de 0 a 100 e soma três partes: metas (o resultado em número), checklist (a qualidade) e tarefas. A diretoria muda o peso de cada uma em Metas.","Metas: a média dos indicadores com lançamento no mês, cada um até 100%. Passar da meta num não esconde a falta em outro.","Checklist: a média das conferências do mês. Checklist feito com pontos em rascunho ainda não conta.","Tarefas: das que venceram ou foram conferidas, quantas foram feitas no prazo, sem adiar, e conferidas pelo chefe. Ter mais tarefas não dá mais ponto. A que espera o chefe, ou foi aprovada sozinha, fica fora da conta.","Se ainda não há meta lançada ou checklist no mês, as outras partes valem proporcionalmente e a lista avisa o que falta.","Cada um vê as três partes só da própria loja ou setor. Das outras lojas aparece só a nota."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso no Meu dia.","A diretoria nunca trava."]]};
 const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
