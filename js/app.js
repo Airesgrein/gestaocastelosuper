@@ -2007,9 +2007,12 @@ document.addEventListener("input",e=>{const t=e.target,o=t.dataset?.ckobs;if(!o&
   ckGuarda(o?{...x,itens:x.itens.map(i=>i.id===o?{...i,obs:t.value}:i)}:{...x,obs:t.value})});
 
 /* regras dos setores: a ordem da lista é a prioridade (a 1 é a mais importante). Todos leem; quem confere o checklist altera.
+   Uma linha com top:true é o título de um tópico: as regras abaixo dela, até o próximo título, são desse tópico. A numeração segue direto de um tópico para o outro.
    Ficam em "ckmodelos" com o código "regras~setor", para valer a mesma proteção do banco que já existe para os pontos. */
 const rgId=s=>"regras~"+ckKey(s);
 const rgDe=s=>S.ckmodelos[rgId(s)]?.itens||[];
+const rgSo=l=>l.filter(i=>!i.top);
+const rgNum=l=>{let n=0;return l.map(i=>i.top?i:{...i,n:++n})};
 const ckPronto=()=>{if(mode!=="db"||GOT.ckmodelos)return true;toast(navigator.onLine?"Ainda carregando. Tente de novo em alguns segundos.":"Sem internet: tente de novo quando voltar.");return false};
 // Um item por linha, sem a numeração que veio do texto colado ("1.", "2)", "3 -").
 const ckLinhas=(v,max)=>[...new Set(String(v).split("\n").map(x=>x.replace(/^\s*(?:\d{1,2}\s*[.)](?!\d)|\d{1,2}\s*[-–]\s|[-•*]\s)\s*/,"").replace(/\s+/g," ").trim().slice(0,max)).filter(Boolean))];
@@ -2019,39 +2022,65 @@ function vRegras(){
   const pode=ckPode(),st=rgSetores();
   if(CK.rg&&st.includes(CK.rg)){const l=rgDe(CK.rg);
     return `<button class="back" data-rgver="">← Regras dos setores</button><div class="mt"><h2>Regras · ${esc(CK.rg)}</h2><p class="sub">Em ordem de prioridade: a 1 é a mais importante.</p></div>
-    ${l.length?`<ol class="rgl">${l.map(i=>`<li><span>${esc(i.txt)}</span></li>`).join("")}</ol>`:`<p class="empty">Nenhuma regra ainda.</p>`}
+    ${l.length?`<div class="rgl">${rgNum(l).map(i=>i.top?`<h3>${esc(i.txt)}</h3>`:`<div class="rgi"><b>${i.n}</b><span>${esc(i.txt)}</span></div>`).join("")}</div>`:`<p class="empty">Nenhuma regra ainda.</p>`}
     <div class="acts rgb">${pode?`<button type="button" class="btn${l.length?"":" pri"}" data-rgmod="${esc(CK.rg)}">${l.length?"Ajustar regras":"Colocar as regras"}</button>`:""}${l.length?`<button type="button" class="btn pri" data-pdfrg="${esc(CK.rg)}">PDF para imprimir</button>`:""}</div>`}
   CK.rg="";
-  return `<p class="hello">Checklist</p>${ckAbas()}<section class="grp"><h2><span>Regras de cada setor</span></h2>${st.map(s=>{const n=rgDe(s).length;return `<div class="person"><button type="button" class="rgs" data-rgver="${esc(s)}"><b>${esc(s)}</b><span class="meta">${n?n+(n===1?" regra":" regras"):"sem regras ainda"}</span></button>${n?`<button type="button" class="btn sm" data-pdfrg="${esc(s)}" aria-label="PDF das regras de ${esc(s)}">PDF</button>`:pode?`<button type="button" class="btn sm" data-rgmod="${esc(s)}">Colocar</button>`:""}</div>`}).join("")}</section>`;
+  return `<p class="hello">Checklist</p>${ckAbas()}<section class="grp"><h2><span>Regras de cada setor</span></h2>${st.map(s=>{const l=rgDe(s),n=rgSo(l).length,t=l.length-n;return `<div class="person"><button type="button" class="rgs" data-rgver="${esc(s)}"><b>${esc(s)}</b><span class="meta">${n?n+(n===1?" regra":" regras")+(t?" em "+t+(t===1?" tópico":" tópicos"):""):"sem regras ainda"}</span></button>${n?`<button type="button" class="btn sm" data-pdfrg="${esc(s)}" aria-label="PDF das regras de ${esc(s)}">PDF</button>`:pode?`<button type="button" class="btn sm" data-rgmod="${esc(s)}">Colocar</button>`:""}</div>`}).join("")}</section>`;
 }
 // Lê as regras de um arquivo: a primeira aba do Excel, ou um texto com uma regra por linha. Se toda linha começa com um número, ele é a prioridade.
 async function rgArquivo(file){
   let t;if(/\.xlsx$/i.test(file.name)){let um=true;t=await xlsxToTSV(await file.arrayBuffer(),()=>{const r=um;um=false;return r})}
   else{const b=await file.arrayBuffer();t=new TextDecoder().decode(b);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(b);if(/\.csv$/i.test(file.name)&&t.includes(";"))t=t.replace(/;/g,"\t")}
+  // Com uma coluna Tópico, agrupa por ela. Célula em branco repete o tópico de cima, como nas células mescladas.
+  const cru=t.replace(/[\r\ufeff]/g,"").split("\n").map(l=>l.split("\t").map(c=>c.replace(/^"|"$/g,"").trim())),cab=(cru[0]||[]).map(nrm),ct=cab.findIndex(c=>/^(topicos?|assuntos?|categorias?|temas?)$/.test(c)),cr=cab.findIndex(c=>/^(regras?|descricao)$/.test(c)),cp=cab.findIndex(c=>/^(n[ºo°]?|#|ordem|prioridade)$/.test(c));
+  if(ct>=0&&cr>=0){let u="";const g=new Map(),li=cru.slice(1).filter(l=>l[cr]).map(l=>({t:u=l[ct]||u,p:parseInt(l[cp]),x:l[cr]}));if(li.every(x=>x.p))li.sort((a,b)=>a.p-b.p);
+    for(const x of li)g.set(x.t,[...(g.get(x.t)||[]),x.x]);return [...g].sort((a,b)=>!!a[0]-!!b[0]).map(([k,v])=>(k?"# "+k+"\n":"")+v.join("\n")).join("\n")}
   let r=t.replace(/[\r\ufeff]/g,"").split("\n").map(l=>l.split("\t").map(c=>c.replace(/^"|"$/g,"").trim()).filter(Boolean)).filter(l=>l.length);
   if(r.length&&r[0].every(c=>/^(n[ºo°]?|#|ordem|prioridade|regras?|descricao|setor)$/.test(nrm(c))))r=r.slice(1);
   if(r.length&&r.every(l=>l.length>1&&/^\d+$/.test(l[0])))r=r.sort((a,b)=>a[0]-b[0]).map(l=>l.slice(1));
   return r.map(l=>l.join(" · ")).join("\n");
 }
+// Texto colado ou carregado: linha que começa com # ou termina em dois-pontos é título de tópico. Tira também a numeração "1.1", quando a lista toda usa.
+function rgLer(t){
+  const sub=/^\s*\d{1,2}\.\d{1,2}[.)]?\s+/,L=String(t).split("\n"),tem=L.filter(x=>sub.test(x)).length>1&&L.some(x=>/^\s*\d{1,2}\.1[.)]?\s/.test(x));
+  return L.map(x=>{const top=/^\s*#/.test(x)||/\S\s*:\s*$/.test(x),y=x.replace(/^\s*#+\s*/,"").replace(top?/\s*:\s*$/:/$^/,"");return{top,txt:ckLinhas(tem?y.replace(sub,""):y,top?80:300)[0]||""}}).filter(i=>i.txt);
+}
 function rgForm(setor){
   if(!ckPode()||!ckPronto())return;let l=rgDe(setor).map(i=>({...i}));const MAX=60;
-  openForm(`<form class="f"><h3>Regras · ${esc(setor)}</h3><p class="sub">A ordem é a prioridade: a 1 é a mais importante. Para mudar, use as setas ou troque o número.</p>
+  openForm(`<form class="f"><h3>Regras · ${esc(setor)}</h3><p class="sub">A ordem é a prioridade: a 1 é a mais importante. Para mudar, use as setas ou troque o número. A seta do tópico leva junto as regras dele.</p>
   <div id="rgL"></div>
-  <label>Colocar regras <small>uma por linha; pode colar a lista inteira</small><textarea id="rgNovo" rows="3"></textarea></label>
-  <div class="acts"><button type="button" class="btn sm" id="rgAdd">Colocar na lista</button><label class="btn sm rgarq">Carregar arquivo<input type="file" id="rgArq" accept=".xlsx,.csv,.txt" aria-label="Arquivo com as regras (Excel, CSV ou texto)"></label></div>${actions(false)}</form>`,
+  <label id="rgOndeL">Colocar no tópico<select id="rgOnde"></select></label>
+  <label>Colocar regras <small>uma por linha; pode colar a lista inteira. Linha que termina em dois-pontos (Higiene:) vira tópico</small><textarea id="rgNovo" rows="3"></textarea></label>
+  <div class="acts"><button type="button" class="btn sm" id="rgAdd">Colocar na lista</button><button type="button" class="btn sm" id="rgTop">+ Tópico</button><label class="btn sm rgarq">Carregar arquivo<input type="file" id="rgArq" accept=".xlsx,.csv,.txt" aria-label="Arquivo com as regras (Excel, CSV ou texto)"></label></div>${actions(false)}</form>`,
   ()=>{if(!junta($("#rgNovo").value))return false;l=l.map(i=>({...i,txt:i.txt.replace(/\s+/g," ").trim()})).filter(i=>i.txt);
-    put("ckmodelos",{id:rgId(setor),tipo:"regras",setor,itens:l,porId:me||"",em:new Date().toISOString()});toast(l.length?"Regras salvas: "+l.length:"Regras apagadas")});
-  const box=$("#rgL"),novo=$("#rgNovo");
-  const draw=()=>{box.innerHTML=l.map((i,k)=>`<div class="rge" data-k="${k}"><input inputmode="numeric" value="${k+1}" aria-label="Prioridade da regra ${k+1}"><textarea rows="1" maxlength="300" aria-label="Regra ${k+1}">${esc(i.txt)}</textarea><span><button type="button" class="ib" data-m="-1" aria-label="Subir" ${k?"":"disabled"}>↑</button><button type="button" class="ib" data-m="1" aria-label="Descer" ${k<l.length-1?"":"disabled"}>↓</button></span><button type="button" class="ib" data-m="0" aria-label="Tirar a regra ${k+1}">×</button></div>`).join("");box.querySelectorAll("textarea").forEach(fitAg)};
+    put("ckmodelos",{id:rgId(setor),tipo:"regras",setor,itens:l,porId:me||"",em:new Date().toISOString()});const n=rgSo(l).length;toast(n?"Regras salvas: "+n:"Regras apagadas")});
+  const box=$("#rgL"),novo=$("#rgNovo"),onde=$("#rgOnde");
+  // Fim do bloco que começa na posição k (o título e as regras dele, ou as regras soltas do começo).
+  const fim=k=>{let e=k+1;while(e<l.length&&!l[e].top)e++;return e};
+  const draw=ult=>{const u=ult||onde.value,tp=l.filter(i=>i.top),ini=l.findIndex(i=>i.top);
+    box.innerHTML=rgNum(l).map((i,k)=>{const sobe=i.top?k>ini:k>0,desce=i.top?fim(k)<l.length:k<l.length-1,nm=i.top?"o tópico":"a regra "+i.n;
+      return `<div class="rge${i.top?" top":""}" data-k="${k}">${i.top?"":`<input inputmode="numeric" value="${i.n}" aria-label="Prioridade da regra ${i.n}">`}<textarea rows="1" maxlength="${i.top?80:300}" ${i.top?`placeholder="Nome do tópico" aria-label="Nome do tópico"`:`aria-label="Regra ${i.n}"`}>${esc(i.txt)}</textarea><span><button type="button" class="ib" data-m="-1" aria-label="Subir ${nm}" ${sobe?"":"disabled"}>↑</button><button type="button" class="ib" data-m="1" aria-label="Descer ${nm}" ${desce?"":"disabled"}>↓</button></span><button type="button" class="ib" data-m="0" aria-label="Tirar ${nm}">×</button></div>`}).join("");
+    box.querySelectorAll("textarea").forEach(fitAg);$("#rgOndeL").hidden=!tp.length;
+    onde.innerHTML=(ini?opt("","Sem tópico",""):"")+tp.map(i=>opt(i.id,i.txt||"Tópico sem nome","")).join("");onde.value=tp.some(i=>i.id===u)?u:tp.length?tp[tp.length-1].id:""};
   const move=(a,b)=>{b=Math.max(0,Math.min(l.length-1,b));l.splice(b,0,...l.splice(a,1));draw()};
-  function junta(t){const n=ckLinhas(t,300).filter(x=>!l.some(i=>i.txt===x));if(l.length+n.length>MAX){toast("São no máximo "+MAX+" regras por setor.");return false}l.push(...n.map(txt=>({id:uid(),txt})));return true}
-  box.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){l[+e.target.closest(".rge").dataset.k].txt=e.target.value;fitAg(e.target)}});
-  box.addEventListener("change",e=>{if(e.target.tagName!=="INPUT")return;const k=+e.target.closest(".rge").dataset.k,n=parseInt(e.target.value);if(n)move(k,n-1);else draw()});
+  // Troca o tópico inteiro de lugar com o vizinho.
+  const moveTop=(k,m)=>{if(m<0){let a=k-1;while(!l[a].top)a--;k=a}const b=fim(k),c=fim(b);l=[...l.slice(0,k),...l.slice(b,c),...l.slice(k,b),...l.slice(c)];draw()};
+  function junta(t){
+    const x=l.slice();let cur=onde.value;
+    for(const i of rgLer(t)){
+      if(i.top){const h=x.find(y=>y.top&&nrm(y.txt)===nrm(i.txt));if(h)cur=h.id;else{cur=uid();x.push({id:cur,top:true,txt:i.txt})}continue}
+      if(x.some(y=>!y.top&&y.txt===i.txt))continue;
+      let e=cur?x.findIndex(y=>y.id===cur)+1:0;while(e<x.length&&!x[e].top)e++;x.splice(e,0,{id:uid(),txt:i.txt})}
+    if(rgSo(x).length>MAX){toast("São no máximo "+MAX+" regras por setor.");return false}l=x;return true}
+  box.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){const i=l[+e.target.closest(".rge").dataset.k];i.txt=e.target.value;fitAg(e.target);if(i.top){const o=[...onde.options].find(o=>o.value===i.id);if(o)o.textContent=i.txt||"Tópico sem nome"}}});
+  box.addEventListener("change",e=>{if(e.target.tagName!=="INPUT")return;const k=+e.target.closest(".rge").dataset.k,q=l.map((i,p)=>i.top?-1:p).filter(p=>p>=0),n=parseInt(e.target.value);if(n)move(k,q[Math.max(1,Math.min(q.length,n))-1]);else draw()});
   // Enter no número ou no texto não pode salvar a janela sem querer.
   box.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
-  box.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(!b)return;const k=+b.closest(".rge").dataset.k,m=+b.dataset.m;if(m)move(k,k+m);else{l.splice(k,1);draw()}});
+  box.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(!b)return;const k=+b.closest(".rge").dataset.k,m=+b.dataset.m,i=l[k];
+    if(m){if(i.top)moveTop(k,m);else move(k,k+m)}else{l.splice(k,1);draw();if(i.top)toast("Tópico tirado. As regras dele continuam na lista.")}});
   $("#rgAdd").onclick=()=>{if(!novo.value.trim()){novo.focus();return}if(junta(novo.value)){novo.value="";draw()}};
-  $("#rgArq").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const a=l.length,t=await rgArquivo(f);if(!junta(t))return;draw();toast(l.length>a?"Regras carregadas: "+(l.length-a)+". Confira e salve.":"Não achei regras novas neste arquivo.")}catch(x){toast("Não consegui ler este arquivo. Copie as regras e cole na caixa.")}};
+  $("#rgTop").onclick=()=>{const id=uid();l.push({id,top:true,txt:""});draw(id);const t=box.querySelector(".rge:last-child textarea");t.focus();t.scrollIntoView({block:"center"})};
+  $("#rgArq").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const a=rgSo(l).length,t=await rgArquivo(f);if(!junta(t))return;draw();const n=rgSo(l).length-a;toast(n?"Regras carregadas: "+n+". Confira e salve.":"Não achei regras novas neste arquivo.")}catch(x){toast("Não consegui ler este arquivo. Copie as regras e cole na caixa.")}};
   draw();
 }
 
@@ -2080,8 +2109,12 @@ async function pdfNovo(titulo,sub){
 }
 async function pdfRegras(setor){
   const p=await pdfNovo("Regras · "+setor,"Em ordem de prioridade: a regra 1 é a mais importante.");
-  rgDe(setor).forEach((i,k)=>{const t=p.quebra(i.txt,p.W-38,12.5),h=Math.max(30,t.length*16+14);p.cabe(h);
-    p.d.setFillColor("#0b4da2");p.d.circle(p.L+11,p.y+15,11,"F");p.txt(String(k+1),p.L+11,p.y+19,{s:11.5,b:1,c:"#ffffff",a:"center"});
+  const alt=i=>Math.max(30,p.quebra(i.txt,p.W-38,12.5).length*16+14),l=rgNum(rgDe(setor));
+  l.forEach((i,k)=>{
+    // O título do tópico nunca fica sozinho no pé da folha.
+    if(i.top){const t=p.quebra(i.txt,p.W,14,1),h=t.length*18+18,x=l[k+1];p.cabe(h+(x&&!x.top?alt(x):0));t.forEach((v,j)=>p.txt([v],p.L,p.y+24+j*18,{s:14,b:1,c:"#0b4da2"}));p.y+=h;p.linha(p.y,"#0b4da2");p.y+=2;return}
+    const t=p.quebra(i.txt,p.W-38,12.5),h=alt(i);p.cabe(h);
+    p.d.setFillColor("#0b4da2");p.d.circle(p.L+11,p.y+15,11,"F");p.txt(String(i.n),p.L+11,p.y+19,{s:11.5,b:1,c:"#ffffff",a:"center"});
     t.forEach((x,j)=>p.txt([x],p.L+34,p.y+19+j*16,{s:12.5}));p.y+=h;p.linha(p.y);p.y+=2});
   return p.fim("regras-"+ckKey(setor));
 }
@@ -2146,7 +2179,7 @@ semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui 
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 ativ:["Como funciona",["Aqui fica tudo: o seu dia, hora a hora, e as atividades dos próximos dias. Segure o microfone azul do canto e fale o dia inteiro ou uma atividade só. Confira o que foi escrito e toque em Salvar.","No alto, escolha o que ver: Minhas, Minha equipe ou Para conferir. A lupa busca por atividade ou pessoa.","Cada faixa é um prazo: azul é hoje, verde-água é esta semana, roxo são as próximas semanas e vermelho é o que atrasou. Toque na faixa para abrir ou fechar. Na faixa de hoje, as setas mudam o dia.","5W2H, em laranja, é a melhoria da semana: o que fazer, por quê, onde, quem, quando, como e quanto custa. O chefe confere o Feito. O resto é o dia a dia, que só tem o ✓; o que o chefe passou também volta para ele conferir.","★ marca as 2 a 4 tarefas mais importantes do dia. Toque no nome de uma atividade para mudar a hora, o dia, convidar alguém ou excluir.","🔒 é pessoal: só você vê, nem o chefe, e fica fora do WhatsApp se você não incluir.","👥 convida um colega: ele recebe o convite no Meu dia, aceita ou recusa, e vê só essa atividade.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava."]],
 metas:["Como funcionam as metas",["Só a diretoria cria metas (à mão ou pela planilha do Excel). Meta não é editada: para mudar, exclui e lança de novo.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê os indicadores de todos os departamentos dela, e só dela.","O gerente lança a venda do dia por categoria no botão \"Lançar o dia\" de cada departamento (hoje ou ontem). A diretoria confere e corrige.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","A quebra é um número só por dia: o total, identificada mais não identificada.","Importar do Power BI: a diretoria escolhe o arquivo exportado e o app preenche venda, meta do dia e quebra. Pode repetir quando quiser: o dia que mudou é corrigido, nada duplica.","Toque numa categoria para ver o dia a dia."]],
-checklist:["Como funciona o checklist",["Quem confere vai até o setor e marca cada ponto: Faz, Não faz ou Não se aplica. Cada Faz vale um ponto; Não se aplica fica fora da conta.","O percentual é o total de acertos dividido pelos pontos conferidos. Verde a partir de 90%, amarelo de 70% a 89,9%, vermelho abaixo de 70%.","Dá para parar no meio e continuar depois no mesmo celular. O resultado só aparece para a loja quando a conferência termina.","Quem confere: a diretoria, o gerente geral e o coordenador da rede. Quem é da loja vê os resultados dela.","Regras dos setores: a lista fica em ordem de prioridade, a 1 é a mais importante. Todos leem; quem confere o checklist é quem altera.","PDF: dá para imprimir as regras, o checklist em branco (para marcar à caneta) e o checklist já feito."]],
+checklist:["Como funciona o checklist",["Quem confere vai até o setor e marca cada ponto: Faz, Não faz ou Não se aplica. Cada Faz vale um ponto; Não se aplica fica fora da conta.","O percentual é o total de acertos dividido pelos pontos conferidos. Verde a partir de 90%, amarelo de 70% a 89,9%, vermelho abaixo de 70%.","Dá para parar no meio e continuar depois no mesmo celular. O resultado só aparece para a loja quando a conferência termina.","Quem confere: a diretoria, o gerente geral e o coordenador da rede. Quem é da loja vê os resultados dela.","Regras dos setores: a lista fica em ordem de prioridade, a 1 é a mais importante, e pode ser dividida em tópicos. Todos leem; quem confere o checklist é quem altera.","PDF: dá para imprimir as regras, o checklist em branco (para marcar à caneta) e o checklist já feito."]],
 nota:["Como funciona a nota",["A nota vai de 0 a 100 e soma três partes: metas (o resultado em número), checklist (a qualidade) e tarefas. A diretoria muda o peso de cada uma em Metas.","Metas: a média dos indicadores com lançamento no mês, cada um até 100%. Passar da meta num não esconde a falta em outro.","Checklist: a média das conferências do mês. Checklist feito com pontos em rascunho ainda não conta.","Tarefas: das que venceram ou foram conferidas, quantas foram feitas no prazo, sem adiar, e conferidas pelo chefe. Ter mais tarefas não dá mais ponto. A que espera o chefe, ou foi aprovada sozinha, fica fora da conta.","Se ainda não há meta lançada ou checklist no mês, as outras partes valem proporcionalmente e a lista avisa o que falta.","Cada um vê as três partes só da própria loja ou setor. Das outras lojas aparece só a nota."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso no Meu dia.","A diretoria nunca trava."]]};
 const howBox=k=>{const h=HOW[k];return h?`<details class="howto"><summary>${esc(h[0])}</summary><ul>${h[1].map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""};
