@@ -217,11 +217,12 @@ details.pdep>summary{cursor:pointer;font-weight:600;padding:5px 0}.pgh{font-weig
 .ckl .meter{grid-column:1/-1;max-width:none;height:6px;border-radius:3px;margin:3px 0}.ckl small{color:var(--mut);font-size:12.5px}.ckl>b.flag{font-size:15px}.ckl>b.flag,.ckl small+small{justify-self:end}
 
 /* regras dos setores */
-.rgl{margin:8px 0}.rgl h3{margin:20px 0 0;padding-bottom:4px;font-size:15px;color:var(--brand-t);border-bottom:1px solid var(--brand-t);overflow-wrap:anywhere}.rgi{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;align-items:start}
-.rgi>b{width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}.rgi span{padding-top:2px;overflow-wrap:anywhere}
+.rgl{margin:4px 0}.rgl h3{margin:12px 0 0;padding-bottom:2px;font-size:13px;color:var(--brand-t);border-bottom:1px solid var(--brand-t);overflow-wrap:anywhere}.rgi{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.35;align-items:start}
+.rgi>b{width:19px;height:19px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:10.5px;display:grid;place-items:center}.rgi span{overflow-wrap:anywhere}
 .rgb{margin-top:14px;justify-content:flex-end}.rgs{border:0;background:none;padding:4px 0;text-align:left;cursor:pointer;min-height:40px}.rgs b{display:block;font-weight:600}
-.rge{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;gap:4px;align-items:start;padding:5px 0;border-bottom:1px solid var(--line)}.rge input{text-align:center;padding:6px 2px;font-weight:700}.rge textarea{resize:none;overflow:hidden;line-height:1.3}.rge>span{display:grid}.rge .ib{min-width:34px}.rge .ib:disabled{opacity:.25}
-.rge.top{grid-template-columns:minmax(0,1fr) auto auto;margin-top:10px;border-bottom-color:var(--brand-t)}.rge.top textarea{font-weight:700;color:var(--brand-t)}.rge.top>span{display:flex}
+.rge{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:2px 4px;align-items:center;padding:2px 0;border-bottom:1px solid var(--line)}.rge input,.rge textarea{min-height:32px;padding:4px 6px}.rge input{text-align:center;padding:4px 0;font-weight:700}.rge textarea{resize:none;overflow:hidden;line-height:1.25}.rge>span{display:flex}.rge .ib{min-width:29px;min-height:34px;padding:0}.rge .ib:disabled{opacity:.25}
+.rge.top{grid-template-columns:minmax(0,1fr) auto auto;margin-top:6px;border-bottom-color:var(--brand-t)}.rge.top textarea{font-weight:700;color:var(--brand-t)}
+/* 16px na janela de ajustar: abaixo disso o iPhone dá zoom ao tocar no campo */
 .rge input,.rge textarea,#rgNovo,#rgOnde{font-size:16px!important}
 .f label.rgarq{position:relative;display:inline-flex;color:var(--ink);font-size:13px;font-weight:600;overflow:hidden}.rgarq input{position:absolute;inset:0;opacity:0;cursor:pointer}.rgarq:focus-within{outline:2px solid var(--brand-t);outline-offset:2px}
 
