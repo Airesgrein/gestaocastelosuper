@@ -161,5 +161,8 @@
   // Nome, cargo e loja de todos, só para escolher quem convidar (função do banco em supabase/convites.sql).
   const directory = async () => { if (!sb) return []; const { data, error } = await sb.rpc("pessoas_convite"); if (error) throw error; return data || []; };
 
-  window.Backend = { auth, db, directory, sample, dict, users, configured };
+  // Minha liderança: tudo passa por funções do banco (supabase/lideranca.sql).
+  const lid = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; };
+
+  window.Backend = { auth, db, directory, lid, sample, dict, users, configured };
 })();

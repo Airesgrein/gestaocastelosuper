@@ -358,6 +358,7 @@ function vHome(){
   const day=dayItems(me,td),dayT=new Set(day.filter(x=>x.k==="t").map(x=>x.id));for(const x of g)if(x[1].startsWith("Minhas"))x[2]=x[2].filter(y=>!dayT.has(y.id));
   const agBox=`<section class="grp"><h2><span>Hoje</span><span>${dayCount(day)}</span></h2>${dayGroups(day)||`<p class="empty">Você ainda não planejou seu dia.</p>`}<p class="sub"><a href="#tarefas" data-godia>${day.length?"Abrir o dia":"Planejar o dia"}</a></p></section>`;
   return `<p class="hello">Olá, ${esc(String(P.name).split(" ")[0])}</p><p class="sub">${esc(LVN[P.role]||"")}${P.loja?" · "+esc(LJN(P.loja)):""} · ${D}, ${esc(fmt(td))}</p>
+  ${vLidHome()}
   ${vDash()}
   ${vDashTar(ap.length,tLate.length)}
   ${vNota()}`
@@ -2174,7 +2175,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-mic]");if(
   if(recState!=="idle"){const same=micSel===b.dataset.mic;dict.stop().catch(()=>{});if(same)return;setTimeout(()=>{micSel=b.dataset.mic;toggleRec();b.classList.add("on");b.textContent="■"},400);return}
   micSel=b.dataset.mic;toggleRec();b.classList.add("on");b.textContent="■"},true);
 
-function view(){let h=location.hash.slice(1);if(h==="agenda")h="tarefas";return ["semana","dia","avulsa","ranking"].includes(h)||NAV.some(n=>n[0]===h)?h:"meudia"}
+function view(){let h=location.hash.slice(1);if(h==="agenda")h="tarefas";return ["semana","dia","avulsa","ranking","lideranca"].includes(h)||NAV.some(n=>n[0]===h)?h:"meudia"}
 // 5W2H da semana e lista de tarefas ficam na mesma aba, com dois botões no topo.
 // Explicação curta de como cada parte funciona (abre e fecha).
 const HOW={
@@ -2201,7 +2202,7 @@ function render(){
   const tr=$("#trans");const draft=tr?tr.value:null;
   autoApprove();evAuto();const blk=blockedNow();
   const one=["semana","dia","avulsa","tarefas"].includes(v);
-  $("#main").innerHTML=blk&&!one?vBlock(blk):one?(blk?vBlockTop(blk):"")+vAtiv():v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="checklist"?vChecklist():v==="ranking"?vRank():v==="metas"?vGoals()+(verLojas(acc())?vMetas():"")+(["gerente","setor"].includes(acc().nivel)?"":vLojas()):v==="reunioes"?vMeets():v==="pessoas"?vPeople():"";
+  $("#main").innerHTML=blk&&!one?vBlock(blk):one?(blk?vBlockTop(blk):"")+vAtiv():v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="checklist"?vChecklist():v==="ranking"?vRank():v==="lideranca"?vLid():v==="metas"?vGoals()+(verLojas(acc())?vMetas():"")+(["gerente","setor"].includes(acc().nivel)?"":vLojas()):v==="reunioes"?vMeets():v==="pessoas"?vPeople():"";
   $("#bTask").hidden=!!blk||one||v==="reunioes";$("#bMeet").hidden=!!blk||v!=="reunioes";
   if(pf){const e=$(pf[0]);if(e){if(e.tagName!=="SELECT")e.value=pf[1];e.focus();try{e.setSelectionRange(pf[2],pf[3])}catch(x){}}}
   addMics($("#main"));fitAgs();fabDraw();notaPub();
@@ -2561,6 +2562,8 @@ if("serviceWorker" in navigator){
   }).catch(()=>{}));
 }
 
+const{vLid,vLidHome,lidLoad}=lidUI({B,S,esc,render,toast,dlg,dOpen,isSelf});
+
 /* entrada */
 const gate=$("#gate"),appEl=$("#app");
 let gMode="in";
@@ -2599,6 +2602,7 @@ async function enter(){
       if(!snap.metadata.fromCache){got[c]=1;GOT[c]=1;if(c==="people")markUse();agSplitOld();if(got.people&&got.meetings&&got.tasks&&got.agendas&&got.metas&&got.plans&&got.goals&&got.ausencias&&got.convites&&got.convresp){clearTimeout(timer);bar.hidden=true;maybeAlert()}}render()},
     ()=>{clearTimeout(timer);bar.hidden=false;bar.textContent=navigator.onLine?"Não foi possível ler os dados agora. Recarregue mais tarde.":"Sem internet: mostrando o que estava salvo neste celular."});
   for(const c of["people","meetings","tasks","agendas","agpes","metas","config","goals","plans","ausencias","uso","convites","convresp","ckmodelos","checklists"])sub(c);
+  lidLoad();
   // Só lê e mostra os relatórios se as regras de privacidade já estiverem no banco.
   B.auth.privateNotes().then(v=>{notasOk=v;if(v){sub("trocas");sub("relatorios");sub("evolucao");sub("conversas");render()}});
 }
