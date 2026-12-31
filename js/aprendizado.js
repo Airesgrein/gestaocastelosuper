@@ -1,6 +1,7 @@
 // Aprendizado: os testes pessoais do líder. As regras de quem vê o quê estão em supabase/aprendizado.sql.
 // O DISC é do Castelo: frases escritas para o dia a dia da loja, não copiadas de outro teste.
 // DISC_Q: 20 situações, cada uma com 4 frases. A letra diz o que a frase mede. A ordem das situações é a ordem das respostas no banco.
+const DISC_NO_AR = false; // fechado até o piloto: o cartão mostra "Em breve"
 const DISC_Q = [
   ["No começo do dia", { S: "Sigo a minha rotina com calma.", D: "Decido logo o que é mais urgente.", C: "Confiro como tudo ficou antes de começar.", I: "Cumprimento todo mundo e animo a equipe." }],
   ["Quando aparece um problema", { D: "Resolvo na hora.", C: "Procuro a causa antes de agir.", I: "Chamo as pessoas para achar uma saída.", S: "Mantenho a calma e ajudo quem precisa." }],
@@ -70,8 +71,8 @@ window.aprUI = ({ B, esc, render, toast, dlg, eu }) => {
     v20: { nome: "V20", n: 7, freq: "uma vez por ano", tempo: "7 partes, uns 40 minutos. Dá para parar e continuar depois neste celular", oque: "Como você quer que esteja a sua vida daqui a 20 anos: os seus sonhos e as metas dos 3 primeiros anos." },
   };
   const data = s => s.split("-").reverse().join("/");
-  const noAr = () => !!A.meu;
-  const feito = t => A.meu?.[t];
+  const noAr = t => !!A.meu && (t !== "disc" || DISC_NO_AR);
+  const feito = t => noAr(t) ? A.meu[t] : null;
 
   // Sem o aprendizado.sql no banco, A.meu fica vazio e os testes aparecem como "Em breve".
   async function load() { try { const [m, t] = await Promise.all([B.lid("apr_meu"), B.lid("apr_equipe")]); A.meu = m || {}; A.team = t || {} } catch (e) {} }
@@ -147,7 +148,7 @@ window.aprUI = ({ B, esc, render, toast, dlg, eu }) => {
   const pronto = () => A.t === "v20" ? A.i < 6 || !!v20Tem(A.r) : A.i >= A.r.length || (A.t === "roda" ? !!A.r[A.i] : /^[DISC]{2}$/.test(A.r[A.i] || ""));
   function vTeste(t) {
     const T = TESTE[t], f = feito(t);
-    if (!noAr()) return `<p class="empty">Este teste ainda não está pronto.</p>`;
+    if (!noAr(t)) return `<p class="empty">Este teste ainda não está pronto.</p>`;
     if (A.t === t && A.r) return `<div class="rp"><i style="width:${Math.min(A.i, T.n) / T.n * 100}%"></i></div><p class="sub">${A.i < T.n ? `${A.i + 1} de ${T.n}` : "Última parte"}</p>${{ disc: discQ, roda: rodaQ, v20: v20Q }[t]()}
       <div class="acts" style="margin-top:14px"><button type="button" class="btn" data-tst="${A.i ? "volta" : "para"}">${A.i ? "Voltar" : "Parar"}</button><button type="button" class="btn pri" data-tst="${A.i === ultimo() ? "salva" : "segue"}" ${A.busy ? "disabled" : ""}>${A.i === ultimo() ? "Ver meu resultado" : "Continuar"}</button></div>`;
     if (f && A.t !== t) return `<p class="sub">Feito em ${data(f.feito)}. ${f.refaz ? "Já dá para fazer de novo." : `Dá para fazer de novo a partir de ${data(f.volta)}.`}</p>${f.refaz ? `<button type="button" class="btn pri" data-tst="aviso" data-t="${t}" style="margin:8px 0">Fazer de novo</button>` : ""}
@@ -163,7 +164,7 @@ window.aprUI = ({ B, esc, render, toast, dlg, eu }) => {
   // Um resumo de uma linha para o cartão da tela inicial.
   const resumo = t => { const f = feito(t); return !f ? "" : t === "disc" ? discForte(pontos(f.respostas)) : t === "v20" ? "A sua visão de 20 anos" : f.respostas.area ? "Quer melhorar: " + RODA[f.respostas.area - 1][0] : "Feito" };
   // O que o chefe vê de uma pessoa. Quem não fez não aparece como falta.
-  const vDe = pid => { const x = A.team[pid] || {}; return (x.disc ? `<h3 class="ldn">DISC</h3><p class="sub">Feito em ${data(x.disc.feito)}</p>` + discRes(x.disc.pontos) : "") + (x.roda ? `<h3 class="ldn">Roda da vida</h3><p class="sub">Feita em ${data(x.roda.feito)}</p>` + rodaRes(x.roda, true) : "") + (x.v20 ? `<h3 class="ldn">V20</h3><p class="sub">Feito em ${data(x.v20.feito)}</p>` + v20Res(x.v20, true) : "") };
+  const vDe = pid => { const x = A.team[pid] || {}; return (DISC_NO_AR && x.disc ? `<h3 class="ldn">DISC</h3><p class="sub">Feito em ${data(x.disc.feito)}</p>` + discRes(x.disc.pontos) : "") + (x.roda ? `<h3 class="ldn">Roda da vida</h3><p class="sub">Feita em ${data(x.roda.feito)}</p>` + rodaRes(x.roda, true) : "") + (x.v20 ? `<h3 class="ldn">V20</h3><p class="sub">Feito em ${data(x.v20.feito)}</p>` + v20Res(x.v20, true) : "") };
 
   async function salva() {
     const t = A.t, min = t === "roda" && A.r.indexOf(Math.min(...A.r)) + 1;
