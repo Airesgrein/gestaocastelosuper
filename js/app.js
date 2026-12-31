@@ -473,20 +473,35 @@ function vMeets(){
   if(openMeet&&S.meetings[openMeet])return vMeet(S.meetings[openMeet]);
   const ms=Object.values(S.meetings).sort((a,b)=>b.date.localeCompare(a.date)),top=vRelatorio()+vEvolucao()+vEvTeam(); // o relatório da semana é para a reunião dos líderes
   if(!ms.length)return top+`<p class="empty">Nenhuma reunião registrada. Toque em "Nova reunião" para anotar as decisões, gravar a ata e ver, na próxima, o que foi feito.</p>`;
-  return top+ms.map(m=>{const t=Object.values(S.tasks).filter(x=>x.meetingId===m.id),d=t.filter(x=>x.status==="concluida").length,l=t.filter(isLate).length,pct=t.length?Math.round(d/t.length*100):0;
+  return top+vTipos(ms)+ms.map(m=>{const t=Object.values(S.tasks).filter(x=>x.meetingId===m.id),d=t.filter(x=>x.status==="concluida").length,l=t.filter(isLate).length,pct=t.length?Math.round(d/t.length*100):0;
     return `<div class="card">${dayCell(m.date)}<div><button class="tt" data-meet="${esc(m.id)}">${esc(m.title)}</button>
-    <div class="meta">${m.loja?`<span class="tag">${esc(LJN(m.loja))}</span>`:""}<span>Conduzida por ${esc(pName(m.leaderId))}</span><span>${t.length} tarefa${t.length===1?"":"s"}, ${d} concluída${d===1?"":"s"}</span>${l?`<span class="flag r">${l} atrasada${l===1?"":"s"}</span>`:""}</div>
+    <div class="meta">${mtNome(m)?`<span class="tag mtp">${esc(mtNome(m))}</span>`:""}${m.loja?`<span class="tag">${esc(LJN(m.loja))}</span>`:""}<span>Conduzida por ${esc(pName(m.leaderId))}</span><span>${t.length} tarefa${t.length===1?"":"s"}, ${d} concluída${d===1?"":"s"}</span>${l?`<span class="flag r">${l} atrasada${l===1?"":"s"}</span>`:""}</div>
     <div class="bar"><i style="width:${pct}%"></i></div></div><div class="st"><button class="btn sm" data-meet="${esc(m.id)}">Abrir</button></div></div>`}).join("");
 }
 /* o que ficou combinado: a reunião abre mostrando a anterior, e cada decisão vira atividade do responsável */
 // Reunião anterior: a escolhida em Editar reunião ("antId"; "-" é nenhuma). Sem escolha, a última da mesma loja com o mesmo assunto (sem contar datas e números)
 // ou, se o assunto mudou, com quem conduz igual e pelo menos metade dos mesmos participantes.
+// Conversa de 1x1 ou de correção só continua outra do mesmo tipo e com as mesmas pessoas, para não mostrar a um o que foi combinado com outro.
+const MT=[["1x1","1x1 · feedback","1x1"],["resar","RESAR","RESAR"],["remar","REMAR","REMAR"],["correcao","Correção","Correção"],["outra","Outra","Outra"]];
+const mtNome=m=>MT.find(x=>x[0]===m.tipo)?.[1]||"";
+const mtPriv=m=>m.tipo==="1x1"||m.tipo==="correcao";
+const mtGente=m=>[...new Set([m.leaderId,...(m.participants||[])].filter(Boolean))];
+const mtCombina=(m,x)=>mtPriv(m)||mtPriv(x)?m.tipo===x.tipo&&mtGente(m).sort().join()===mtGente(x).sort().join():!m.tipo||!x.tipo||m.tipo===x.tipo;
+// Quais tipos cada um que conduz usou nos últimos 30 dias, entre as reuniões que a pessoa pode ver.
+function vTipos(ms){
+  const td=today(),l=ms.filter(m=>m.date<=td&&m.date>=addDays(td,-29));if(!l.length)return"";
+  const by={};for(const m of l){const k=m.leaderId||"",c=by[k]=by[k]||{n:0};c.n++;const t=mtNome(m)?m.tipo:"-";c[t]=(c[t]||0)+1}
+  const cs=[...MT.map(x=>[x[0],x[2]]),...(l.some(m=>!mtNome(m))?[["-","Sem tipo"]]:[])].filter(([k])=>k!=="outra"||l.some(m=>m.tipo==="outra"));
+  return `<details class="fd" data-dk="mtipos" ${dOpen("mtipos",false)?"open":""}><summary><b>Tipos de reunião usados</b><span class="sub">últimos 30 dias</span></summary>
+  <div class="mtt"><table class="lt"><thead><tr><th>Quem conduz</th>${cs.map(c=>`<th class="n">${c[1]}</th>`).join("")}</tr></thead><tbody>${Object.entries(by).sort((a,b)=>b[1].n-a[1].n||String(pName(a[0])).localeCompare(String(pName(b[0])),"pt")).map(([k,c])=>`<tr><td><b>${esc(k?pName(k):"Não informado")}</b></td>${cs.map(([t])=>`<td class="n">${c[t]||"–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+}
 const mtKey=s=>nrm(s).replace(/[^a-z]+/g," ").trim();
 const mtBefore=(a,b)=>a.id!==b.id&&(a.date<b.date||a.date===b.date&&(a.createdAt||"")<(b.createdAt||""));
 const mtAntes=m=>Object.values(S.meetings).filter(x=>mtBefore(x,m)).sort((a,b)=>mtBefore(a,b)?1:-1);
 function mtPrev(m){
   if(m.antId==="-")return null;if(m.antId&&S.meetings[m.antId]&&m.antId!==m.id)return S.meetings[m.antId];
-  const l=mtAntes(m).filter(x=>(x.loja||"")===(m.loja||"")),k=mtKey(m.title),P=m.participants||[];
+  const l=mtAntes(m).filter(x=>(x.loja||"")===(m.loja||"")&&mtCombina(m,x)),k=mtKey(m.title),P=m.participants||[];
+  if(mtPriv(m))return l[0]||null;
   return (k&&l.find(x=>mtKey(x.title)===k))||l.find(x=>{const q=x.participants||[];return m.leaderId&&x.leaderId===m.leaderId&&P.length&&q.length&&P.filter(p=>q.includes(p)).length*2>=Math.max(P.length,q.length)})||null;
 }
 const mtTasks=id=>Object.values(S.tasks).filter(t=>t.meetingId===id&&t.status!=="excluida").sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999"));
@@ -527,8 +542,8 @@ function dcSave(){
 function vMeet(m){
   const t=mtTasks(m.id);
   return `<button class="back" data-meet="">← Todas as reuniões</button>
-  <div class="mt">${dayCell(m.date)}<h2>${esc(m.title)}</h2><div class="meta">${m.loja?`<span class="tag">${esc(LJN(m.loja))}</span>`:""}<span>Conduzida por ${esc(pName(m.leaderId))}</span>${(m.participants||[]).length?`<span>Participantes: ${esc(m.participants.map(pName).join(", "))}</span>`:""}</div>
-  <div class="acts" style="margin-top:10px"><button class="btn sm" data-emeet="${esc(m.id)}">Editar reunião</button><button class="btn sm" data-addt="${esc(m.id)}">+ Atividade completa</button></div></div>
+  <div class="mt">${dayCell(m.date)}<h2>${esc(m.title)}</h2><div class="meta">${mtNome(m)?`<span class="tag mtp">${esc(mtNome(m))}</span>`:""}${m.loja?`<span class="tag">${esc(LJN(m.loja))}</span>`:""}<span>Conduzida por ${esc(pName(m.leaderId))}</span>${(m.participants||[]).length?`<span>Participantes: ${esc(m.participants.map(pName).join(", "))}</span>`:""}</div>
+  <div class="acts" style="margin-top:10px"><button class="btn sm" data-emeet="${esc(m.id)}">Editar reunião</button><button class="btn sm" data-pdfas="${esc(m.id)}">Imprimir folha de assinaturas</button><button class="btn sm" data-addt="${esc(m.id)}">+ Atividade completa</button></div></div>
   ${vCombinado(m)}${vDecidir(m,t)}
   <section class="panel"><h3>Gravação e ata</h3>${dict?"":noMic}
   <textarea id="trans" rows="7" placeholder="O que foi falado na reunião aparece aqui. Você também pode digitar ou colar.">${esc(m.transcript||"")}</textarea>
@@ -2282,6 +2297,18 @@ async function pdfChecklist(setor,x){
   else{p.cabe(92);p.y+=24;p.txt("Acertos: ______ de ______",p.L,p.y,{b:1});p.txt("Observações",p.L,p.y+=22,{c:"#5f6b7d"});for(let i=0;i<2;i++)p.linha(p.y+=22,"#93a0b6")}
   return p.fim("checklist-"+ckKey(setor)+(x?"-"+x.loja.toLowerCase()+"-"+x.data:""));
 }
+// Folha da reunião: os dados, o que ficou decidido e uma linha de assinatura para cada participante, com 3 em branco para quem chegou depois.
+async function pdfAssina(m){
+  const p=await pdfNovo("Lista de presença · "+m.title,[mtNome(m),dayName(m.date)+", "+fmt(m.date),m.loja?LJN(m.loja):"",m.leaderId?"conduzida por "+pName(m.leaderId):""].filter(Boolean).join(" · "));
+  const t=mtTasks(m.id),tit=n=>{p.cabe(60);p.y+=18;p.txt(n,p.L,p.y,{s:12,b:1,c:"#0b4da2"});p.y+=7;p.linha(p.y,"#0b4da2")};
+  if(t.length){tit("O que ficou decidido");for(const x of t){const q=p.quebra(x.what,p.W-190,10.5),h=q.length*13+9;p.cabe(h);q.forEach((v,j)=>p.txt([v],p.L,p.y+14+j*13,{s:10.5}));p.txt(p.quebra(pName(x.ownerId),105,9.5)[0]||"",p.L+p.W-180,p.y+14,{s:9.5,c:"#5f6b7d"});p.txt(okDate(x.due)?"até "+fmt(x.due):"",p.R,p.y+14,{s:9.5,c:"#5f6b7d",a:"right"});p.y+=h;p.linha(p.y)}}
+  tit("Assinaturas");
+  const cargo=id=>{const q=S.people[id]||RAW.people[id];return q?[q.titulo||LVN[q.role]||"",q.setor||""].filter(Boolean).join(", "):""},nome=id=>S.people[id]||RAW.people[id]?pName(id):"";
+  [...mtGente(m),"","",""].forEach((id,k)=>{p.cabe(38);p.txt(k+1+".",p.L+16,p.y+27,{s:10.5,b:1,c:"#0b4da2",a:"right"});
+    const n=nome(id);if(n){p.txt(p.quebra(n,205,11,1)[0],p.L+23,p.y+20,{b:1});p.txt(p.quebra(cargo(id),205,9)[0]||"",p.L+23,p.y+32,{s:9,c:"#5f6b7d"})}else{p.d.setDrawColor("#93a0b6");p.d.setLineWidth(.7);p.d.line(p.L+23,p.y+30,p.L+225,p.y+30)}
+    p.d.setDrawColor("#5f6b7d");p.d.setLineWidth(.7);p.d.line(p.L+245,p.y+30,p.R,p.y+30);p.y+=38});
+  return p.fim("assinaturas-"+m.date);
+}
 async function pdfAbre(faz,b){
   const n=b.textContent;b.disabled=true;b.textContent="Montando…";let f;
   try{f=await faz()}catch(e){toast(navigator.onLine?"Não foi possível montar o PDF. Tente de novo.":"Sem internet: o primeiro PDF precisa dela.");return}finally{b.disabled=false;b.textContent=n}
@@ -2296,6 +2323,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("#main button");i
   if(d.ckaba!==undefined){CK.aba=d.ckaba;CK.rg="";render()}
   else if(d.rgver!==undefined){CK.rg=d.rgver;render();scrollTo(0,0)}
   else if(d.rgmod)rgForm(d.rgmod);
+  else if(d.pdfas){const m=S.meetings[d.pdfas];if(m)pdfAbre(()=>pdfAssina(m),b)}
   else if(d.pdfrg)pdfAbre(()=>pdfRegras(d.pdfrg),b);
   else if(d.pdfck)pdfAbre(()=>pdfChecklist(d.pdfck),b);
   else if(d.pdfver){const x=S.checklists[d.pdfver];if(x)pdfAbre(()=>pdfChecklist(x.setor,x),b)}});
@@ -2411,6 +2439,7 @@ function taskForm(id,preMeet){
 function meetForm(id){
   const m=S.meetings[id]||{title:"",date:today(),loja:S.people[me]?.loja||"",leaderId:me,participants:[]};
   openForm(`<form class="f"><h3>${id?"Editar reunião":"Nova reunião"}</h3>
+  <label>Tipo de reunião<select name="tipo" required>${opt("","Escolha…",m.tipo||"")}${MT.map(x=>opt(x[0],x[1],m.tipo)).join("")}</select></label>
   <label>Assunto<input name="title" required maxlength="160" value="${esc(m.title)}" placeholder="Ex.: Reunião semanal de gerentes"></label>
   <div class="two"><label>Data<input type="date" name="date" required value="${esc(m.date)}"></label><label>Loja<select name="loja">${opt("","—",m.loja)}${LOJAS.map(l=>opt(l,LJN(l),m.loja)).join("")}</select></label></div>
   <label>Quem conduz<select name="leaderId">${opt("","—",m.leaderId)}${foraOpt(m.leaderId)}${people().map(p=>opt(p.id,pLabel(p),m.leaderId)).join("")}</select></label>
@@ -2418,7 +2447,7 @@ function meetForm(id){
   <label>Participantes</label><div class="parts">${people().map(p=>`<label><input type="checkbox" name="part" value="${esc(p.id)}" ${(m.participants||[]).includes(p.id)?"checked":""}>${esc(p.name)}</label>`).join("")||`<span class="sub">Nenhuma pessoa cadastrada.</span>`}</div>
   ${actions(!!id)}</form>`,
   // Quem a pessoa não vê na lista ("fora") continua participando.
-  d=>{const nid=id||uid(),fora=(m.participants||[]).filter(p=>!S.people[p]);put("meetings",{...m,id:nid,title:d.title.trim(),date:d.date,loja:d.loja,leaderId:d.leaderId,antId:d.antId||"",participants:[...d._parts,...fora],createdAt:m.createdAt||(id?"":new Date().toISOString()),createdBy:id?m.createdBy||"":me});if(!id){openMeet=nid;sugg=[];location.hash="reunioes"}render();toast("Reunião salva")},
+  d=>{const nid=id||uid(),fora=(m.participants||[]).filter(p=>!S.people[p]);put("meetings",{...m,id:nid,tipo:d.tipo,title:d.title.trim(),date:d.date,loja:d.loja,leaderId:d.leaderId,antId:d.antId||"",participants:[...d._parts,...fora],createdAt:m.createdAt||(id?"":new Date().toISOString()),createdBy:id?m.createdBy||"":me});if(!id){openMeet=nid;sugg=[];location.hash="reunioes"}render();toast("Reunião salva")},
   ()=>{del("meetings",id);openMeet=null;toast("Reunião excluída. As tarefas continuam na lista.")});
 }
 function personForm(id){

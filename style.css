@@ -320,3 +320,4 @@ details.dep>summary{grid-template-columns:minmax(0,1fr)}.day span{font-size:10.5
 .comb h3{align-items:center}.dcf .two small{display:inline}.comb{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.comb>.sub{margin:0}.cbn{margin:6px 0 4px;font-size:15px}.cbn .r{color:var(--red)}
 .cbh{font-size:12.5px;font-weight:700;margin:12px 0 0;color:var(--mut)}
 .dcf{display:grid;gap:8px;margin:6px 0 10px}.dcf .two label{display:block;font-size:13px}.dcf .two input{width:100%;margin-top:3px}
+.tag.mtp{color:var(--blue);font-weight:600}.mtt{overflow-x:auto}
