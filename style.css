@@ -321,3 +321,4 @@ details.dep>summary{grid-template-columns:minmax(0,1fr)}.day span{font-size:10.5
 .cbh{font-size:12.5px;font-weight:700;margin:12px 0 0;color:var(--mut)}
 .dcf{display:grid;gap:8px;margin:6px 0 10px}.dcf .two label{display:block;font-size:13px}.dcf .two input{width:100%;margin-top:3px}
 .tag.mtp{color:var(--blue);font-weight:600}.mtt{overflow-x:auto}
+.rst{font-size:14px;font-weight:700;margin:10px 0 2px;color:var(--navy)}.rsl{margin:0;padding-left:18px}.rsl li{margin:2px 0}.rsd{margin:8px 0 0}.rsd>summary{cursor:pointer;color:var(--blue);font-weight:600;min-height:32px;line-height:32px}
