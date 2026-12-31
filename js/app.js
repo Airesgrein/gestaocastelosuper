@@ -224,25 +224,21 @@ function vDash(mo){
   const bd=dd.length?`<div class="acts" style="margin-top:12px"><button type="button" class="btn sm ok" data-dia="${esc(a.loja+"|"+(dd.length===1?dd[0]:""))}">Lançar a venda de ${dp===addDays(today(),-1)?"ontem":esc(SEM[pd(dp).getDay()]+", "+shortDay(dp))}${dd.length>1?` (${dd.length} setores)`:""}</button></div>`:"";
   return `<section class="blk dash">${DASH.map(([t,n])=>dashBar(t,loja,mo,n)).join("")}${bd}</section>`;
 }
-// Tarefas: as minhas (atrasadas, hoje e próximas) e as da equipe, por pessoa. Quem acompanha mais de uma loja vê a equipe por loja.
+// Tarefas: só os totais, meus e da equipe (diretoria, 31/12/2026). Tocar no número abre a lista em Atividades.
 function vTarefas(){
-  const td=today(),t=Object.values(S.tasks),fd=(k,n,c,html,def)=>`<details class="fd line" data-dk="res|${esc(k)}" ${dOpen("res|"+k,def)?"open":""}><summary><b>${n}</b><span class="sub">${c}</span></summary>${html}</details>`;
-  const cont=l=>l.filter(x=>x[0]).map(([n,s,p,r])=>`<span ${r?`class="flag r"`:""}>${n} ${n===1?s:p}</span>`).join(" · "),h3=(x,l)=>l?`<h3>${x}</h3>${l}`:"";
-  const mine=t.filter(x=>x.ownerId===me&&act(x)).sort(byHora),late=mine.filter(isLate),li=new Set(late.map(x=>x.id)),day=dayItems(me,td).filter(x=>!(x.k==="t"&&li.has(x.id))),di=new Set(day.map(x=>x.k+x.id)),hj=day.filter(x=>!x.done&&!x.inf).length;
-  const prox=[...mine.filter(x=>!li.has(x.id)&&!di.has("t"+x.id)).map(x=>({due:x.due||"9999",hora:x.hora,h:taskRow(x)})),...agNext(me).filter(x=>x.due>td).map(x=>({due:x.due,hora:x.hora,h:agNextRow(x)})),...cvAccepted().filter(c=>c.due>td&&!cvDone(c)).map(c=>({due:c.due,hora:c.hora,h:cvRow(c,"com "+esc(cvNome(c,"de")),"")}))].sort(byHora);
-  let h=fd("minhas","Minhas",cont([[late.length,"atrasada","atrasadas",1],[hj,"hoje","hoje"],[prox.length,"próxima","próximas"]])||"tudo em dia",
-    `<div class="bb">${h3("Atrasadas",late.map(x=>taskRow(x)).join(""))}${h3("Hoje",dayGroups(day))}${prox.length?fd("prox","Próximas",prox.length,prox.map(x=>x.h).join(""),false):""}${late.length||day.length||prox.length?"":`<p class="empty">Nenhuma tarefa aberta.</p>`}</div>`,true);
-  const eq=[...teamOf(me)].filter(i=>i!==me&&S.people[i]);
-  if(eq.length){
-    const ap=t.filter(x=>x.status==="aguardando"&&canApprove(x)).sort(byHora),ids=new Set(eq),by={};for(const x of t)if(ids.has(x.ownerId)&&act(x))(by[x.ownerId]=by[x.ownerId]||[]).push(x);
-    const nl=l=>l.filter(isLate).length,c=l=>cont([[nl(l),"atrasada","atrasadas",1],[l.length-nl(l),"aberta","abertas"]]),ord=(a,b)=>nl(b[1])-nl(a[1])||b[1].length-a[1].length;
-    const pes=l=>l.sort(ord).map(([p,x])=>fd("p|"+p,esc(pName(p)),c(x),x.sort(byHora).map(y=>taskRow(y,"d")).join(""),false)).join("");
-    const pl=Object.entries(by),lj={};for(const x of pl){const l=S.people[x[0]].loja||"Rede";(lj[l]=lj[l]||[]).push(x)}const lk=Object.keys(lj).sort((a,b)=>LOJAS.indexOf(a)-LOJAS.indexOf(b));
-    const tot=pl.flatMap(x=>x[1]);
-    h+=fd("equipe","Minha equipe",cont([[ap.length,"para conferir","para conferir"],[nl(tot),"atrasada","atrasadas",1],[tot.length-nl(tot),"aberta","abertas"]])||"tudo em dia",
-      `<div class="bb">${h3("Para eu conferir",ap.map(x=>taskRow(x)).join(""))}${lk.length>1?lk.map(l=>fd("l|"+l,esc(LJN(l)),c(lj[l].flatMap(x=>x[1])),`<div class="dbk">${pes(lj[l])}</div>`,false)).join(""):pes(pl)}${ap.length||pl.length?"":`<p class="empty">A equipe não tem tarefa aberta.</p>`}</div>`,false);
-  }
-  return `<section class="blk"><div class="dbh"><h2>Minhas tarefas</h2><a href="#tarefas" data-godia>Abrir Atividades</a></div>${h}</section>`;
+  const mes=today().slice(0,7),t=Object.values(S.tasks),eq=new Set([...teamOf(me)].filter(i=>i!==me&&S.people[i]));
+  const lin=(sc,tit,l)=>{
+    const ab=l.filter(act),at=ab.filter(isLate).length,ok=l.filter(x=>mtFeita(x)&&String(x.requestedAt||x.doneAt||"").startsWith(mes)).length,n=[["feitas",ok,ok===1?"feita no mês":"feitas no mês"],["abertas",ab.length-at,"em aberto"],["atras",at,at===1?"atrasada":"atrasadas"]];
+    return `<p class="sub">${tit}</p><div class="tts">${n.map(([k,v,r])=>`<button type="button" class="stat ${k==="atras"&&v?"late":""}" data-totais="${sc}|${k}" aria-label="${esc(`${tit}: ${v} ${r}. Abrir a lista`)}"><b>${v}</b><span>${r}</span></button>`).join("")}</div>`;
+  };
+  return `<section class="blk"><div class="dbh"><h2>Minhas tarefas</h2></div>${lin("minhas","Minhas",t.filter(x=>x.ownerId===me))}${eq.size?lin("equipe","Minha equipe",t.filter(x=>eq.has(x.ownerId))):""}</section>`;
+}
+function totaisAbre(v){
+  const [sc,k]=v.split("|"),ab=b=>DOPEN[me+"|b|"+b]=true;goDia();Object.assign(F,{scope:sc,q:"",loja:"",setor:"",done:k==="feitas"});
+  if(k==="feitas"){ab("espera");ab("feitas")}else if(k==="atras")ab(sc+"|atras");else for(const b of["hoje","semana","prox"])ab(sc+"|"+b);
+  location.hash="tarefas";render();
+  const alvo={feitas:['[data-dk="b|espera"]','[data-dk="b|feitas"]'],atras:["#b-atras"],abertas:["#b-hoje","#b-semana"]}[k].map(x=>document.querySelector("#atList "+x)).find(Boolean);
+  if(alvo)alvo.scrollIntoView({block:"start"});else scrollTo(0,0);
 }
 /* nota de 0 a 100 e ranking: metas (número), checklist (qualidade) e tarefas (feitas no prazo e conferidas pelo chefe) */
 // Quem é da loja não recebe os dados das outras. Por isso o app de quem vê tudo (diretoria e gerente geral) calcula e grava só as notas
@@ -656,12 +652,6 @@ function dayRow(x){
   return `<div class="ag ${x.pes?"k-pes":""} ${x.key?"key":""} ${x.done?"ok":""}"><b>${esc(x.hora||"")}</b><button type="button" class="agt" ${o}><span>${esc(x.txt)}</span>${x.k==="ag"&&x.pes?` <span class="lk" role="img" aria-label="Pessoal: só você vê">🔒</span>`:""}${n?`<small class="agcom">${esc(n)}</small>`:""}</button>
   <div class="agb">${mv?`<button type="button" class="ib" data-${x.k==="t"?"tkey":"akey"}="${id}" aria-pressed="${!!x.key}" title="Tarefa do dia" aria-label="Tarefa do dia">★</button>`:""}${mv||x.k==="cv"?`<button type="button" class="ib ck" ${ck}="${id}" aria-pressed="${!!x.done}" aria-label="Feita">✓</button>`:""}</div></div>`;
 }
-// Diárias de hoje em diante, ainda não feitas, para as próximas da página Resultados.
-function agNext(pid){
-  const ds=new Set([...Object.keys(S.agendas),...Object.keys(S.agpes)].filter(k=>k.slice(0,-11)===pid).map(k=>k.slice(-10)).filter(d=>okDate(d)&&d>=today()));
-  return [...ds].flatMap(d=>agSee(agGet(pid,d).items,pid).filter(i=>!i.done).map(i=>({...i,ag:true,pid,due:d,status:"afazer"})));
-}
-const agNextRow=(x,modo)=>`<div class="trow ${isPes(x)?"k-pes":""} ${x.done?"ok":""}" data-agn="${esc(x.id)}" data-agnp="${esc(x.pid)}" data-agnd="${esc(x.due)}" role="button" tabindex="0"><span class="td">${quando(x,modo)}</span><span class="tx"><span>${esc(x.txt)}</span></span><span class="sub">${isPes(x)?"🔒 ":""}${x.done?"✓ Feita":""}</span></div>`;
 // A faixa Hoje da própria pessoa: as setas passam para outros dias, para planejar amanhã ou rever ontem.
 function vDay(){
   const can=agCan(me),dt=AG.date,td=today(),l=dayItems(me,dt),nk=l.filter(x=>x.key).length,tr=agOwn(me)?String(agGet(me,dt).transcript||"").trim():"",nm=dt===td?"Hoje":dt===addDays(td,1)?"Amanhã":dt===addDays(td,-1)?"Ontem":cap(dayName(dt));
@@ -2687,7 +2677,8 @@ $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.s
   for(const c in S)for(const x of Object.values(S[c]))if(x.sample)del(c,x.id);if(me&&!S.people[me])me="";b.textContent="Apagar exemplos";delete b.dataset.sure;toast("Exemplos apagados")};
 const main=$("#main");
 main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
-  if(e.target.closest("[data-godia]"))goDia();const an=e.target.closest("[data-agn]");if(an){agForm(an.dataset.agnp,an.dataset.agnd,an.dataset.agn);return}
+  const tt=e.target.closest("[data-totais]");if(tt){totaisAbre(tt.dataset.totais);return}
+  
   const gp=e.target.closest("[data-goplan]");if(gp){e.preventDefault();PL.pid=me;PL.week=gp.dataset.goplan;goDia();if(!AT.rows.length)AT.rows.push(atRow({tipo:"5w2h",ownerId:me,due:wkDays(gp.dataset.goplan).find(d=>d>=today())||""}));location.hash="tarefas";render();scrollTo(0,0);return}
   const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});toList=true;location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const cvo=!e.target.closest("button,a")&&e.target.closest("[data-cv]");if(cvo){cvView(cvo.dataset.cv);return}const tv=e.target.closest("[data-tv]");if(tv){taskView(tv.dataset.tv);return}const po=e.target.closest("[data-plopen]");if(po){planSaveNow(true);PL.open=po.dataset.plopen;render();$("#plOpen")?.scrollIntoView({block:"start"});return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if(d.edit)taskForm(d.edit);else if(d.scope){Object.assign(F,{scope:d.scope,who:"",team:true});render();scrollTo(0,0)}
