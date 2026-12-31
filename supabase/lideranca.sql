@@ -1,9 +1,11 @@
 -- Minha liderança: autoavaliação do líder nas 10 CCs e questionário anônimo da equipe sobre os 21 princípios.
 -- Rode uma vez no SQL Editor do Supabase (pode repetir sem problema, não apaga respostas). Sem este arquivo o app não mostra a novidade.
---   lid_auto:      a autoavaliação e o ponto que o líder escolheu trabalhar. Só ele lê.
+--   lid_auto:      a autoavaliação. Leem o próprio líder, o chefe direto dele e a diretoria.
+--   lid_foco:      o ponto que o líder escolheu trabalhar. Só ele lê.
 --   lid_link:      o código do link e do QR code de cada líder.
 --   lid_respostas: as notas da equipe, sem nome, sem usuário e sem horário. Ninguém lê pelo app:
 --                  o líder, o chefe direto dele e a diretoria recebem só a cor de cada princípio.
+-- Quem respondeu a autoavaliação antiga, de 10 frases, faz a nova no lugar dela.
 -- As tabelas ficam fechadas; o app só passa pelas funções abaixo.
 begin;
 
@@ -56,6 +58,7 @@ begin
   insert into lid_link values (eu, replace(gen_random_uuid()::text, '-', '')) on conflict do nothing;
   select max(periodo) into ant from lid_respostas where person_id = eu and periodo < per;
   return jsonb_build_object('lider', true, 'periodo', per,
+    'perguntas', 50, -- quantas frases a autoavaliação tem: 5 para cada CC, na ordem de LID_CC em js/lideranca.js
     'token', (select token from lid_link where person_id = eu),
     'foco', (select foco from lid_foco where person_id = eu),
     'auto', (select to_jsonb(notas) from lid_auto where person_id = eu and periodo = per),
@@ -64,13 +67,15 @@ begin
     'antes', ant, 'coresAntes', lid_cores(eu, ant));
 end $$;
 
--- O semáforo dos líderes que respondem direto a quem está logado; para a diretoria, o de todos. A autoavaliação não entra.
+-- O semáforo dos líderes que respondem direto a quem está logado; para a diretoria, o de todos.
+-- A autoavaliação vai junto só se for a nova, de 50 frases: a antiga foi respondida com o aviso de que só o líder veria.
 create or replace function public.lid_equipe() returns jsonb
 language sql stable security definer set search_path = public as $$
   with eu as (select (select id from docs where col = 'people' and lower(data ->> 'login') = my_login() order by id limit 1) as id,
     exists (select 1 from admins where lower(login) = my_login())
       or exists (select 1 from docs where col = 'people' and lower(data ->> 'login') = my_login() and data ->> 'role' = 'diretor') as dir)
-  select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'n', r.n, 'cores', lid_cores(d.id, lid_periodo())) order by d.data ->> 'name'), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'n', r.n, 'cores', lid_cores(d.id, lid_periodo()),
+    'auto', (select to_jsonb(notas) from lid_auto where person_id = d.id and periodo = lid_periodo() and cardinality(notas) = 50)) order by d.data ->> 'name'), '[]')
   from docs d cross join eu
   cross join lateral (select count(*) n from lid_respostas where person_id = d.id and periodo = lid_periodo()) r
   where d.col = 'people' and coalesce(d.data ->> 'role', 'colaborador') <> 'colaborador' and d.id is distinct from eu.id
@@ -81,7 +86,7 @@ create or replace function public.lid_salvar_auto(p_notas int[]) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare eu text := lid_eu();
 begin
-  if eu is null or not lid_notas_ok(p_notas, 10) then return false; end if;
+  if eu is null or not lid_notas_ok(p_notas, 50) then return false; end if;
   insert into lid_auto values (eu, lid_periodo(), p_notas) on conflict (person_id, periodo) do update set notas = excluded.notas;
   return true;
 end $$;
