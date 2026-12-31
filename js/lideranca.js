@@ -92,6 +92,7 @@ const lidTri = p => { const [a, t] = String(p).split("-T"); return ["", "janeiro
 
 // O app chama com o que a tela usa dele; responder.html só aproveita os textos acima.
 window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
+  const AP = aprUI({ B, esc, render, toast, dlg, eu: () => L.d?.token.slice(0, 6) });
   const NOME = { r: "Vermelho", y: "Amarelo", g: "Verde" }, L = { d: null, team: [], notas: null, open: "", busy: false, passo: 0 };
   const corNota = n => n >= 4 ? "g" : n >= 3 ? "y" : "r";
   const conta = c => ["r", "y", "g"].map(k => `<span class="ldc ${k}" title="${NOME[k]}">${c.filter(x => x === k).length}<span class="vh"> em ${NOME[k].toLowerCase()}</span></span>`).join("");
@@ -102,7 +103,7 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
   // Sem o lideranca.sql no banco, a função não existe, L.d fica vazio e nada aparece.
   async function load() {
     try { const [d, t] = await Promise.all([B.lid("lid_meu"), B.lid("lid_equipe")]); L.d = d; L.team = t || [] } catch (e) { return }
-    render();
+    await AP.load(); render();
   }
   const link = () => new URL("responder.html#" + L.d.token, location.href).href;
 
@@ -145,22 +146,33 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
     const j = grupo(L.notas, L.passo).findIndex(n => !n); if (j < 0) return false;
     toast("Falta responder uma frase."); document.querySelector(`[data-q="${L.passo * NQ + j}"]`)?.scrollIntoView({ block: "center" }); return true;
   }
-  const passo = n => { L.passo = n; render(); document.querySelector("#ldTopo")?.closest("section")?.scrollIntoView() };
+  const passo = n => { L.passo = n; render(); scrollTo(0, 0) };
+  // Aprendizado: a tela inicial tem um cartão por teste; cada um abre em #lideranca/<nome>, e o voltar do celular funciona.
+  const SEC = { equipe: "Avaliação de liderança", ccs: "10 CCs", disc: "Teste DISC", roda: "Roda da vida", v20: "V20" };
+  const sec = () => location.hash.split("/")[1] || "";
+  const vEquipe = d => `<p class="sub">A equipe responde 21 frases, sem se identificar. ${esc(lidTri(d.periodo))}. ${d.n ? pessoas(d.n) + "." : "O semáforo aparece na primeira resposta."}</p>${d.cores ? lista(d.cores, (i, c) => linha("p" + (i + 1), LID_PR[i], c)) : ""}
+    <button type="button" class="btn ${d.cores ? "" : "pri"}" data-lid="qr" style="margin-top:10px">Mostrar o QR code para a equipe</button>${d.coresAntes ? `<p class="sub">Em ${esc(lidTri(d.antes))}: ${conta(d.coresAntes)}</p>` : ""}`;
+  const coresCC = a => LID_CC.map((x, i) => corNota(media(grupo(a, i))));
+  function vCartoes() {
+    const d = L.d, a = minhasNotas(), card = (n, id, nome, sub, st, ok) => { const c = `<b class="n">${n}</b><span><b>${nome}</b><small>${sub}</small></span>${st ? `<em class="${ok ? "ok" : ""}">${st}</em>` : ""}`; return id ? `<a class="apc" href="#lideranca/${id}">${c}</a>` : `<div class="apc off">${c}</div>` };
+    const pes = (n, t) => { const f = AP.feito(t), T = AP.TESTE[t]; return !AP.noAr() ? card(n, "", T.nome, "Responde " + T.freq, "Em breve") : card(n, t, T.nome, f ? esc(AP.resumo(t)) : "Responde " + T.freq, f && !f.refaz ? "Feito" : f ? "Fazer de novo" : "Fazer", f && !f.refaz) };
+    return pes(1, "roda")
+      + card(2, "equipe", SEC.equipe, d.cores ? conta(d.cores) : "A sua equipe responde, a cada 3 meses", d.cores ? pessoasN(d.n) : "Pedir", !!d.cores)
+      + card(3, "ccs", SEC.ccs, a ? conta(coresCC(a)) : "Autoavaliação, a cada 3 meses", a ? "Feito" : "Fazer", !!a)
+      + pes(4, "disc") + pes(5, "v20");
+  }
+  const pessoasN = n => n === 1 ? "1 resposta" : n + " respostas";
   const vLid = () => {
-    if (!L.d?.lider && !L.team.length) return `<p class="hello">Minha liderança</p><p class="empty">Nada para mostrar aqui.</p>`;
-    if (!isSelf()) return `<p class="hello">Minha liderança</p><p class="empty">Só a própria pessoa vê esta tela.</p>`;
-    const d = L.d;
-    return `<p class="hello">Minha liderança</p>${minha() ? `<p class="sub">${esc(lidTri(d.periodo))}. Recomeça a cada 3 meses.</p><div class="cols">
-    <section class="blk"><div class="dbh"><h2>O que a equipe percebe</h2><span class="sub">${d.n ? pessoas(d.n) : ""}</span></div>
-      ${d.cores ? lista(d.cores, (i, c) => linha("p" + (i + 1), LID_PR[i], c)) : `<p class="sub">A equipe responde 21 frases, sem se identificar. O semáforo aparece na primeira resposta.</p>`}
-      <button type="button" class="btn ${d.cores ? "" : "pri"}" data-lid="qr" style="margin-top:10px">Mostrar o QR code para a equipe</button>
-      ${d.coresAntes ? `<p class="sub">Em ${esc(lidTri(d.antes))}: ${conta(d.coresAntes)}</p>` : ""}</section>
-    <section class="blk"><div class="dbh"><h2>Minha autoavaliação</h2><span class="sub">10 CCs</span></div>${vAuto()}</section></div>` : ""}
+    if (!L.d?.lider && !L.team.length) return `<p class="hello">Aprendizado</p><p class="empty">Nada para mostrar aqui.</p>`;
+    if (!isSelf()) return `<p class="hello">Aprendizado</p><p class="empty">Só a própria pessoa vê esta tela.</p>`;
+    const d = L.d, s = sec();
+    if (minha() && SEC[s]) return `<p style="margin:10px 0 0"><a class="back apv" href="#lideranca">‹ Aprendizado</a></p><p class="hello" style="margin-top:0">${SEC[s]}</p><section class="blk">${s === "equipe" ? vEquipe(d) : s === "ccs" ? vAuto() : AP.vTeste(s)}</section>`;
+    return `<p class="hello">Aprendizado</p>${minha() ? `<div class="apl">${vCartoes()}</div>` : ""}
     ${L.team.length ? `<section class="blk"><div class="dbh"><h2>Líderes que acompanho</h2></div>${L.team.map(t => { const p = S.people[t.id]; return p ? `<details class="fd" data-dk="lid|${esc(t.id)}" ${dOpen("lid|" + t.id, false) ? "open" : ""}><summary><b>${esc(p.name)}</b><span class="sub">${t.cores ? conta(t.cores) : t.auto?.length === TOT ? "autoavaliação feita" : "sem respostas"}</span></summary><h3 class="ldn">O que a equipe percebe</h3>${t.cores ? `<p class="sub">${pessoas(t.n)}</p>` + lista(t.cores, (i, c) => `<div class="ldi ${c}"><p><span>${esc(LID_PR[i][0])}</span><b class="vh">${NOME[c]}</b></p></div>`) : `<p class="sub">A equipe ainda não respondeu neste trimestre.</p>`}
-      <h3 class="ldn">Autoavaliação nas 10 CCs</h3>${t.auto?.length === TOT ? vMapa(t.auto, t.id) : `<p class="sub">Ainda não fez neste trimestre.</p>`}</details>` : "" }).join("")}</section>` : ""}
-    <details class="howto"><summary>Como funciona</summary><ul><li>A equipe dá notas de 1 a 5. A cor é a média: verde de 4 para cima, amarelo de 3 até menos de 4, vermelho abaixo de 3.</li><li>Veem o semáforo o próprio líder, o chefe direto dele e a diretoria. As notas e quem respondeu, ninguém vê.</li><li>Autoavaliação: a nota de cada CC é a média das 5 frases dela. Tocar na CC mostra as atitudes para melhorar, que são as frases com nota de 1 a 3. Veem o próprio líder, o chefe direto dele e a diretoria.</li><li>O ponto que o líder escolhe trabalhar, só ele vê.</li><li>Nada disso conta na nota nem no ranking. O líder decide o que trabalhar.</li></ul></details>`;
+      <h3 class="ldn">Autoavaliação nas 10 CCs</h3>${t.auto?.length === TOT ? vMapa(t.auto, t.id) : `<p class="sub">Ainda não fez neste trimestre.</p>`}${AP.vDe(t.id)}</details>` : "" }).join("")}</section>` : ""}
+    <details class="howto"><summary>Como funciona</summary><ul><li>Avaliação de liderança: a equipe dá notas de 1 a 5. A cor é a média: verde de 4 para cima, amarelo de 3 até menos de 4, vermelho abaixo de 3. Veem o semáforo o próprio líder, o chefe direto dele e a diretoria. As notas e quem respondeu, ninguém vê.</li><li>10 CCs: a nota de cada CC é a média das 5 frases dela. Tocar na CC mostra as atitudes para melhorar, que são as frases com nota de 1 a 3. Veem o próprio líder, o chefe direto dele e a diretoria.</li><li>Testes pessoais, como o DISC: a pessoa escolhe se quer responder, lê antes quem vai ver e pode apagar depois. O chefe direto e a diretoria veem só o resultado de quem respondeu.</li><li>O ponto que o líder escolhe trabalhar, só ele vê.</li><li>Nada disso conta na nota nem no ranking. O líder decide o que trabalhar.</li></ul></details>`;
   };
-  // O item Liderança do menu só aparece para quem tem algo a ver ali.
+  // O item Aprendizado do menu só aparece para quem tem algo a ver ali.
   const lidTem = () => isSelf() && (!!L.d?.lider || !!L.team.length);
 
   let qrLib = null;
