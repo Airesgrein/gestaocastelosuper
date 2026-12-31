@@ -168,6 +168,7 @@
   const vendas = sb ? {
     resumo: loja => lid("vendas_resumo", { p_loja: loja }),
     dias: (loja, de, ate) => lid("vendas_dias", { p_loja: loja, p_de: de, p_ate: ate }),
+    lanca: (loja, setor, dia, valores) => lid("lanca_dia", { p_loja: loja, p_setor: setor, p_dia: dia, p_valores: valores }),
     async grava(rows) { const { error } = await sb.from("vendas").upsert(rows, { onConflict: "loja,dia,dep,cat" }); if (error) throw err(error); },
   } : null;
 

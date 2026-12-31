@@ -181,6 +181,12 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   /* ---------- salvar ---------- */
   // A venda real de cada dia, para uma meta: categoria, ou a loja toda (F07).
   const realDe = (dias, dep, ck) => { const o = {}; for (const [d, c, dia, v] of dias) if (dia < today() && (!dep || d === dep && catK(c) === ck)) o[dia] = Math.round(((o[dia] || 0) + +v) * 100) / 100; return o };
+  // Junta o realizado do relatório ao que já estava na meta. Num dia que o relatório trouxe, vale só ele (sem linha na categoria, a venda foi zero). O que o líder digitou continua em "lanc".
+  function junta(g, dias, dep, ck) {
+    const x = realDe(dias, dep, ck), veio = new Set(dias.filter(d => d[2] < today() && (!dep || d[0] === dep)).map(d => d[2])), real = { ...(g?.real || {}) };
+    for (const d of Object.keys(real)) if (veio.has(d)) real[d] = 0;
+    return { ...real, ...x };
+  }
   function porDia(h, mes, dep, alvo) {
     const f = fechados(h, mes).dias, ini = pd(h.ate), n = Array(7).fill(0), w = Array(7).fill(0), ab = new Set(h.dias);
     for (let i = 0; i < 91; i++, ini.setDate(ini.getDate() - 1)) if (ab.has(iso(ini))) n[ini.getDay()]++;
@@ -196,7 +202,7 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const dono = dep => (dep && people().find(p => p.loja === loja && p.role === "lider" && depKey(p.setor) === dep) || people().find(p => p.loja === loja && p.role === "gerente"))?.id || "";
     const docs = l.map(c => {
       const g = daMeta(loja, mes, cd ? null : c), agora = new Date().toISOString(), base = g ? { ...g, updatedAt: agora, updatedBy: meId() } : { id: uid(), tipo: "faturamento", titulo: "", loja, setor: cd ? "" : setNome({ loja, dep: c.dep, nome: depName(c.dep, c.dep) }), categoria: cd ? "" : catN(c.cat), pctVenda: 0, unidade: "R$", dir: ">", agg: "soma", inicio: mes + "-01", fim: fimMes(mes), ownerId: dono(c.dep), status: "ativa", createdBy: meId(), createdAt: agora };
-      return { ...base, origem: "app", alvo: v[c.k], diaria: cd ? {} : porDia(h, mes, c.dep, v[c.k]), real: { ...(g?.real || {}), ...realDe(dias, c.dep, c.ck) } };
+      return { ...base, origem: "app", alvo: v[c.k], diaria: cd ? {} : porDia(h, mes, c.dep, v[c.k]), real: junta(g, dias, c.dep, c.ck) };
     });
     const ok = await Promise.all(docs.map(d => put("goals", d, true))); L.salvando = false;
     if (ok.includes(false)) { render(); toast("Nem tudo foi salvo. Toque em Salvar de novo."); return }
@@ -274,7 +280,7 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const p = [];
     for (const g of Object.values(S.goals)) {
       if (g.status !== "ativa" || g.origem !== "app" || g.tipo !== "faturamento") continue; const d = by[g.loja + g.inicio.slice(0, 7)]; if (!d) continue;
-      const x = realDe(d, depKey(g.setor), catK(g.categoria)); if (Object.keys(x).every(k => (g.real || {})[k] === x[k])) continue; p.push(put("goals", { ...g, real: { ...(g.real || {}), ...x } }, true));
+      const x = junta(g, d, depKey(g.setor), catK(g.categoria)); if (Object.keys(x).every(k => (g.real || {})[k] === x[k])) continue; p.push(put("goals", { ...g, real: x }, true));
     }
     const ok = await Promise.all(p); return ok.includes(false) ? -1 : p.length;
   }

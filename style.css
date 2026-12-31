@@ -297,3 +297,6 @@ details.dep>summary{grid-template-columns:minmax(0,1fr)}.day span{font-size:10.5
 .lmh{display:block;background:none;border:0;padding:3px 0;margin:0;font:inherit;font-size:12px;color:var(--mut);text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}.lmh b{color:var(--ink)}.lmrf{margin-top:8px}.lmt2 b.g{color:var(--ok)}.lmt2 b.r{color:var(--red)}.lmt2 .tot td{font-weight:700}#lmArr{margin-top:8px}
 .lmt+.sub{margin:12px 0 4px}
 .lms,.lmf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:14px}.lmf{margin-top:20px;padding-right:64px}
+/* Faturamento do dia */
+.diat{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:8px}.diat>div{display:grid;grid-template-columns:auto 1fr;gap:0 10px}.diat b{text-align:right;font-size:17px;font-variant-numeric:tabular-nums}.diat .sub{grid-column:1/-1;text-align:right}
+.quem td,.quem th{font-size:12.5px;padding-left:4px;padding-right:4px}.quem b.g{color:var(--ok)}
