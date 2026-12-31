@@ -277,10 +277,13 @@ details.dep>summary{grid-template-columns:minmax(0,1fr)}.day span{font-size:10.5
 /* minha liderança: semáforo e autoavaliação */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ldh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 10px;min-height:44px;margin-top:12px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none}.ldh>span{color:var(--mut);font-size:13px}.ldh small{flex-basis:100%;color:var(--mut)}
-.ldc{display:inline-flex;align-items:center;gap:4px;margin-right:8px;font-weight:600;color:var(--ink);position:relative}.ldc::before,.ldd{content:"";width:11px;height:11px;border-radius:50%;flex:none}
-.ldc.r::before,.ldd.r{background:#d8213d}.ldc.y::before,.ldd.y{background:var(--amb)}.ldc.g::before,.ldd.g{background:#1f9a4d}
-.ldi{border-bottom:1px solid var(--line)}.ldi>button,.ldi>p{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;margin:0;padding:6px 0;border:0;background:none;text-align:left}.ldi>button{cursor:pointer}.ldi span{flex:1}.ldi b{font-weight:500;font-size:12.5px;color:var(--mut)}.ldi em{font-style:normal;font-size:12px;font-weight:600;color:var(--brand-t)}
-.ldx{padding:0 0 12px 21px}.ldx p{margin:0 0 8px;color:var(--mut)}
+.ldc{display:inline-block;min-width:26px;padding:2px 7px;margin-right:4px;border-radius:13px;text-align:center;font-weight:700;position:relative}
+.ldc.r,.ldt .r,.ldi.r{background:#c8102e;color:#fff}.ldc.y,.ldt .y,.ldi.y{background:#f5b301;color:#1b1400}.ldc.g,.ldt .g,.ldi.g{background:#1f7a3d;color:#fff}
+.ldt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 4px}.ldt>div{padding:8px 4px 9px;border-radius:10px;text-align:center;font-size:13px;font-weight:600}.ldt b{display:block;font-size:28px;line-height:1.1;font-weight:800}
+.ldg{margin:14px 0 6px;font-size:14px;font-weight:700}.ldg.r{color:var(--red)}.ldg.y{color:var(--warn)}.ldg.g{color:var(--ok)}
+.ldi{border-radius:10px;margin-top:6px}.ldi>button,.ldi>p{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin:0;padding:8px 12px;border:0;background:none;color:inherit;text-align:left;font-size:15px;font-weight:600}.ldi>button{cursor:pointer}.ldi span{flex:1}.ldi b{font-weight:700;font-size:13px;white-space:nowrap}
+.ldi em{display:inline-block;font-style:normal;font-size:12px;font-weight:700;padding:1px 8px;border-radius:10px;background:#fff;color:#16202f}
+.ldx{padding:0 12px 12px}.ldx p{margin:0 0 10px}.ldx .btn{background:#fff;color:#16202f;border-color:transparent}
 .ldq{padding:8px 0 2px;border-bottom:1px solid var(--line)}.ldq p{margin:0}.ldq .hum button{background:var(--soft);font-size:15px}.ldq .hum button[aria-pressed=true]{background:var(--brand);color:#fff}.ldq+.acts{margin-top:12px}
 .ldqr{background:#fff;border-radius:var(--r);max-width:300px;margin:8px auto}.ldqr svg{display:block;width:100%;height:auto}
 /* página do liderado */

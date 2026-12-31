@@ -55,11 +55,13 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
 
   const linha = (k, x, cor, extra = "") => {
     const on = L.open === k, foco = L.d.foco === k;
-    return `<div class="ldi"><button type="button" data-lid="abre" data-k="${k}" aria-expanded="${on}"><i class="ldd ${cor}"></i><span>${esc(x[0])}${foco ? ` <em>trabalhando</em>` : ""}</span><b>${extra || NOME[cor]}</b></button>
+    return `<div class="ldi ${cor}"><button type="button" data-lid="abre" data-k="${k}" aria-expanded="${on}"><span>${esc(x[0])}${foco ? ` <em>trabalhando</em>` : ""}</span><b>${extra || `<span class="vh">${NOME[cor]}</span>`} ${on ? "▴" : "▾"}</b></button>
     ${on ? `<div class="ldx"><p>${esc(x[1])}</p><button type="button" class="btn sm" data-lid="foco" data-k="${foco ? "" : k}">${foco ? "Parar de trabalhar este ponto" : "Quero trabalhar este ponto"}</button></div>` : ""}</div>`;
   };
   // Primeiro o vermelho, depois o amarelo e o verde; dentro da cor, a ordem do material.
-  const lista = (cores, f) => ["r", "y", "g"].flatMap(k => cores.map((c, i) => c === k ? f(i, c) : "")).join("");
+  const GRUPO = { r: "Precisa melhorar", y: "Dar atenção", g: "Está bom" };
+  const lista = (cores, f) => `<div class="ldt">${["r", "y", "g"].map(k => `<div class="${k}"><b>${cores.filter(c => c === k).length}</b>${NOME[k]}</div>`).join("")}</div>`
+    + ["r", "y", "g"].map(k => { const l = cores.map((c, i) => c === k ? f(i, c) : "").join(""); return l && `<h3 class="ldg ${k}">${GRUPO[k]}</h3>${l}` }).join("");
 
   function vAuto() {
     const a = L.d.auto;
@@ -78,7 +80,7 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
       <button type="button" class="btn ${d.cores ? "" : "pri"}" data-lid="qr" style="margin-top:10px">Mostrar o QR code para a equipe</button>
       ${d.coresAntes ? `<p class="sub">Em ${esc(lidTri(d.antes))}: ${conta(d.coresAntes)}</p>` : ""}</section>
     <section class="blk"><div class="dbh"><h2>Minha autoavaliação</h2><span class="sub">10 CCs</span></div>${vAuto()}</section></div>` : ""}
-    ${L.team.length ? `<section class="blk"><div class="dbh"><h2>Líderes que acompanho</h2></div>${L.team.map(t => { const p = S.people[t.id]; return p ? `<details class="fd" data-dk="lid|${esc(t.id)}" ${dOpen("lid|" + t.id, false) ? "open" : ""}><summary><b>${esc(p.name)}</b><span class="sub">${t.cores ? conta(t.cores) : "sem respostas"}</span></summary>${t.cores ? `<p class="sub">${pessoas(t.n)}</p>` + lista(t.cores, (i, c) => `<div class="ldi"><p><i class="ldd ${c}"></i><span>${esc(LID_PR[i][0])}</span><b>${NOME[c]}</b></p></div>`) : `<p class="sub">A equipe ainda não respondeu neste trimestre.</p>`}</details>` : "" }).join("")}</section>` : ""}
+    ${L.team.length ? `<section class="blk"><div class="dbh"><h2>Líderes que acompanho</h2></div>${L.team.map(t => { const p = S.people[t.id]; return p ? `<details class="fd" data-dk="lid|${esc(t.id)}" ${dOpen("lid|" + t.id, false) ? "open" : ""}><summary><b>${esc(p.name)}</b><span class="sub">${t.cores ? conta(t.cores) : "sem respostas"}</span></summary>${t.cores ? `<p class="sub">${pessoas(t.n)}</p>` + lista(t.cores, (i, c) => `<div class="ldi ${c}"><p><span>${esc(LID_PR[i][0])}</span><b class="vh">${NOME[c]}</b></p></div>`) : `<p class="sub">A equipe ainda não respondeu neste trimestre.</p>`}</details>` : "" }).join("")}</section>` : ""}
     <details class="howto"><summary>Como funciona</summary><ul><li>A equipe dá notas de 1 a 5. A cor é a média: verde de 4 para cima, amarelo de 3 até menos de 4, vermelho abaixo de 3.</li><li>Veem o semáforo o próprio líder, o chefe direto dele e a diretoria. As notas e quem respondeu, ninguém vê.</li><li>A autoavaliação e o ponto escolhido, só o próprio líder vê.</li><li>Nada disso conta na nota nem no ranking. O líder decide o que trabalhar.</li></ul></details>`;
   };
   // Uma linha só no Meu dia.
