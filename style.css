@@ -316,3 +316,7 @@ details.dep>summary{grid-template-columns:minmax(0,1fr)}.day span{font-size:10.5
 .quem td,.quem th{font-size:12.5px;padding-left:4px;padding-right:4px}.quem b.g{color:var(--ok)}
 /* Cor de cada setor: uma faixa ao lado do nome */
 [data-dc]{border-left:5px solid var(--dc);padding-left:8px}th[data-dc]{border-left:0;border-bottom:3px solid var(--dc)}.lmr .tt[data-dc]{border-left:5px solid var(--dc);padding-left:8px}
+/* reunião: combinado na última e decisões */
+.comb h3{align-items:center}.dcf .two small{display:inline}.comb{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.comb>.sub{margin:0}.cbn{margin:6px 0 4px;font-size:15px}.cbn .r{color:var(--red)}
+.cbh{font-size:12.5px;font-weight:700;margin:12px 0 0;color:var(--mut)}
+.dcf{display:grid;gap:8px;margin:6px 0 10px}.dcf .two label{display:block;font-size:13px}.dcf .two input{width:100%;margin-top:3px}
