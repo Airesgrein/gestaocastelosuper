@@ -1,4 +1,5 @@
 -- Checklist de qualidade por setor. Rode uma vez no SQL Editor do Supabase, depois de acesso-por-nivel.sql (pode repetir sem problema).
+-- Se visitas.sql já foi rodado, rode-o de novo depois deste: ele acrescenta às regras daqui o checklist feito em visita.
 --   ckmodelos:  os pontos de cada setor. Todos leem; só quem confere altera.
 --   checklists: cada conferência terminada. Quem confere vê todas; a rede, os setores marcados na ficha; quem é da loja, as da própria loja.
 -- Quem confere: administrador, diretor, gerente geral e coordenador da rede (loja "Rede" ou em branco).
