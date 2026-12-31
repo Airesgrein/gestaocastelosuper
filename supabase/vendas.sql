@@ -72,7 +72,8 @@ begin
     or (a ->> 'nivel' = 'gerente' and a ->> 'loja' = p_loja)
     or (a ->> 'nivel' = 'setor' and papel = 'lider' and a ->> 'loja' = p_loja and a ->> 'setor' = dep));
   if not coalesce(pode, false) then raise exception 'sem_acesso' using errcode = '42501'; end if;
-  if p_dia is null or p_dia > hoje or (not dir and p_dia < hoje - 1) then raise exception 'dia'; end if;
+  -- Até 3 dias atrás, para o sábado poder ser lançado na segunda, e a véspera de um feriado, na volta (DIAS_LANCA em js/app.js).
+  if p_dia is null or p_dia > hoje or (not dir and p_dia < hoje - 3) then raise exception 'dia'; end if;
   -- Trava as metas do setor, para dois lançamentos ao mesmo tempo não se atropelarem.
   perform 1 from docs where col = 'goals' and data ->> 'loja' = p_loja and data ->> 'tipo' = 'faturamento' and setor_chave(data ->> 'setor') = dep order by id for update;
   -- As metas por categoria lançadas no app; sem elas, a total do setor; sem ela, as por categoria.
