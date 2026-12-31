@@ -5,7 +5,7 @@
 --   gerente (cargo Gerente, com loja): todas as pessoas da própria loja.
 --   setor (os demais, com loja): as pessoas do próprio setor na própria loja. Colaborador vê só o que é dele.
 -- Isso vale para o que é reservado: tarefas e 5W2H. Reuniões: quem participou, quem registrou e os chefes de quem conduziu.
--- Indicadores (metas e resultados): quem é da loja vê todos os setores da própria loja, e só dela.
+-- Indicadores (metas e resultados): quem é da rede vê todas as lojas; quem é da loja vê todos os setores da própria loja, e só dela.
 -- Todos veem também o que é da equipe abaixo deles ("Responde a").
 -- As mesmas regras estão em js/app.js (acessoDe e podeVer): mude nos dois.
 
@@ -78,9 +78,7 @@ begin
     when 'ausencias' then a -> 'equipe' ? coalesce(d ->> 'personId', '')
     when 'uso' then a -> 'equipe' ? p_id
     when 'meetings' then a -> 'equipe' ? coalesce(d ->> 'leaderId', '') or a -> 'equipe' ? coalesce(d ->> 'createdBy', '') or coalesce(d -> 'participants', '[]') ? (a ->> 'eu')
-    when 'goals' then (a ->> 'lanca')::boolean or case when a ->> 'nivel' = 'rede'
-      then coalesce(d ->> 'loja', '') in ('', 'Rede') or a -> 'setores' ? '*' or a -> 'setores' ? public.setor_chave(d ->> 'setor')
-      else d ->> 'loja' = a ->> 'loja' end
+    when 'goals' then (a ->> 'lanca')::boolean or a ->> 'nivel' = 'rede' or d ->> 'loja' = a ->> 'loja'
     when 'metas' then (a ->> 'lanca')::boolean or (a ->> 'nivel' = 'rede' and a -> 'setores' ? '*') -- um registro só, com todas as lojas
     else true end, false);
 end $$;
