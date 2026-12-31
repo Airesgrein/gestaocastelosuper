@@ -317,7 +317,7 @@ function vRank(){
 function vNota(mo){
   const a=acc(),m=notaMapa(mo),l=rankList(m,rkLojas()).filter(x=>x.r),dep=a.nivel==="setor"&&LOJAS_META.includes(a.loja)&&DEPS.some(d=>d[0]===a.setor)?a.setor:"",d=dep?rankList(m,rkLojas(dep)):[],eu=d.find(x=>x.loja===a.loja&&x.r);
   return `<section class="blk"><div class="dbh"><h2>${RANK}</h2><a href="#ranking">Ver detalhes</a></div>
-  ${l.length>2?`<div class="pod">${[1,0,2].map(i=>{const x=l[i],[c,t]=corLoja(x.loja);return `<div class="p${i+1}"><span>${medal(x.pos)}</span><b>${esc(x.nome)}</b><div style="background:${c};color:${t}"><b>${n1(x.r.n)}</b></div>${x.loja===a.loja?`<small>sua loja</small>`:""}</div>`}).join("")}</div>`:""}
+  ${l.length>2?`<div class="pod">${[1,0,2].map(i=>{const x=l[i],[c,t]=corLoja(x.loja);return `<div class="p${i+1}"><span>${medal(x.pos)}</span><b>${esc(x.nome)}</b><div style="background:${c};color:${t}"><b>${n1(x.r.n)}${x.loja===a.loja?`<small>sua loja</small>`:""}</b></div></div>`}).join("")}</div>`:""}
   ${l.length?(l.length>2?l.slice(3):l).map(x=>`<div class="rkl${x.loja===a.loja?" mine":""}"><span>${medal(x.pos)}</span><b>${esc(x.nome)}</b><b class="flag ${x.r.n>=90?"g":x.r.n>=70?"y":"r"}">${n1(x.r.n)}</b></div>`).join(""):`<p class="sub">Ainda sem notas neste mês.</p>`}
   ${eu?`<p class="sub">${esc(depName(dep))} da ${esc(a.loja)}: nota ${n1(eu.r.n)}, ${eu.pos}º de ${d.filter(x=>x.r).length} entre as lojas.</p>`:""}</section>`;
 }
