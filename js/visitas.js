@@ -82,7 +82,7 @@ window.visitasUI = ({ S, esc, render, toast, put, del, uid, me, eu, acc, today, 
     const linha = s => {
       const c = doSetor(v, dia, s), and = d && d.visitaId === v.id && d.visitaDia === dia && d.setor === s;
       if (c) return `<button type="button" class="ckl" data-ckver="${esc(c.id)}"><b>${esc(s)}</b><b class="flag ${ckCor(c.pct)}">${pctBR(c.pct)}</b><span class="meter ${ckCor(c.pct)}"><i style="width:${c.pct}%"></i></span><small>${c.acertos} de ${c.conferidos} pontos${c.rascunho ? " · rascunho" : ""}</small></button>`;
-      return `<div class="person"><div><b>${esc(s)}</b><div class="meta"><span>${!ckTem(s) ? "este setor ainda não tem pontos no Checklist" : and ? `${d.itens.filter(i => i.r).length} de ${d.itens.length} pontos marcados` : "checklist ainda não feito"}</span></div></div>
+      return `<div class="person"><div><b>${esc(s)}</b><div class="meta"><span>${!ckTem(s) ? "este setor ainda não tem pontos em Processos" : and ? `${d.itens.filter(i => i.r).length} de ${d.itens.length} pontos marcados` : "checklist ainda não feito"}</span></div></div>
       <div class="st">${and ? `<button type="button" class="btn sm pri" data-ckcont>Continuar</button>` : ckTem(s) && !cedo && !done ? `<button type="button" class="btn sm pri" data-vick="${esc(s)}" ${d ? "disabled" : ""}>Começar</button>` : ""}</div></div>`;
     };
     const outro = d && !(d.visitaId === v.id && d.visitaDia === dia);
