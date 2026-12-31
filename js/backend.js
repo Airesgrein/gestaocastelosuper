@@ -178,6 +178,9 @@
   const quebras = sb ? {
     resumo: loja => lid("quebras_resumo", { p_loja: loja }),
     dias: (loja, de, ate) => lid("quebras_dias", { p_loja: loja, p_de: de, p_ate: ate }),
+    // Os produtos (supabase/quebras-produtos.sql): uma troca por mês, e a consulta só ao abrir a categoria.
+    gravaProdutos: (mes, tipo, rows) => lid("quebras_produtos_grava", { p_mes: mes, p_tipo: tipo, p_rows: rows }),
+    produtos: (loja, mes, dep) => lid("quebras_produtos_top", { p_loja: loja, p_mes: mes, p_dep: dep }),
     async grava(rows) { const { error } = await sb.from("quebras").upsert(rows, { onConflict: "loja,dia,dep,cat" }); if (error) throw err(error); },
   } : null;
 

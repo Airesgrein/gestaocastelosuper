@@ -164,7 +164,7 @@ function dashCalc(tipo,loja,mo){
 // Eficiência operacional: 100% menos a quebra (total perdido dividido pelo faturamento da mesma loja nos mesmos dias).
 function dashEfic(loja,mo){
   const sets=dashSets("quebra",loja,mo);if(!sets.length)return{vazio:"ainda sem quebra lançada"};
-  let perda=0,fat=0,lim=0,last="",n=0,semFat=0,semLim=false;
+  let perda=0,ni=0,temNi=false,fat=0,lim=0,last="",n=0,semFat=0,semLim=false;
   for(const l of sets){
     const e=l.flatMap(g=>Object.entries(g.real||{}).filter(([d])=>(!g.inicio||d>=g.inicio)&&(!g.fim||d<=g.fim)));if(!e.length)continue;
     const lj=naRede(l[0].loja)?"":l[0].loja,de=l.map(g=>g.inicio||"").sort()[0],ate=e.map(x=>x[0]).sort().pop();
@@ -172,13 +172,13 @@ function dashEfic(loja,mo){
     if(!(f>0)){semFat++;continue}
     // O limite de cada meta de quebra é o % dela sobre a venda do mesmo lugar: a categoria, o setor ou a loja.
     const lm=l.reduce((a,g)=>a+(+g.pctVenda||0)/100*(!g.categoria&&(!g.setor||String(loja).includes("|"))?f:fatGoals(g).flatMap(x=>Object.entries(x.real||{})).filter(([d])=>d>=de&&d<=ate).reduce((b,x)=>b+(+x[1]||0),0)),0);if(!(lm>0))semLim=true;
-    n++;perda+=e.reduce((a,x)=>a+(+x[1]||0),0);fat+=f;lim+=lm;if(ate>last)last=ate;
+    n++;perda+=e.reduce((a,x)=>a+(+x[1]||0),0);for(const g of l)for(const[d,v]of Object.entries(g.realNi||{}))if(d>=de&&d<=ate){temNi=true;ni+=+v||0}fat+=f;lim+=lm;if(ate>last)last=ate;
   }
   if(!n)return{vazio:semFat?"falta o faturamento dos mesmos dias":"ainda sem quebra lançada"};
-  const ef=Math.max(0,1-perda/fat),alvo=semLim?null:1-lim/fat,nb=(v)=>String(Math.round(v*1e4)/100).replace(".",",")+"%";
+  const ef=Math.min(1,Math.max(0,1-perda/fat)),alvo=semLim?null:1-lim/fat,nb=(v)=>String(Math.round(v*1e4)/100).replace(".",",")+"%";
   const ating=alvo===null?null:perda<=0?1:lim/perda; // quanto da meta de quebra foi atingido (a nota usa)
-  return{x:ef,ating,st:ating===null?"":stOf(ating),marca:alvo,last,lojas:dashLojas(loja,sets,n),pct:nb(ef),
-    txt:`Quebra ${nb(perda/fat)}: ${dashVal(perda,"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo)};
+  return{x:ef,ating,st:ating===null?"":stOf(ating),marca:alvo,last,lojas:dashLojas(loja,sets,n),pct:nb(ef),partes:temNi?[perda-ni,ni]:null,soId:!temNi&&sets.flat().some(g=>g.origem==="app"),
+    txt:`${perda<0?"Sobra":"Quebra"} ${nb(Math.abs(perda)/fat)}: ${dashVal(Math.abs(perda),"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo)};
 }
 // O mês da página: o atual ou, enquanto ele não tem nenhuma venda lançada, o anterior.
 function resMes(){
@@ -199,15 +199,22 @@ function rsFilhos(tipo,onde,mo){
 const rsAberta=(tipo,onde)=>{const o=RS.o[tipo];return o!=null&&(onde===""||o===onde||o.startsWith(onde+"|"))};
 function rsToca(k){const i=k.indexOf(":"),tipo=k.slice(0,i),onde=k.slice(i+1);RS.o[tipo]=!rsAberta(tipo,onde)?onde:onde===rsRaiz()?null:onde.split("|").slice(0,-1).join("|")}
 function dashBar(tipo,onde,mo,nome,cor,ate){
-  const c=tipo==="quebra"?dashEfic(onde,mo):dashCalc(tipo,onde,mo),nv=onde.split("|").length,raiz=onde===rsRaiz(),abre=nv<3&&(!c.vazio||raiz&&!onde),on=abre&&rsAberta(tipo,onde),dc=cor?`data-dc style="--dc:${cor}"`:"";
+  const c=tipo==="quebra"?dashEfic(onde,mo):dashCalc(tipo,onde,mo),nv=onde.split("|").length,raiz=onde===rsRaiz(),lista=nv===3&&tipo==="quebra"&&!!B.quebras,abre=(nv<3||lista)&&(!c.vazio||raiz&&!onde),on=abre&&rsAberta(tipo,onde),dc=cor?`data-dc style="--dc:${cor}"`:"";
   const w=c.vazio?0:Math.max(0,Math.min(1,c.x))*100,v=c.vazio?"":c.pct||pct1(w),tit=`<b ${dc}>${esc(nome)}</b>`,seta=abre?`<s aria-hidden="true">${on?"▴":"▾"}</s>`:"";
   const corpo=c.vazio?`<span class="dbt">${tit}<span class="sub">${esc(c.vazio)} ${seta}</span></span>`:`<span class="dbt">${tit}<b class="dbp">${v}${seta}</b></span>
   <span class="dbm"><i style="width:${w.toFixed(2)}%"></i>${c.marca!=null?`<u style="left:${(c.marca*100).toFixed(2)}%"></u>`:""}</span>
   <span class="dbs"><span>${esc(c.txt)}${c.dif?` · <em>${esc(c.dif)}</em>`:""}</span><span>${esc([c.lojas,c.last!==ate?"até "+shortDay(c.last):""].filter(Boolean).join(" · "))}</span></span>`;
   const pj=raiz&&c.proj?`<p class="sub">No ritmo atual, o mês fecha em <b>${esc(BRL(Math.round(c.proj[0]/1000)*1000))}</b>. A meta é ${esc(BRL(c.proj[1]))}.</p>`:"";
-  const f=on?rsFilhos(tipo,onde,mo):[];
-  return `<div class="db ${c.vazio?"off":c.st??stOf(c.x)}">${abre?`<button type="button" class="dbb" data-rs="${esc(tipo+":"+onde)}" aria-expanded="${on}">${corpo}</button>`:corpo}${pj}</div>`
-    +(on?`<div class="dbk">${f.length?f.map(x=>dashBar(tipo,x.onde,mo,x.nome,x.cor,c.last)).join(""):`<p class="sub">${nv===1&&onde?"Sem divisão por departamento neste mês.":tipo==="quebra"?"A quebra ainda não vem separada por categoria.":"Sem divisão por categoria neste mês."}</p>`}</div>`:"");
+  const pt=(raiz||on)&&c.partes?`<p class="sub">Identificada ${esc(dashVal(c.partes[0],"R$"))} · não identificada ${esc(dashVal(c.partes[1],"R$"))}</p>`:(raiz||on&&nv===1)&&c.soId?`<p class="sub">Só a perda identificada: falta enviar a do inventário deste mês.</p>`:"";
+  const f=on&&!lista?rsFilhos(tipo,onde,mo):[];
+  return `<div class="db ${c.vazio?"off":c.st??stOf(c.x)}">${abre?`<button type="button" class="dbb" data-rs="${esc(tipo+":"+onde)}" aria-expanded="${on}">${corpo}</button>`:corpo}${pj}${pt}</div>`
+    +(on?`<div class="dbk">${lista?vProdutos(onde,mo,nome):f.length?f.map(x=>dashBar(tipo,x.onde,mo,x.nome,x.cor,c.last)).join(""):`<p class="sub">${nv===1&&onde?"Sem divisão por departamento neste mês.":tipo==="quebra"?"A quebra ainda não vem separada por categoria.":"Sem divisão por categoria neste mês."}</p>`}</div>`:"");
+}
+// Dentro da categoria, na quebra: os 10 produtos que mais perderam no mês, somando as duas perdas.
+function vProdutos(onde,mo,cat){
+  const [loja,dep]=onde.split("|"),l=MU.topProdutos(loja,mo,dep,cat);
+  if(!l||l.erro||!l.length)return`<p class="sub">${!l?"Carregando…":l.erro?"Não foi possível ler os produtos. Verifique a internet.":"Ainda sem produtos enviados neste mês."}</p>`;
+  return`<ol class="pdt">${l.map(x=>`<li><span>${esc(x[1])}</span><b>${esc(dashVal(+x[2],"R$"))}</b></li>`).join("")}</ol>`;
 }
 function vDash(mo){
   const a=acc(),loja=rsRaiz();if(RS.me!==me){RS.me=me;RS.o={}}

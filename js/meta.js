@@ -3,7 +3,14 @@
 window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey, depName, DEPS, setNome, people, curMonth, today, MESL, LJN, nrm, parseNum, iso, pd, pad, fmt, faixa, DEP_COR, corLoja, pdfNovo, pdfAbre }) => {
   const LJ = ["F01", "F03", "F05", "F07", "F09", "F11"];
   const L = { ini: null, loja: "F01", mes: "", h: {}, v: {}, aberto: {}, salvando: false, falta: false, erro: "" }; // h: resumo de cada loja; v: o que foi digitado, por loja e mês
-  const V = B.vendas, VQ = B.quebras;
+  const V = B.vendas;
+  // A perda não identificada (inventário) fica na mesma tabela da identificada, com esta marca no nome da categoria. Nas telas as duas se somam; para contar só a identificada, SOMA_NI = false (e enviar os arquivos de novo).
+  const NI = " [NI]", SOMA_NI = true, semNI = c => c.endsWith(NI) ? c.slice(0, -NI.length) : c;
+  const VQ = B.quebras && {
+    grava: B.quebras.grava, gravaProdutos: B.quebras.gravaProdutos,
+    async resumo(l) { const r = await B.quebras.resumo(l); const inv = new Set(r.mes.filter(x => x[1].endsWith(NI)).map(x => x[2])); return { ...r, inv, mes: r.mes.filter(x => SOMA_NI || !x[1].endsWith(NI)).map(([d, c, ...x]) => [d, semNI(c), ...x]) } },
+    async dias(...a) { return (await B.quebras.dias(...a)).map(([d, c, dia, v]) => [d, semNI(c), dia, v, c.endsWith(NI)]) }, // o último diz se é não identificada
+  };
 
   /* ---------- nomes ---------- */
   // "1 - AL PESADO" (arquivo) e "Alimentação pesado" (metas da planilha) são a mesma categoria.
@@ -196,7 +203,8 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const linha = (dep, cat) => { const k = dep + "|" + catK(cat); return C[k] = C[k] || { k, dep, ck: catK(cat), cat, m: {}, s: {}, venda: 0 } };
     for (const c of q.tudo) { const x = linha(c.dep, c.cat); x.s = c.m; x.venda = Math.round(+daMeta(loja, mes, c)?.alvo || q.l.find(y => y.k === c.k)?.b || 0) }
     for (const [dep, cat, m, v] of h.mes) if (!fora(dep, cat)) { const x = linha(dep, cat); x.m[m] = (x.m[m] || 0) + +v }
-    const ok = m => cheio(h, m) && cheio(q.h, m), ms = [...new Set(h.mes.map(x => x[2]))].filter(m => m < mes && ok(m)).sort().slice(-3);
+    const ok = m => cheio(h, m) && cheio(q.h, m) && (!SOMA_NI || h.inv.has(m)), // sem o inventário do mês, a quebra está incompleta e não serve de comparação
+       ms = [...new Set(h.mes.map(x => x[2]))].filter(m => m < mes && ok(m)).sort().slice(-3);
     const l = Object.values(C).filter(c => c.venda > 0 || ms.some(m => c.m[m])).sort((a, b) => b.venda - a.venda);
     for (const c of l) { const g = metaQ(loja, mes, c.dep, c.ck); c.lim = g ? Math.round((+g.pctVenda || 0) / 100 * c.venda) : 0; c.hist = soma(ms.map(m => c.m[m] || 0)) / Math.max(1, soma(ms.map(m => c.s[m] || 0))) * c.venda }
     return { l, ms, a1: ok(a1) ? a1 : "", h, comMeta: l.some(c => daMeta(loja, mes, c)) };
@@ -249,20 +257,43 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const loja = L.loja, mes = L.mes, q = quadroQ(), v = valsQ(q), h = q.h, l = q.l.filter(c => v[c.k] > 0 || metaQ(loja, mes, c.dep, c.ck)); if (!q.l.some(c => v[c.k] > 0)) { toast("Digite o limite primeiro."); return }
     Q.salvando = true; render(); let dias = [];
     if (h.ate && mes + "-01" <= h.ate && fimMes(mes) >= h.de) try { dias = await VQ.dias(loja, mes + "-01", fimMes(mes)) } catch (e) { Q.salvando = false; render(); toast("Não foi possível ler a quebra do mês. Tente de novo."); return }
-    const ok = await gravaDocs(l.map(c => { const g = docQ(loja, mes, c.dep, c.cat); return { ...g, alvo: v[c.k], pctVenda: c.venda > 0 ? Math.round(v[c.k] / c.venda * 1e8) / 1e6 : 0, real: junta(g, dias, c.dep, c.ck) } })); Q.salvando = false;
+    const ok = await gravaDocs(l.map(c => { const g = docQ(loja, mes, c.dep, c.cat); return { ...g, alvo: v[c.k], pctVenda: c.venda > 0 ? Math.round(v[c.k] / c.venda * 1e8) / 1e6 : 0, ...realQ(g, dias, c.dep, c.ck) } })); Q.salvando = false;
     if (!ok) { render(); toast("Nem tudo foi salvo. Toque em Salvar de novo."); return }
     delete Q.v[loja + mes]; render(); toast(`Limite de quebra de ${curto(mes)} da ${LJN(loja)} salvo`);
   }
+  const realQ = (g, dias, dep, ck) => ({ real: junta(g, SOMA_NI ? dias : dias.filter(x => !x[4]), dep, ck), realNi: junta({ real: g?.realNi }, dias.filter(x => x[4]), dep, ck) });
   // Depois do envio: o realizado das metas de quebra. No mês atual e no anterior, a categoria que ainda não tem limite também entra, para a barra aparecer.
   async function realizaQ(rows) {
-    const by = {}, novo = mais(curMonth(), -1); for (const r of rows) { const k = r.loja + r.dia.slice(0, 7); (by[k] = by[k] || []).push([r.dep, r.cat, r.dia, r.valor]) }
+    // Lê de volta do banco, onde estão as duas perdas: o arquivo traz só uma.
+    const by = {}, novo = mais(curMonth(), -1); const tem = new Set(Object.values(S.goals).filter(g => g.status === "ativa" && g.origem === "app" && g.tipo === "quebra").map(g => g.loja + g.inicio.slice(0, 7)));
+    for (const k of new Set(rows.map(r => r.loja + r.dia.slice(0, 7)))) if (!k.startsWith("F07") && (k.slice(3) >= novo || tem.has(k))) try { by[k] = await VQ.dias(k.slice(0, 3), k.slice(3) + "-01", fimMes(k.slice(3))) } catch (e) { return -1 }
     const docs = [];
     for (const k in by) {
       const loja = k.slice(0, 3), mes = k.slice(3), cats = new Map(by[k].map(x => [x[0] + "|" + catK(x[1]), x])); if (loja === "F07") continue;
       for (const g of Object.values(S.goals)) if (g.status === "ativa" && g.origem === "app" && g.tipo === "quebra" && g.loja === loja && g.inicio === mes + "-01" && g.categoria) { const c = depKey(g.setor) + "|" + catK(g.categoria); if (!cats.has(c)) cats.set(c, [depKey(g.setor), g.categoria]) }
-      for (const [dep, cat] of cats.values()) { const g = metaQ(loja, mes, dep, catK(cat)); if (!g && mes < novo) continue; const x = junta(g, by[k], dep, catK(cat)); if (g && Object.keys(x).every(d => (g.real || {})[d] === x[d])) continue; docs.push({ ...docQ(loja, mes, dep, cat), real: x }) }
+      for (const [dep, cat] of cats.values()) { const g = metaQ(loja, mes, dep, catK(cat)); if (!g && mes < novo) continue; const x = realQ(g, by[k], dep, catK(cat)); if (g && ["real", "realNi"].every(c => Object.keys(x[c]).every(d => (g[c] || {})[d] === x[c][d]))) continue; docs.push({ ...docQ(loja, mes, dep, cat), ...x }) }
     }
     return await gravaDocs(docs) ? docs.length : -1;
+  }
+  // Os relatórios de perda só trazem os dias em que houve perda. Completa com zero: o que sumiu desde o último envio e, em cada mês, o último dia do período, para o % usar a venda do período todo.
+  async function completaQ(A) {
+    const ontem = (d => { d.setDate(d.getDate() - 1); return iso(d) })(pd(today())), ate = A.per[1] < ontem ? A.per[1] : ontem, de = A.per[0], ni = A.tipo === "ni", tem = new Set(A.rows.map(r => [r.loja, r.dia, r.dep, catK(r.cat)].join("|"))), z = []; let some = 0;
+    const zera = (loja, dia, dep, cat) => { const k = [loja, dia, dep, catK(cat)].join("|"); if (tem.has(k) || fora(dep, cat)) return false; tem.add(k); z.push({ loja, dep, cat, dia, valor: 0 }); return true };
+    if (ate < de) return 0;
+    for (const loja of new Set(A.rows.map(r => r.loja))) {
+      const antes = (await VQ.dias(loja, de, ate)).filter(x => x[4] === ni);
+      for (const [dep, cat, dia, v] of antes) if (zera(loja, dia, dep, cat) && +v) some++;
+      const c = new Map([...antes, ...A.rows.filter(r => r.loja === loja).map(r => [r.dep, r.cat])].map(x => [x[0] + "|" + catK(x[1]), x]));
+      for (let m = de.slice(0, 7); m <= ate.slice(0, 7); m = mais(m, 1)) for (const [dep, cat] of c.values()) zera(loja, fimMes(m) < ate ? fimMes(m) : ate, dep, cat);
+    }
+    A.rows.push(...z); return some;
+  }
+  // Os 10 produtos que mais perderam na categoria: null enquanto carrega. Lê o departamento de uma vez e guarda até o próximo envio.
+  let PR = {};
+  function topProdutos(loja, mes, dep, cat) {
+    const k = [loja, mes, dep].join("|");
+    if (!PR[k]) { const g = PR; g[k] = { l: null }; B.quebras.produtos(loja, mes, dep).then(l => { g[k].l = l }, e => { g[k].l = []; g[k].erro = !/PGRST202|42883|42P01/.test(e.code || ""); if (g[k].erro) setTimeout(() => { delete g[k] }, 15000) }).then(render) }
+    return PR[k].erro ? { erro: true } : PR[k].l && PR[k].l.filter(x => catK(x[0]) === catK(cat));
   }
   // Venda e quebra saem no mesmo formato. Compara o arquivo com a venda dos mesmos dias que já está no app, para um não entrar no lugar do outro.
   async function trocado(rows, quebra) {
@@ -355,6 +386,9 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
 
   /* ---------- arquivo de vendas ---------- */
   // Relatório do Sysmo em árvore: Empresa, Ano, Departamento, Categoria e uma linha por dia. São 80 MB de XML aberto, por isso lê aos pedaços.
+  // Na quebra aceita também os dois relatórios de perda, como saem do Sysmo: "PERDA IDENTIFICADA POR DIA" (C.O.E., Empresa, Departamento, Categoria e uma linha por dia)
+  // e o de inventário (Empresa, Departamento, Categoria e um total por data do inventário, negativo quando falta mercadoria).
+  // Os dois podem vir abertos por produto. A identificada por produto e sem o dia só serve para a lista de produtos, e de um mês só.
   async function leArq(file, qb, anda) {
     const u8 = new Uint8Array(await file.arrayBuffer()), dv = new DataView(u8.buffer), td = new TextDecoder();
     let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error("zip");
@@ -365,25 +399,51 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const ss = []; if (ent["xl/sharedStrings.xml"]) { const r = fluxo(ent["xl/sharedStrings.xml"]); let t = ""; for (;;) { const { done, value } = await r.read(); if (done) break; t += value } for (const m of t.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) ss.push(txt([...(m[1] || "").matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map(x => x[1]).join(""))) }
     const aba = Object.keys(ent).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]; if (!aba) throw new Error("aba");
     const out = new Map(), at = { emp: "", dep: "", cat: "" }; let total = null, cab = false, lido = 0, resto = "", foraLoja = new Set(), soLinhas = 0;
+    let tipo = "", per = null, grupo = false, semDia = false; const pr = new Map(), hoje = today(); // tipo: "id" perda identificada, "ni" não identificada, "" o formato das vendas
+    const poe = (dep, cat, dia, v) => { if (at.outro) return; const id = [at.emp, dia, dep, cat].join("|"), o = out.get(id); if (o) o.valor += v; else out.set(id, { loja: at.emp, dep, cat, dia, valor: v }) };
+    const dataDe = x => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(x); return m ? m[3] + "-" + m[2] + "-" + m[1] : "" };
+    const produto = (cod, nome, mes, v) => { if (at.outro) return; const id = [at.emp, mes, at.dep, at.cat, cod].join("|"), o = pr.get(id); if (o) o.valor += v; else pr.set(id, { loja: at.emp, mes, dep: at.dep, cat: at.cat, cod: String(cod), nome, valor: v }) };
+    const linhaQ = (s, n, cod) => { // true quando a linha é de um dos relatórios de perda
+      const p = s.find(x => /^per[ií]odo de /i.test(x)); if (p && !per) { const d = p.match(/\d{2}\/\d{2}\/\d{4}/g); if (d?.length === 2) per = d.map(dataDe) }
+      const ce = s.find(x => /^c\.o\.e\.\s*:/i.test(x)); if (ce) { at.outro = !/^\D*2600\b/.test(ce); at.emp = at.dep = at.cat = at.dia = ""; return true } // só o 2600 (perda, roubo e deterioração) é quebra (diretoria, 31/12/2026)
+      const k = s.find(x => /^(dia|data( do invent[aá]rio)?)\s*:/i.test(x));
+      if (k) { const t = /^data do/i.test(k) ? "ni" : "id"; if (tipo && tipo !== t || !dataDe(k)) throw new Error("formato"); tipo = t }
+      if (k && tipo === "id" && k === s[0] && n === null) { at.dia = dataDe(k); return true } // o dia como grupo, com os produtos dentro
+      const inv = tipo === "ni" && /^\d{2}\/\d{2}\/\d{4}$/.test(s[0] || "");
+      if (!k && at.cat && cod !== null && s.length > 1 && (inv || tipo !== "ni" && /^\d+$/.test(s[0]))) { // linha de produto
+        if (!per || at.emp && !at.dep) throw new Error("arvore"); const v = n || 0, dia = inv ? dataDe(s[0]) : at.dia;
+        if (!inv) { tipo = "id"; soLinhas += v; if (!dia) semDia = true; else if (at.emp) poe(at.dep, at.cat, dia, v) }
+        if (at.emp && !(dia >= hoje)) produto(cod, s[s.length - 1], (dia || per[0]).slice(0, 7), inv ? -v : v); return true;
+      }
+      if (per && n === null && /^\d{2}\/\d{2}\/\d{4}$/.test(s[0] || "")) return true; // a data de emissão, no alto de cada página
+      if (k && tipo === "id") { if (at.emp && (!at.dep || !at.cat)) throw new Error("arvore"); soLinhas += n || 0; if (at.emp) poe(at.dep, at.cat, dataDe(k), n || 0); return true } // há dia sem custo: a célula vem vazia
+      if (k) { at.dia = dataDe(k); grupo = true; return true }
+      const t = s.find(x => /^total /i.test(x)); if (!t || !tipo) return false;
+      if (n === null) return true;
+      if (/^total geral selecionado/i.test(t)) total = n; else if (/^total geral/i.test(t)) total ??= n;
+      else if (/^total da data do invent/i.test(t) && grupo) { grupo = false; soLinhas += n; if (at.emp && (!at.dep || !at.cat)) throw new Error("setor"); if (at.emp) poe(at.dep, at.cat, at.dia, -n) }
+      return true;
+    };
     const linha = xml => {
-      const t = []; let n = null;
+      const t = [], ns = []; let n = null, nq = null; const texto = x => { t.push(x); if (/[a-z]{2}/i.test(x)) nq = null }; // nq: o número depois do último texto (o código do produto vem antes do nome)
       for (const m of xml.matchAll(/<c\b([^>]*[^/>])>(?:<f[^>]*>[^<]*<\/f>)?(?:<v>([^<]*)<\/v>|<is>([\s\S]*?)<\/is>)/g)) {
         const ty = /\bt="(\w+)"/.exec(m[1])?.[1];
-        if (ty === "s") t.push(ss[+m[2]] || ""); else if (ty === "inlineStr") t.push(txt((m[3] || "").replace(/<[^>]+>/g, ""))); else if (ty === "str") t.push(txt(m[2] || "")); else if (m[2] !== undefined) n = +m[2];
+        if (ty === "s") { if (qb && per && m[2] === "0") continue; texto(ss[+m[2]] || "") } else if (ty === "inlineStr") texto(txt((m[3] || "").replace(/<[^>]+>/g, ""))); else if (ty === "str") texto(txt(m[2] || "")); else if (m[2] !== undefined) { n = nq = +m[2]; ns.push(n) }
       }
-      const s = t.map(x => x.trim()).filter(x => x && x !== "-");
+      let s = t.map(x => x.trim()).filter(x => x && x !== "-");
+      // Nos relatórios de perda o nome do grupo pode não ser o primeiro texto da linha.
+      if (qb) { if (linhaQ(s, nq, ns.length ? ns[0] : null)) return; const i = s.findIndex(x => /^(empresa|departamento|categoria)\s*:/i.test(x)); if (i > 0) s = s.slice(i) }
       // Na quebra o título da coluna de valor pode ser outro: a lista começa na primeira Empresa.
       if (!cab) { if (qb ? /^empresa\s*:/i.test(s[0] || "") : s.some(x => /^valor total da sa/i.test(x))) cab = true; if (!qb || !cab) return }
       const k = s[0] || "", val = x => x.slice(x.indexOf(":") + 1).trim();
       if (/^empresa\s*:/i.test(k)) { const c = /F(\d{2})\s*$/.exec(k)?.[1]; at.emp = c && LJ.includes("F" + c) ? "F" + c : ""; if (!at.emp) foraLoja.add(val(k)); at.dep = at.cat = "" }
       else if (/^ano\s*:/i.test(k)) at.dep = at.cat = "";
       else if (/^departamento\s*:/i.test(k)) { at.dep = depKey(val(k)); at.cat = "" }
-      else if (/^categoria\s*:/i.test(k)) at.cat = val(k).replace(/^\d+\s*-?\s*/, "").trim() || "SEM CATEGORIA";
+      else if (/^categoria\s*:/i.test(k)) { at.cat = val(k).replace(/^\d+\s*-?\s*/, "").trim() || "SEM CATEGORIA"; at.dia = "" }
       else if (/^\d{2}\/\d{2}\/\d{4}/.test(k)) {
         if (n === null || !Number.isFinite(n)) throw new Error("valor"); soLinhas += n;
         if (!at.emp) return; if (!at.dep || !at.cat) throw new Error("arvore");
-        const dia = k.slice(6, 10) + "-" + k.slice(3, 5) + "-" + k.slice(0, 2), id = [at.emp, dia, at.dep, at.cat].join("|"), o = out.get(id);
-        if (o) o.valor = Math.round((o.valor + n) * 100) / 100; else out.set(id, { loja: at.emp, dep: at.dep, cat: at.cat, dia, valor: Math.round(n * 100) / 100 });
+        const dia = k.slice(6, 10) + "-" + k.slice(3, 5) + "-" + k.slice(0, 2); poe(at.dep, at.cat, dia, n);
       } else if (!s.length && n !== null) total = n; // a última linha é o total geral
     };
     const r = fluxo(ent[aba]);
@@ -393,32 +453,44 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
       for (const m of resto.slice(0, f + 6).matchAll(/<row\b[^>]*[^/>]>[\s\S]*?<\/row>/g)) linha(m[0]);
       resto = resto.slice(f + 6); anda(Math.min(99, Math.round(lido / ent[aba].us * 100)));
     }
-    if (!cab || !out.size) throw new Error("formato");
-    return { rows: [...out.values()], total, soma: Math.round(soLinhas * 100) / 100, fora: [...foraLoja] };
+    if (!cab || !out.size && !pr.size || tipo && !per) throw new Error("formato");
+    if (tipo && !pr.size) throw new Error("produto"); // só entram os relatórios que vão até o produto (diretoria, 31/12/2026)
+    if (semDia && per[0].slice(0, 7) !== per[1].slice(0, 7)) throw new Error("periodo");
+    if (pr.size && per[0].slice(8) !== "01") throw new Error("inicio");
+    const cent = x => ({ ...x, valor: Math.round(x.valor * 100) / 100 });
+    return { tipo, per, semDia, prod: [...pr.values()].map(cent), rows: [...out.values()].map(cent), total, soma: Math.round(soLinhas * 100) / 100, fora: [...foraLoja] };
   }
   function formArq(qb) {
     if (!isDir()) return; let A = null; const nome = qb ? "quebra" : "vendas";
-    dlg.innerHTML = `<form class="f"><h3>Atualizar ${nome}</h3><p class="sub">Use o relatório de ${nome} por loja, ano, departamento, categoria e dia (.xlsx). Pode repetir quando quiser: o dia que mudou é corrigido e nada duplica.</p>
+    dlg.innerHTML = `<form class="f"><h3>Atualizar ${nome}</h3><p class="sub">${qb ? "Envie um de cada vez, como saem do sistema (.xlsx): <b>Perda identificada por dia</b> e o resultado do <b>inventário</b> por departamento e categoria (não identificada). Com os produtos, o app mostra os que mais perderam." : "Use o relatório de vendas por loja, ano, departamento, categoria e dia (.xlsx)."} Pode repetir quando quiser: o dia que mudou é corrigido e nada duplica.</p>
     <label>Arquivo<input type="file" id="vdFile" accept=".xlsx"></label><div id="vdPrev" role="status"></div>
     <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Fechar</button><button class="btn pri" id="vdGo" disabled>Gravar no app</button></div></div></form>`;
     dlg.showModal(); const f = dlg.querySelector("form"), pv = f.querySelector("#vdPrev"), go = f.querySelector("#vdGo"), diz = t => { pv.innerHTML = `<p class="sub">${t}</p>` };
     f.querySelector("[data-x]").onclick = () => dlg.close();
     f.querySelector("#vdFile").onchange = async e => {
       const file = e.target.files[0]; A = null; go.disabled = true; if (!file) return; diz("Lendo o arquivo…");
-      try { A = await leArq(file, qb, n => diz(`Lendo o arquivo: ${n}%`)) } catch (x) { diz(`<b>Não consegui ler este arquivo.</b> Confira se é o relatório de ${nome} por loja, ano, departamento, categoria e dia, em .xlsx.`); return }
+      try { A = await leArq(file, qb, n => diz(`Lendo o arquivo: ${n}%`)) } catch (x) { diz(x.message === "setor" ? "<b>Falta o departamento e a categoria.</b> Exporte o inventário por empresa, departamento, categoria e data." : x.message === "produto" ? "<b>Este relatório para na categoria.</b> Nada foi gravado. Exporte até a linha de produto." : x.message === "periodo" ? "<b>Este relatório cobre mais de um mês e não traz o dia.</b> Nada foi gravado. Exporte um mês de cada vez, de preferência com o dia." : x.message === "inicio" ? "<b>O período precisa começar no dia 1.</b> Nada foi gravado. Exporte o mês desde o primeiro dia." : `<b>Não consegui ler este arquivo.</b> Confira se é ${qb ? "o de perda identificada por dia ou o do inventário" : "o relatório de vendas por loja, ano, departamento, categoria e dia"}, em .xlsx.`); return }
       if (A.total !== null && Math.abs(A.total - A.soma) > 1) { diz(`<b>A soma dos dias (${esc(R(A.soma))}) não bate com o total do arquivo (${esc(R(A.total))}).</b> Nada foi gravado. Exporte de novo.`); A = null; return }
-      if (qb && A.soma < 0) { A.soma = -A.soma; if (A.total !== null) A.total = -A.total; for (const x of A.rows) x.valor = -x.valor || 0 } // o relatório traz a perda negativa; no app ela é positiva
-      try { if (await trocado(A.rows, qb)) { diz(`<b>Este arquivo parece ser de ${qb ? "vendas" : "quebra"}, não de ${nome}.</b> Os valores não combinam com a venda dos mesmos dias. Nada foi gravado.`); A = null; return } } catch (x) { diz("Não foi possível conferir com as vendas do app. Verifique a internet e escolha o arquivo de novo."); A = null; return }
-      const hj = today(); A.desc = {}; A.rows = A.rows.filter(r => { if (r.dia >= hj) return false; if (!fora(r.dep, r.cat)) return true; const k = depName(r.dep, r.dep) + ": " + (catK(r.cat) === "sem categoria" ? "sem categoria" : catN(r.cat).toLowerCase()); A.desc[k] = (A.desc[k] || 0) + r.valor; return false }); const by = {}; for (const r of A.rows) { const o = by[r.loja] = by[r.loja] || { v: 0, de: r.dia, ate: r.dia }; o.v += r.valor; if (r.dia < o.de) o.de = r.dia; if (r.dia > o.ate) o.ate = r.dia }
-      pv.innerHTML = `<table class="lt"><tbody>${Object.keys(by).sort().map(l => `<tr><td><b>${esc(LJN(l))}</b><div class="sub">${esc(fmt(by[l].de))} a ${esc(fmt(by[l].ate))}</div></td><td class="n">${esc(R(by[l].v))}</td></tr>`).join("")}</tbody></table>${A.total !== null ? `<p class="sub">A soma dos dias confere com o total do arquivo.</p>` : ""}${Object.keys(A.desc).length ? `<p class="sub">Desconsideradas e já fora dos valores acima: ${esc(Object.entries(A.desc).map(([k, v]) => k + " (" + R(v) + ")").join("; "))}.</p>` : ""}${A.fora.length ? `<p class="sub">Fora: ${esc(A.fora.join(", "))}.</p>` : ""}`;
-      go.disabled = !A.rows.length;
+      if (qb && !A.tipo && A.soma < 0) { A.soma = -A.soma; if (A.total !== null) A.total = -A.total; for (const x of A.rows) x.valor = -x.valor || 0 } // o relatório traz a perda negativa; no app ela é positiva
+      try { if (!A.tipo && await trocado(A.rows, qb)) { diz(`<b>Este arquivo parece ser de ${qb ? "vendas" : "quebra"}, não de ${nome}.</b> Os valores não combinam com a venda dos mesmos dias. Nada foi gravado.`); A = null; return } } catch (x) { diz("Não foi possível conferir com as vendas do app. Verifique a internet e escolha o arquivo de novo."); A = null; return }
+      const foraQ = r => fora(r.dep, r.cat) || !!A.tipo && !DEPS.some(d => d[0] === r.dep); // na perda aparece setor que não vende, como o uso geral
+      const hj = today(); A.desc = {}; let deHoje = 0; A.rows = A.rows.filter(r => { if (r.dia >= hj) { deHoje += r.valor; return false } if (!foraQ(r)) return true; const k = depName(r.dep, r.dep) + ": " + (catK(r.cat) === "sem categoria" ? "sem categoria" : catN(r.cat).toLowerCase()); A.desc[k] = (A.desc[k] || 0) + r.valor; return false }); let some = 0; A.prod = (A.prod || []).filter(r => !foraQ(r));
+      if (A.tipo && !A.semDia) try { some = await completaQ(A) } catch (x) { diz(/PGRST202|42883|42P01/.test(x.code || "") ? "<b>Falta preparar o banco.</b> Rode o arquivo quebras.sql no Supabase." : "Não foi possível conferir com a quebra do app. Verifique a internet e escolha o arquivo de novo."); A = null; return }
+      const by = {}; for (const r of A.semDia ? A.prod.map(r => ({ ...r, dia: A.per[0] })) : A.rows) { const o = by[r.loja] = by[r.loja] || { v: 0, de: r.dia, ate: r.dia }; o.v += r.valor; if (r.dia < o.de) o.de = r.dia; if (r.dia > o.ate) o.ate = r.dia }
+      pv.innerHTML = `${A.tipo ? `<p><b>${A.tipo === "ni" ? "Perda não identificada (inventário)" : "Perda identificada"}${A.semDia ? ", só os produtos" : ""}</b></p>` : ""}<table class="lt"><tbody>${Object.keys(by).sort().map(l => `<tr><td><b>${esc(LJN(l))}</b><div class="sub">${A.semDia ? `${esc(fmt(A.per[0]))} a ${esc(fmt(A.per[1]))}` : `${esc(fmt(by[l].de))} a ${esc(fmt(by[l].ate))}`}</div></td><td class="n">${esc(R(by[l].v))}</td></tr>`).join("")}</tbody></table>${some ? `<p class="sub">${some} valor(es) enviados antes não estão mais neste relatório e serão zerados.</p>` : ""}${A.total !== null ? `<p class="sub">A soma dos dias confere com o total do arquivo.</p>` : ""}${Object.keys(A.desc).length ? `<p class="sub">Desconsideradas e já fora dos valores acima: ${esc(Object.entries(A.desc).map(([k, v]) => k + " (" + R(v) + ")").join("; "))}.</p>` : ""}${A.tipo && Math.abs(deHoje) >= 1 ? `<p class="sub">O dia de hoje (${esc(R(deHoje))}) entra quando você enviar de novo a partir de amanhã.</p>` : ""}${A.semDia ? `<p class="sub">Como não traz o dia, este relatório só atualiza a lista de produtos. A barra continua usando o de perda por dia.</p>` : ""}${A.fora.length ? `<p class="sub">Fora: ${esc(A.fora.join(", "))}.</p>` : ""}`;
+      go.disabled = !A.rows.length && !A.prod.length;
     };
     f.addEventListener("submit", async e => {
       e.preventDefault(); if (!A) return; go.disabled = true; const T = A.rows;
-      try { for (let i = 0; i < T.length; i += 2000) { diz(`Gravando: ${Math.round(i / T.length * 100)}%. Não feche o app.`); await (qb ? VQ : V).grava(T.slice(i, i + 2000)) } }
+      try { for (let i = 0; i < T.length; i += 2000) { diz(`Gravando: ${Math.round(i / T.length * 100)}%. Não feche o app.`); await (qb ? VQ : V).grava(T.slice(i, i + 2000).map(r => A.tipo === "ni" ? { ...r, cat: r.cat + NI } : r)) } }
       catch (x) { diz(x.code === "42501" ? `<b>Só a diretoria grava ${qb ? "a quebra" : "as vendas"}.</b>` : "<b>A gravação parou no meio.</b> Verifique a internet e toque em Gravar de novo: nada duplica."); go.disabled = false; return }
-      diz("Atualizando o realizado das metas…"); if (qb) { Q.h = {}; Q.c = {} } else { L.h = {}; for (const l of LJ) L["c" + l] = false } const n = await (qb ? realizaQ : realiza)(T), G = qb ? "Quebra gravada" : "Vendas gravadas";
-      dlg.close(); render(); toast(n < 0 ? G + ", mas o realizado das metas não foi atualizado. Envie o arquivo de novo." : G + (n ? ` e ${n} meta(s) atualizada(s)` : ""));
+      let semTab = false;
+      if (A.prod?.length) try { diz("Gravando os produtos…"); for (const m of new Set(A.prod.map(r => r.mes))) await VQ.gravaProdutos(m, A.tipo, A.prod.filter(r => r.mes === m)); PR = {} }
+      catch (x) { if (!/PGRST202|42883|42P01/.test(x.code || "")) { diz("<b>A gravação dos produtos parou no meio.</b> Verifique a internet e toque em Gravar de novo: nada duplica."); go.disabled = false; return } semTab = true }
+      if (semTab && A.semDia) { diz("<b>Falta preparar o banco.</b> Rode o arquivo quebras-produtos.sql no Supabase e envie de novo."); return }
+      if (A.semDia) { dlg.close(); render(); toast("Produtos gravados"); return }
+      diz("Atualizando o realizado das metas…"); if (qb) { Q.h = {}; Q.c = {} } else { L.h = {}; for (const l of LJ) L["c" + l] = false } const n = await (qb ? realizaQ : realiza)(T), G = qb ? A.tipo === "ni" ? "Perda não identificada gravada" : A.tipo ? "Perda identificada gravada" : "Quebra gravada" : "Vendas gravadas", SP = semTab ? ". Para os produtos, falta rodar o quebras-produtos.sql" : "";
+      dlg.close(); render(); toast(n < 0 ? G + ", mas o realizado das metas não foi atualizado. Envie o arquivo de novo." : G + (n ? ` e ${n} meta(s) atualizada(s)` : "") + SP);
     });
   }
   // O realizado das metas lançadas por aqui sai do arquivo de vendas. As outras metas (planilha, Power BI) não são tocadas.
@@ -431,5 +503,5 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     }
     const ok = await Promise.all(p); return ok.includes(false) ? -1 : p.length;
   }
-  return { tela, temTabela: () => !!V && !L.falta };
+  return { tela, topProdutos, temTabela: () => !!V && !L.falta };
 };
