@@ -77,6 +77,7 @@ create policy "checklist leitura" on public.docs as restrictive for select to au
     or (data ? 'visitaId' and data ->> 'porId' in (select public.minhas_pessoas())));
 create policy "checklist inclusao" on public.docs as restrictive for insert to authenticated
   with check (col not in ('checklists', 'ckmodelos') or (select public.confere_checklist())
+    or (col = 'ckmodelos' and (select public.altera_processos()))
     or (col = 'checklists' and public.checklist_de_visita(data, (select public.visitante()))));
 commit;
 
