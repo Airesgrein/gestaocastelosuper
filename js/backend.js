@@ -20,6 +20,8 @@
     async isMember() { const { data, error } = await sb.rpc("is_member"); if (error) throw error; return !!data; },
     // As regras que deixam os relatórios da semana privados (supabase/evolucao.sql) já estão no banco?
     async privateNotes() { try { const { data, error } = await sb.rpc("relatorio_privado_v2"); return !error && data === true; } catch (e) { return false; } },
+    // As regras das visitas (supabase/visitas.sql) já estão no banco?
+    async visitasOk() { try { const { data, error } = await sb.rpc("visitas_ok"); return !error && data === true; } catch (e) { return false; } },
     async isManager() { const { data, error } = await sb.rpc("is_manager"); if (error) return false; return !!data; },
   };
 

@@ -3,7 +3,7 @@
 const VERSION = "castelo-v53";
 const SHELL = ["./", "index.html", "style.css", "manifest.webmanifest", "js/config.js", "js/backend.js", "js/app.js", "js/vendor/supabase.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/logo.svg"];
 
-SHELL.push("js/lideranca.js", "js/meta.js"); // Minha liderança e Lançar meta
+SHELL.push("js/lideranca.js", "js/meta.js", "js/visitas.js"); // Minha liderança, Lançar meta e Visitas
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
