@@ -10,8 +10,9 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   const catK = s => nrm(s).replace(/^\d+\s*[-–]?\s*/, "").replace(/^alimentacao\b/, "al").replace(/[^a-z0-9]+/g, " ").trim();
   const NOME = { "al diet light": "Alimentação diet/light", "paes terceirizados": "Pães terceirizados" };
   const catN = s => NOME[catK(s)] || (t => t[0].toUpperCase() + t.slice(1))(String(s).trim().toLowerCase().replace(/^al /, "alimentação "));
-  // Não recebem meta: compra de matéria-prima e venda sem categoria (cerca de 0,02% do total).
-  const SEM_META = new Set(["compra materia prima receitas", "sem categoria"]);
+  // Desconsideradas no app inteiro (histórico, meta e realizado): na Padaria só valem estas duas categorias (diretoria, 31/12/2026), e venda sem categoria não entra.
+  const PADARIA = ["producao produtos vendidos", "paes terceirizados"];
+  const fora = (dep, cat) => { const k = catK(cat); return k === "sem categoria" || dep === "padaria" && !PADARIA.includes(k) };
 
   /* ---------- meses e dias ---------- */
   const soma = l => l.reduce((a, b) => a + b, 0);
@@ -68,12 +69,12 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   // As linhas da loja no mês: cada categoria com a venda dos dois anos anteriores e a base de comparação.
   function quadro(loja, mes) {
     const h = L.h[loja], a1 = mais(mes, -12), a2 = mais(mes, -24), C = {};
-    for (const [dep, cat, m, v] of h.mes) { const k = catK(cat); if (SEM_META.has(k) && loja !== "F07") continue; const c = C[dep + "|" + k] = C[dep + "|" + k] || { k: dep + "|" + k, dep, ck: k, cat, m: {} }; c.m[m] = (c.m[m] || 0) + +v }
+    for (const [dep, cat, m, v] of h.mes) { const k = catK(cat); if (fora(dep, cat)) continue; const c = C[dep + "|" + k] = C[dep + "|" + k] || { k: dep + "|" + k, dep, ck: k, cat, m: {} }; c.m[m] = (c.m[m] || 0) + +v }
     for (const [dep, cat, v] of h.par || []) { const c = C[dep + "|" + catK(cat)]; if (c) c.par = (c.par || 0) + +v }
     const ms = [...new Set(h.mes.map(x => x[2]))].filter(m => m < mes && cheio(h, m)).sort().slice(-3);
     const ano = cheio(h, a1), base = ano ? [a1] : ms, bt = ano ? MESL(a1) : ms.length ? `Média de ${curto(ms[0]).slice(0, 3)} a ${curto(ms[ms.length - 1])}` : "";
     const l = Object.values(C).map(c => ({ ...c, a2: cheio(h, a2) ? Math.max(0, c.m[a2] || 0) : null, b: base.length ? Math.max(0, soma(base.map(m => c.m[m] || 0)) / base.length) : 0 }));
-    const total = m => soma(h.mes.filter(x => x[2] === m).map(x => +x[3]));
+    const total = m => soma(h.mes.filter(x => x[2] === m && !fora(x[0], x[1])).map(x => +x[3]));
     return { h, ano, a1, a2, bt, total, tem2: ano && cheio(h, a2), ms, tudo: Object.values(C), l: l.filter(c => c.b > 0 || soma(ms.map(m => c.m[m] || 0)) > 0).sort((a, b) => b.b - a.b) };
   }
   // Crescimento sobre o mesmo mês do ano anterior. O último mês, se ainda não fechou, é comparado até o mesmo dia.
@@ -180,7 +181,7 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
 
   /* ---------- salvar ---------- */
   // A venda real de cada dia, para uma meta: categoria, ou a loja toda (F07).
-  const realDe = (dias, dep, ck) => { const o = {}; for (const [d, c, dia, v] of dias) if (dia < today() && (!dep || d === dep && catK(c) === ck)) o[dia] = Math.round(((o[dia] || 0) + +v) * 100) / 100; return o };
+  const realDe = (dias, dep, ck) => { const o = {}; for (const [d, c, dia, v] of dias) if (dia < today() && !fora(d, c) && (!dep || d === dep && catK(c) === ck)) o[dia] = Math.round(((o[dia] || 0) + +v) * 100) / 100; return o };
   // Junta o realizado do relatório ao que já estava na meta. Num dia que o relatório trouxe, vale só ele (sem linha na categoria, a venda foi zero). O que o líder digitou continua em "lanc".
   function junta(g, dias, dep, ck) {
     const x = realDe(dias, dep, ck), veio = new Set(dias.filter(d => d[2] < today() && (!dep || d[0] === dep)).map(d => d[2])), real = { ...(g?.real || {}) };
@@ -262,8 +263,8 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
       const file = e.target.files[0]; A = null; go.disabled = true; if (!file) return; diz("Lendo o arquivo…");
       try { A = await leArq(file, n => diz(`Lendo o arquivo: ${n}%`)) } catch (x) { diz(`<b>Não consegui ler este arquivo.</b> Confira se é o relatório de vendas por loja, ano, departamento, categoria e dia, em .xlsx.`); return }
       if (A.total !== null && Math.abs(A.total - A.soma) > 1) { diz(`<b>A soma dos dias (${esc(R(A.soma))}) não bate com o total do arquivo (${esc(R(A.total))}).</b> Nada foi gravado. Exporte de novo.`); A = null; return }
-      const hj = today(); A.rows = A.rows.filter(r => r.dia < hj); const by = {}; for (const r of A.rows) { const o = by[r.loja] = by[r.loja] || { v: 0, de: r.dia, ate: r.dia }; o.v += r.valor; if (r.dia < o.de) o.de = r.dia; if (r.dia > o.ate) o.ate = r.dia }
-      pv.innerHTML = `<table class="lt"><tbody>${Object.keys(by).sort().map(l => `<tr><td><b>${esc(LJN(l))}</b><div class="sub">${esc(fmt(by[l].de))} a ${esc(fmt(by[l].ate))}</div></td><td class="n">${esc(R(by[l].v))}</td></tr>`).join("")}</tbody></table>${A.total !== null ? `<p class="sub">A soma dos dias confere com o total do arquivo.</p>` : ""}${A.fora.length ? `<p class="sub">Fora: ${esc(A.fora.join(", "))}.</p>` : ""}`;
+      const hj = today(); A.desc = {}; A.rows = A.rows.filter(r => { if (r.dia >= hj) return false; if (!fora(r.dep, r.cat)) return true; const k = depName(r.dep, r.dep) + ": " + (catK(r.cat) === "sem categoria" ? "sem categoria" : catN(r.cat).toLowerCase()); A.desc[k] = (A.desc[k] || 0) + r.valor; return false }); const by = {}; for (const r of A.rows) { const o = by[r.loja] = by[r.loja] || { v: 0, de: r.dia, ate: r.dia }; o.v += r.valor; if (r.dia < o.de) o.de = r.dia; if (r.dia > o.ate) o.ate = r.dia }
+      pv.innerHTML = `<table class="lt"><tbody>${Object.keys(by).sort().map(l => `<tr><td><b>${esc(LJN(l))}</b><div class="sub">${esc(fmt(by[l].de))} a ${esc(fmt(by[l].ate))}</div></td><td class="n">${esc(R(by[l].v))}</td></tr>`).join("")}</tbody></table>${A.total !== null ? `<p class="sub">A soma dos dias confere com o total do arquivo.</p>` : ""}${Object.keys(A.desc).length ? `<p class="sub">Desconsideradas e já fora dos valores acima: ${esc(Object.entries(A.desc).map(([k, v]) => k + " (" + R(v) + ")").join("; "))}.</p>` : ""}${A.fora.length ? `<p class="sub">Fora: ${esc(A.fora.join(", "))}.</p>` : ""}`;
       go.disabled = !A.rows.length;
     };
     f.addEventListener("submit", async e => {
