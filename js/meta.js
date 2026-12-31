@@ -8,7 +8,7 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   const NI = " [NI]", SOMA_NI = true, semNI = c => c.endsWith(NI) ? c.slice(0, -NI.length) : c;
   const VQ = B.quebras && {
     grava: B.quebras.grava, gravaProdutos: B.quebras.gravaProdutos,
-    async resumo(l) { const r = await B.quebras.resumo(l); return { ...r, mes: r.mes.filter(x => SOMA_NI || !x[1].endsWith(NI)).map(([d, c, ...x]) => [d, semNI(c), ...x]) } },
+    async resumo(l) { const r = await B.quebras.resumo(l); const inv = new Set(r.mes.filter(x => x[1].endsWith(NI)).map(x => x[2])); return { ...r, inv, mes: r.mes.filter(x => SOMA_NI || !x[1].endsWith(NI)).map(([d, c, ...x]) => [d, semNI(c), ...x]) } },
     async dias(...a) { return (await B.quebras.dias(...a)).map(([d, c, dia, v]) => [d, semNI(c), dia, v, c.endsWith(NI)]) }, // o último diz se é não identificada
   };
 
@@ -203,7 +203,8 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const linha = (dep, cat) => { const k = dep + "|" + catK(cat); return C[k] = C[k] || { k, dep, ck: catK(cat), cat, m: {}, s: {}, venda: 0 } };
     for (const c of q.tudo) { const x = linha(c.dep, c.cat); x.s = c.m; x.venda = Math.round(+daMeta(loja, mes, c)?.alvo || q.l.find(y => y.k === c.k)?.b || 0) }
     for (const [dep, cat, m, v] of h.mes) if (!fora(dep, cat)) { const x = linha(dep, cat); x.m[m] = (x.m[m] || 0) + +v }
-    const ok = m => cheio(h, m) && cheio(q.h, m), ms = [...new Set(h.mes.map(x => x[2]))].filter(m => m < mes && ok(m)).sort().slice(-3);
+    const ok = m => cheio(h, m) && cheio(q.h, m) && (!SOMA_NI || h.inv.has(m)), // sem o inventário do mês, a quebra está incompleta e não serve de comparação
+       ms = [...new Set(h.mes.map(x => x[2]))].filter(m => m < mes && ok(m)).sort().slice(-3);
     const l = Object.values(C).filter(c => c.venda > 0 || ms.some(m => c.m[m])).sort((a, b) => b.venda - a.venda);
     for (const c of l) { const g = metaQ(loja, mes, c.dep, c.ck); c.lim = g ? Math.round((+g.pctVenda || 0) / 100 * c.venda) : 0; c.hist = soma(ms.map(m => c.m[m] || 0)) / Math.max(1, soma(ms.map(m => c.s[m] || 0))) * c.venda }
     return { l, ms, a1: ok(a1) ? a1 : "", h, comMeta: l.some(c => daMeta(loja, mes, c)) };
@@ -264,7 +265,8 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   // Depois do envio: o realizado das metas de quebra. No mês atual e no anterior, a categoria que ainda não tem limite também entra, para a barra aparecer.
   async function realizaQ(rows) {
     // Lê de volta do banco, onde estão as duas perdas: o arquivo traz só uma.
-    const by = {}, novo = mais(curMonth(), -1); for (const k of new Set(rows.map(r => r.loja + r.dia.slice(0, 7)))) if (!k.startsWith("F07")) try { by[k] = await VQ.dias(k.slice(0, 3), k.slice(3) + "-01", fimMes(k.slice(3))) } catch (e) { return -1 }
+    const by = {}, novo = mais(curMonth(), -1); const tem = new Set(Object.values(S.goals).filter(g => g.status === "ativa" && g.origem === "app" && g.tipo === "quebra").map(g => g.loja + g.inicio.slice(0, 7)));
+    for (const k of new Set(rows.map(r => r.loja + r.dia.slice(0, 7)))) if (!k.startsWith("F07") && (k.slice(3) >= novo || tem.has(k))) try { by[k] = await VQ.dias(k.slice(0, 3), k.slice(3) + "-01", fimMes(k.slice(3))) } catch (e) { return -1 }
     const docs = [];
     for (const k in by) {
       const loja = k.slice(0, 3), mes = k.slice(3), cats = new Map(by[k].map(x => [x[0] + "|" + catK(x[1]), x])); if (loja === "F07") continue;
@@ -397,21 +399,21 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const ss = []; if (ent["xl/sharedStrings.xml"]) { const r = fluxo(ent["xl/sharedStrings.xml"]); let t = ""; for (;;) { const { done, value } = await r.read(); if (done) break; t += value } for (const m of t.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) ss.push(txt([...(m[1] || "").matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map(x => x[1]).join(""))) }
     const aba = Object.keys(ent).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]; if (!aba) throw new Error("aba");
     const out = new Map(), at = { emp: "", dep: "", cat: "" }; let total = null, cab = false, lido = 0, resto = "", foraLoja = new Set(), soLinhas = 0;
-    let tipo = "", per = null, grupo = false, semDia = false; const pr = new Map(); // tipo: "id" perda identificada, "ni" não identificada, "" o formato das vendas
-    const poe = (dep, cat, dia, v) => { if (at.outro) return; const id = [at.emp, dia, dep, cat].join("|"), o = out.get(id); if (o) o.valor = Math.round((o.valor + v) * 100) / 100; else out.set(id, { loja: at.emp, dep, cat, dia, valor: Math.round(v * 100) / 100 }) };
+    let tipo = "", per = null, grupo = false, semDia = false; const pr = new Map(), hoje = today(); // tipo: "id" perda identificada, "ni" não identificada, "" o formato das vendas
+    const poe = (dep, cat, dia, v) => { if (at.outro) return; const id = [at.emp, dia, dep, cat].join("|"), o = out.get(id); if (o) o.valor += v; else out.set(id, { loja: at.emp, dep, cat, dia, valor: v }) };
     const dataDe = x => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(x); return m ? m[3] + "-" + m[2] + "-" + m[1] : "" };
     const produto = (cod, nome, mes, v) => { if (at.outro) return; const id = [at.emp, mes, at.dep, at.cat, cod].join("|"), o = pr.get(id); if (o) o.valor += v; else pr.set(id, { loja: at.emp, mes, dep: at.dep, cat: at.cat, cod: String(cod), nome, valor: v }) };
     const linhaQ = (s, n, cod) => { // true quando a linha é de um dos relatórios de perda
       const p = s.find(x => /^per[ií]odo de /i.test(x)); if (p && !per) { const d = p.match(/\d{2}\/\d{2}\/\d{4}/g); if (d?.length === 2) per = d.map(dataDe) }
       const ce = s.find(x => /^c\.o\.e\.\s*:/i.test(x)); if (ce) { at.outro = !/^\D*2600\b/.test(ce); at.emp = at.dep = at.cat = at.dia = ""; return true } // só o 2600 (perda, roubo e deterioração) é quebra (diretoria, 31/12/2026)
-      const k = s.find(x => /^(dia|data do invent[aá]rio)\s*:/i.test(x));
-      if (k) { const t = /^dia/i.test(k) ? "id" : "ni"; if (tipo && tipo !== t || !dataDe(k)) throw new Error("formato"); tipo = t }
+      const k = s.find(x => /^(dia|data( do invent[aá]rio)?)\s*:/i.test(x));
+      if (k) { const t = /^data do/i.test(k) ? "ni" : "id"; if (tipo && tipo !== t || !dataDe(k)) throw new Error("formato"); tipo = t }
       if (k && tipo === "id" && k === s[0] && n === null) { at.dia = dataDe(k); return true } // o dia como grupo, com os produtos dentro
       const inv = tipo === "ni" && /^\d{2}\/\d{2}\/\d{4}$/.test(s[0] || "");
       if (!k && at.cat && cod !== null && s.length > 1 && (inv || tipo !== "ni" && /^\d+$/.test(s[0]))) { // linha de produto
         if (!per || !at.dep) throw new Error("arvore"); const v = n || 0, dia = inv ? dataDe(s[0]) : at.dia;
         if (!inv) { tipo = "id"; soLinhas += v; if (!dia) semDia = true; else if (at.emp) poe(at.dep, at.cat, dia, v) }
-        if (at.emp && !(dia >= today())) produto(cod, s[s.length - 1], (dia || per[0]).slice(0, 7), inv ? -v : v); return true;
+        if (at.emp && !(dia >= hoje)) produto(cod, s[s.length - 1], (dia || per[0]).slice(0, 7), inv ? -v : v); return true;
       }
       if (per && n === null && /^\d{2}\/\d{2}\/\d{4}$/.test(s[0] || "")) return true; // a data de emissão, no alto de cada página
       if (k && tipo === "id") { if (!at.dep || !at.cat) throw new Error("arvore"); soLinhas += n || 0; if (at.emp) poe(at.dep, at.cat, dataDe(k), n || 0); return true } // há dia sem custo: a célula vem vazia
@@ -455,7 +457,8 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     if (tipo && !pr.size) throw new Error("produto"); // só entram os relatórios que vão até o produto (diretoria, 31/12/2026)
     if (semDia && per[0].slice(0, 7) !== per[1].slice(0, 7)) throw new Error("periodo");
     if (pr.size && per[0].slice(8) !== "01") throw new Error("inicio");
-    return { tipo, per, semDia, prod: [...pr.values()].map(x => ({ ...x, valor: Math.round(x.valor * 100) / 100 })), rows: [...out.values()], total, soma: Math.round(soLinhas * 100) / 100, fora: [...foraLoja] };
+    const cent = x => ({ ...x, valor: Math.round(x.valor * 100) / 100 });
+    return { tipo, per, semDia, prod: [...pr.values()].map(cent), rows: [...out.values()].map(cent), total, soma: Math.round(soLinhas * 100) / 100, fora: [...foraLoja] };
   }
   function formArq(qb) {
     if (!isDir()) return; let A = null; const nome = qb ? "quebra" : "vendas";

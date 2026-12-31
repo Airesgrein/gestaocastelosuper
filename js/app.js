@@ -177,7 +177,7 @@ function dashEfic(loja,mo){
   if(!n)return{vazio:semFat?"falta o faturamento dos mesmos dias":"ainda sem quebra lançada"};
   const ef=Math.min(1,Math.max(0,1-perda/fat)),alvo=semLim?null:1-lim/fat,nb=(v)=>String(Math.round(v*1e4)/100).replace(".",",")+"%";
   const ating=alvo===null?null:perda<=0?1:lim/perda; // quanto da meta de quebra foi atingido (a nota usa)
-  return{x:ef,ating,st:ating===null?"":stOf(ating),marca:alvo,last,lojas:dashLojas(loja,sets,n),pct:nb(ef),partes:temNi?[perda-ni,ni]:null,
+  return{x:ef,ating,st:ating===null?"":stOf(ating),marca:alvo,last,lojas:dashLojas(loja,sets,n),pct:nb(ef),partes:temNi?[perda-ni,ni]:null,soId:!temNi&&sets.flat().some(g=>g.origem==="app"),
     txt:`${perda<0?"Sobra":"Quebra"} ${nb(Math.abs(perda)/fat)}: ${dashVal(Math.abs(perda),"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo)};
 }
 // O mês da página: o atual ou, enquanto ele não tem nenhuma venda lançada, o anterior.
@@ -205,7 +205,7 @@ function dashBar(tipo,onde,mo,nome,cor,ate){
   <span class="dbm"><i style="width:${w.toFixed(2)}%"></i>${c.marca!=null?`<u style="left:${(c.marca*100).toFixed(2)}%"></u>`:""}</span>
   <span class="dbs"><span>${esc(c.txt)}${c.dif?` · <em>${esc(c.dif)}</em>`:""}</span><span>${esc([c.lojas,c.last!==ate?"até "+shortDay(c.last):""].filter(Boolean).join(" · "))}</span></span>`;
   const pj=raiz&&c.proj?`<p class="sub">No ritmo atual, o mês fecha em <b>${esc(BRL(Math.round(c.proj[0]/1000)*1000))}</b>. A meta é ${esc(BRL(c.proj[1]))}.</p>`:"";
-  const pt=(raiz||on)&&c.partes?`<p class="sub">Identificada ${esc(dashVal(c.partes[0],"R$"))} · não identificada ${esc(dashVal(c.partes[1],"R$"))}</p>`:"";
+  const pt=(raiz||on)&&c.partes?`<p class="sub">Identificada ${esc(dashVal(c.partes[0],"R$"))} · não identificada ${esc(dashVal(c.partes[1],"R$"))}</p>`:(raiz||on&&nv===1)&&c.soId?`<p class="sub">Só a perda identificada: falta enviar a do inventário deste mês.</p>`:"";
   const f=on&&!lista?rsFilhos(tipo,onde,mo):[];
   return `<div class="db ${c.vazio?"off":c.st??stOf(c.x)}">${abre?`<button type="button" class="dbb" data-rs="${esc(tipo+":"+onde)}" aria-expanded="${on}">${corpo}</button>`:corpo}${pj}${pt}</div>`
     +(on?`<div class="dbk">${lista?vProdutos(onde,mo,nome):f.length?f.map(x=>dashBar(tipo,x.onde,mo,x.nome,x.cor,c.last)).join(""):`<p class="sub">${nv===1&&onde?"Sem divisão por departamento neste mês.":tipo==="quebra"?"A quebra ainda não vem separada por categoria.":"Sem divisão por categoria neste mês."}</p>`}</div>`:"");
