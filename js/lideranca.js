@@ -1,17 +1,69 @@
 // Minha liderança: autoavaliação nas 10 CCs e semáforo dos 21 princípios, respondido pela equipe em responder.html.
 // Os textos vêm do material "ERE: 10 CCs e 21 Princípios de Liderança". As regras de quem vê o quê estão em supabase/lideranca.sql.
-// [nome, aprendizado, frase que a pessoa responde de 1 (nunca) a 5 (sempre)]
+// LID_CC: [nome, aprendizado, as 5 frases da autoavaliação]. As 3 primeiras frases de cada CC são os comportamentos do material; as outras 2, exemplos do dia a dia.
+// LID_PR: [nome, aprendizado, frase que o liderado responde]. Tudo de 1 (nunca) a 5 (sempre).
+// A ordem das frases é a ordem das notas no banco: para mudar uma frase, troque o texto no mesmo lugar.
 const LID_CC = [
-  ["Busca de oportunidades e iniciativa", "Não basta enxergar uma oportunidade. É necessário tomar a iniciativa de aproveitá-la.", "Quando vejo uma chance de melhorar o setor ou vender mais, eu ajo antes que alguém me peça."],
-  ["Persistência", "Permanecer firme no objetivo, mas ser flexível na maneira de alcançá-lo. Persistência não é insistir no erro.", "Quando algo não dá certo, eu mudo o jeito de fazer, mas não desisto do objetivo."],
-  ["Comprometimento", "Assumir responsabilidade pela entrega do resultado, e não somente pela realização da tarefa.", "Eu respondo pelo resultado que combinei e faço um esforço a mais quando é preciso."],
-  ["Exigência de qualidade e eficiência", "Melhorar continuamente aquilo que já fazemos, equilibrando qualidade, custo e tempo.", "Eu procuro fazer melhor, mais rápido ou com menor custo aquilo que o setor já faz."],
-  ["Correr riscos calculados", "Não deixar de agir por medo, nem agir de maneira irresponsável. Tomar decisões conscientes das possíveis consequências.", "Antes de decidir, eu comparo as opções e penso no que pode dar errado."],
-  ["Estabelecimento de metas", "Saber exatamente o que se deseja alcançar, quanto se deseja alcançar e até quando.", "Eu sei quanto o setor precisa vender e até quando."],
-  ["Busca de informações", "Substituir o achismo por informações, fatos e dados que permitam tomar melhores decisões.", "Eu decido com números e fatos, e pergunto a quem sabe quando não sei."],
-  ["Planejamento e monitoramento", "Definir o caminho, executar, comparar o planejado com o realizado e corrigir os desvios continuamente.", "Eu planejo a semana, comparo o planejado com o que aconteceu e corrijo o que saiu do caminho."],
-  ["Persuasão e rede de contatos", "Não precisamos alcançar todos os resultados sozinhos. Bons relacionamentos potencializam nossas capacidades.", "Eu consigo o apoio de outras pessoas e setores para chegar ao resultado."],
-  ["Independência e autoconfiança", "Confiar na própria capacidade, assumir responsabilidades e agir sem depender constantemente da aprovação dos outros.", "Eu tomo as decisões que são minhas, sem esperar que o chefe resolva por mim."],
+  ["Busca de oportunidades e iniciativa", "Não basta enxergar uma oportunidade. É necessário tomar a iniciativa de aproveitá-la.", [
+    "Quando vejo algo que precisa ser feito, eu faço antes que alguém me peça.",
+    "Procuro no dia a dia chances de vender mais ou de atender melhor o cliente.",
+    "Quando aparece uma oportunidade, eu busco o que falta para aproveitar: pessoas, material ou conhecimento.",
+    "Levo ideias de melhoria para o meu chefe ou para a equipe.",
+    "Quando vejo um problema fora da minha função, eu ajudo a resolver ou aviso quem resolve."]],
+  ["Persistência", "Permanecer firme no objetivo, mas ser flexível na maneira de alcançá-lo. Persistência não é insistir no erro.", [
+    "Quando aparece uma dificuldade grande, eu continuo buscando uma solução.",
+    "Quando um jeito não funciona, eu tento outro.",
+    "Faço o esforço que depende de mim, sem ficar esperando pelos outros.",
+    "Termino o que comecei, mesmo quando fica difícil ou repetitivo.",
+    "Depois de um resultado ruim, volto no dia seguinte com disposição para tentar de novo."]],
+  ["Comprometimento", "Assumir responsabilidade pela entrega do resultado, e não somente pela realização da tarefa.", [
+    "Faço um esforço a mais quando é preciso para cumprir o que combinei.",
+    "Ajudo os colegas a terminar o trabalho quando o resultado depende disso.",
+    "Trato o cliente pensando em fazer ele voltar, e não só em resolver a venda de hoje.",
+    "Quando algo que é minha responsabilidade dá errado, eu assumo e corrijo, sem dar desculpas.",
+    "Se percebo que não vou cumprir um prazo, aviso antes e combino uma saída."]],
+  ["Exigência de qualidade e eficiência", "Melhorar continuamente aquilo que já fazemos, equilibrando qualidade, custo e tempo.", [
+    "Procuro um jeito de fazer melhor, mais rápido ou com menor custo.",
+    "Entrego o trabalho no padrão combinado, sem precisar que alguém mande refazer.",
+    "Uso listas, rotinas ou procedimentos para garantir a qualidade e o prazo.",
+    "Confiro o meu trabalho antes de dizer que está pronto.",
+    "Cuido para evitar perda, desperdício e quebra."]],
+  ["Correr riscos calculados", "Não deixar de agir por medo, nem agir de maneira irresponsável. Tomar decisões conscientes das possíveis consequências.", [
+    "Antes de uma decisão importante, comparo as opções e penso no que pode dar errado.",
+    "Quando decido algo com risco, já deixo pronto o que fazer se não der certo.",
+    "Aceito desafios novos, mesmo sem ter certeza de que vou acertar de primeira.",
+    "Testo uma ideia em tamanho pequeno antes de fazer em tudo.",
+    "Não deixo de agir por medo de errar."]],
+  ["Estabelecimento de metas", "Saber exatamente o que se deseja alcançar, quanto se deseja alcançar e até quando.", [
+    "Tenho metas que me desafiam e que são importantes para mim.",
+    "Sei dizer com clareza onde quero estar daqui a um ano ou mais.",
+    "Tenho metas de curto prazo com número e data.",
+    "Sei qual é a meta do meu setor neste mês e quanto falta para chegar nela.",
+    "Escolho as tarefas do dia pensando no que me aproxima da meta."]],
+  ["Busca de informações", "Substituir o achismo por informações, fatos e dados que permitam tomar melhores decisões.", [
+    "Converso com clientes e colegas para saber o que está bom e o que falta.",
+    "Procuro saber como outros setores, lojas ou concorrentes fazem melhor.",
+    "Quando não sei, pergunto a quem entende do assunto.",
+    "Olho os números antes de decidir ou de dar uma opinião.",
+    "Confiro se uma informação está certa antes de passar adiante."]],
+  ["Planejamento e monitoramento", "Definir o caminho, executar, comparar o planejado com o realizado e corrigir os desvios continuamente.", [
+    "Divido um trabalho grande em partes menores, com prazo para cada uma.",
+    "Comparo o que planejei com o que aconteceu e ajusto o plano.",
+    "Anoto os resultados e uso essas anotações para decidir.",
+    "Começo o dia sabendo quais são as minhas prioridades.",
+    "Separo um horário para o que é importante, e não só para o que é urgente."]],
+  ["Persuasão e rede de contatos", "Não precisamos alcançar todos os resultados sozinhos. Bons relacionamentos potencializam nossas capacidades.", [
+    "Penso na melhor maneira de apresentar uma ideia para conseguir apoio.",
+    "Sei quem são as pessoas que podem me ajudar a chegar ao resultado e procuro por elas.",
+    "Mantenho boa relação com colegas, outros setores e fornecedores, mesmo quando não preciso de nada.",
+    "Escuto a opinião do outro antes de defender a minha.",
+    "Peço ajuda quando preciso e ajudo quando me pedem."]],
+  ["Independência e autoconfiança", "Confiar na própria capacidade, assumir responsabilidades e agir sem depender constantemente da aprovação dos outros.", [
+    "Tomo as decisões que são minhas sem depender da aprovação dos outros.",
+    "Mantenho a minha opinião quando tenho bons motivos, e mudo quando aparece um fato novo.",
+    "Confio que consigo fazer tarefas difíceis.",
+    "Quando levo um problema ao chefe, já levo também uma sugestão de solução.",
+    "Falo com respeito quando não concordo, em vez de ficar calado."]],
 ];
 const LID_PR = [
   ["Não critique, não condene, não se queixe", "Corrija o comportamento sem desvalorizar a pessoa. Procure compreender o que a levou a agir daquela maneira.", "Quando eu erro, meu líder me corrige sem me diminuir."],
@@ -40,7 +92,7 @@ const lidTri = p => { const [a, t] = String(p).split("-T"); return ["", "janeiro
 
 // O app chama com o que a tela usa dele; responder.html só aproveita os textos acima.
 window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
-  const NOME = { r: "Vermelho", y: "Amarelo", g: "Verde" }, L = { d: null, team: [], notas: null, open: "", busy: false };
+  const NOME = { r: "Vermelho", y: "Amarelo", g: "Verde" }, L = { d: null, team: [], notas: null, open: "", busy: false, passo: 0 };
   const corNota = n => n >= 4 ? "g" : n >= 3 ? "y" : "r";
   const conta = c => ["r", "y", "g"].map(k => `<span class="ldc ${k}" title="${NOME[k]}">${c.filter(x => x === k).length}<span class="vh"> em ${NOME[k].toLowerCase()}</span></span>`).join("");
   const minha = () => !!L.d?.lider && isSelf();
@@ -49,27 +101,51 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
 
   // Sem o lideranca.sql no banco, a função não existe, L.d fica vazio e nada aparece.
   async function load() {
-    try { const [d, t] = await Promise.all([B.lid("lid_meu"), B.lid("lid_equipe")]); L.d = d; L.team = t || []; render() } catch (e) {}
+    try { const [d, t] = await Promise.all([B.lid("lid_meu"), B.lid("lid_equipe")]); L.d = d; L.team = t || [] } catch (e) { return }
+    render();
   }
   const link = () => new URL("responder.html#" + L.d.token, location.href).href;
 
-  const linha = (k, x, cor, extra = "") => {
-    const on = L.open === k, foco = L.d.foco === k;
-    return `<div class="ldi ${cor}"><button type="button" data-lid="abre" data-k="${k}" aria-expanded="${on}"><span>${esc(x[0])}${foco ? ` <em>trabalhando</em>` : ""}</span><b>${extra || `<span class="vh">${NOME[cor]}</span>`} ${on ? "▴" : "▾"}</b></button>
-    ${on ? `<div class="ldx"><p>${esc(x[1])}</p><button type="button" class="btn sm" data-lid="foco" data-k="${foco ? "" : k}">${foco ? "Parar de trabalhar este ponto" : "Quero trabalhar este ponto"}</button></div>` : ""}</div>`;
+  const linha = (k, x, cor, extra = "", nota = "", corpo = "", dele = true) => {
+    const on = L.open === k, foco = dele && L.d?.foco === k;
+    return `<div class="ldi ${cor}"><button type="button" data-lid="abre" data-k="${k}" aria-expanded="${on}"><span>${esc(x[0])}${foco ? ` <em>trabalhando</em>` : ""}${nota ? `<small>${nota}</small>` : ""}</span><b>${extra || `<span class="vh">${NOME[cor]}</span>`} ${on ? "▴" : "▾"}</b></button>
+    ${on ? `<div class="ldx"><p>${esc(x[1])}</p>${corpo}${!dele ? "" : `<button type="button" class="btn sm" data-lid="foco" data-k="${foco ? "" : k}">${foco ? "Parar de trabalhar este ponto" : "Quero trabalhar este ponto"}</button>`}</div>` : ""}</div>`;
   };
   // Primeiro o vermelho, depois o amarelo e o verde; dentro da cor, a ordem do material.
   const GRUPO = { r: "Precisa melhorar", y: "Dar atenção", g: "Está bom" };
-  const lista = (cores, f) => `<div class="ldt">${["r", "y", "g"].map(k => `<div class="${k}"><b>${cores.filter(c => c === k).length}</b>${NOME[k]}</div>`).join("")}</div>`
-    + ["r", "y", "g"].map(k => { const l = cores.map((c, i) => c === k ? f(i, c) : "").join(""); return l && `<h3 class="ldg ${k}">${GRUPO[k]}</h3>${l}` }).join("");
+  const lista = (cores, f, ord = cores.map((c, i) => i)) => `<div class="ldt">${["r", "y", "g"].map(k => `<div class="${k}"><b>${cores.filter(c => c === k).length}</b>${NOME[k]}</div>`).join("")}</div>`
+    + ["r", "y", "g"].map(k => { const l = ord.map(i => cores[i] === k ? f(i, k) : "").join(""); return l && `<h3 class="ldg ${k}">${GRUPO[k]}</h3>${l}` }).join("");
 
-  function vAuto() {
-    const a = L.d.auto;
-    if (!L.notas) return a ? lista(a.map(corNota), (i, c) => linha("c" + (i + 1), LID_CC[i], c, a[i] + " de 5")) + `<button type="button" class="linkbtn" data-lid="refaz">Refazer</button>`
-      : `<p class="sub">São 10 frases sobre você. Só você vê o resultado.</p><button type="button" class="btn pri" data-lid="refaz" style="margin-top:10px">Fazer minha autoavaliação</button>`;
-    return `<p class="sub">Pense nas últimas semanas. 1 é nunca, 5 é sempre. Só você vê.</p>` + LID_CC.map((x, i) => `<div class="ldq"><p>${i + 1}. ${esc(x[2])}</p><div class="hum" role="group" aria-label="${esc(x[0])}">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-lid="nota" data-i="${i}" data-n="${n}" aria-pressed="${L.notas[i] === n}">${n}</button>`).join("")}</div></div>`).join("")
-      + `<div class="acts"><button type="button" class="btn pri" data-lid="salva" ${L.busy ? "disabled" : ""}>Salvar</button><button type="button" class="btn" data-lid="cancela">Cancelar</button></div>`;
+  // Autoavaliação: 50 frases, uma CC por vez. O que já foi marcado fica guardado no celular até salvar.
+  const NQ = 5, TOT = LID_CC.length * NQ, grupo = (a, i) => a.slice(i * NQ, i * NQ + NQ), media = l => l.reduce((x, y) => x + y, 0) / l.length;
+  const rasc = () => "castelo-auto-" + L.d.periodo + "-" + L.d.token.slice(0, 6);
+  const rascLe = () => { try { const n = JSON.parse(localStorage.getItem(rasc())); return Array.isArray(n) && n.length === TOT ? n : null } catch (e) { return null } };
+  const rascPoe = n => { try { n ? localStorage.setItem(rasc(), JSON.stringify(n)) : localStorage.removeItem(rasc()) } catch (e) {} };
+  const minhasNotas = () => L.d.auto?.length === TOT ? L.d.auto : null;
+  // pid: o líder que o chefe está vendo; vazio, a própria pessoa.
+  function vMapa(a, pid = "") {
+    const m = LID_CC.map((x, i) => media(grupo(a, i))), ord = m.map((x, i) => i).sort((x, y) => m[x] - m[y] || x - y);
+    return lista(m.map(corNota), (i, c) => {
+      const f = grupo(a, i).map((n, q) => [n, LID_CC[i][2][q]]).sort((x, y) => x[0] - y[0]), mel = f.filter(x => x[0] < 4), bom = f.filter(x => x[0] > 3);
+      const bl = (t, l) => l.length ? `<h4>${t}</h4>${l.map(([n, q]) => `<p class="ldf"><span class="ldc ${corNota(n)}">${n}</span>${esc(q)}</p>`).join("")}` : "";
+      return linha((pid && pid + "|") + "c" + (i + 1), LID_CC[i], c, `${m[i].toFixed(1).replace(".", ",")}`, mel.length ? mel.length + (mel.length > 1 ? " atitudes" : " atitude") + " para melhorar" : "", bl("Para melhorar", mel) + bl(pid ? "Já faz bem" : "Já faço bem", bom), !pid);
+    }, ord) + (pid ? "" : `<button type="button" class="linkbtn" data-lid="refaz">Refazer</button>`);
   }
+  function vAuto() {
+    const a = minhasNotas(), r = rascLe();
+    if (!L.notas) return a ? vMapa(a) : L.d.perguntas !== TOT ? `<p class="sub">O questionário novo está quase pronto. Volte mais tarde.</p>`
+      : `<p class="sub">São ${TOT} frases sobre as suas atitudes, 5 para cada CC. As suas respostas mostram o que melhorar. Veem o resultado você, o seu chefe e a diretoria. Dá para parar e continuar depois neste celular.</p><button type="button" class="btn pri" data-lid="refaz" style="margin-top:10px">${r ? `Continuar (${r.filter(Boolean).length} de ${TOT})` : "Fazer minha autoavaliação"}</button>`;
+    const i = L.passo, x = LID_CC[i], fim = i === LID_CC.length - 1;
+    return `<div class="rp" id="ldTopo"><i style="width:${L.notas.filter(Boolean).length / TOT * 100}%"></i></div><p class="sub">Parte ${i + 1} de ${LID_CC.length}. Pense nas últimas semanas: 1 é nunca, 5 é sempre.</p><h3 class="ldn">${esc(x[0])}</h3>`
+      + x[2].map((q, j) => { const k = i * NQ + j; return `<div class="ldq" data-q="${k}"><p>${esc(q)}</p><div class="hum" role="group" aria-label="${esc(q)}">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-lid="nota" data-i="${k}" data-n="${n}" aria-pressed="${L.notas[k] === n}">${n}</button>`).join("")}</div></div>` }).join("")
+      + `<div class="acts"><button type="button" class="btn" data-lid="${i ? "volta" : "cancela"}">${i ? "Voltar" : "Parar"}</button><button type="button" class="btn pri" data-lid="${fim ? "salva" : "segue"}" ${L.busy ? "disabled" : ""}>${fim ? "Ver meu resultado" : "Continuar"}</button></div>`;
+  }
+  // Leva até a primeira frase sem nota da parte que está na tela.
+  function falta() {
+    const j = grupo(L.notas, L.passo).findIndex(n => !n); if (j < 0) return false;
+    toast("Falta responder uma frase."); document.querySelector(`[data-q="${L.passo * NQ + j}"]`)?.scrollIntoView({ block: "center" }); return true;
+  }
+  const passo = n => { L.passo = n; render(); document.querySelector("#ldTopo")?.closest("section")?.scrollIntoView() };
   const vLid = () => {
     if (!L.d?.lider && !L.team.length) return `<p class="hello">Minha liderança</p><p class="empty">Nada para mostrar aqui.</p>`;
     if (!isSelf()) return `<p class="hello">Minha liderança</p><p class="empty">Só a própria pessoa vê esta tela.</p>`;
@@ -80,8 +156,9 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
       <button type="button" class="btn ${d.cores ? "" : "pri"}" data-lid="qr" style="margin-top:10px">Mostrar o QR code para a equipe</button>
       ${d.coresAntes ? `<p class="sub">Em ${esc(lidTri(d.antes))}: ${conta(d.coresAntes)}</p>` : ""}</section>
     <section class="blk"><div class="dbh"><h2>Minha autoavaliação</h2><span class="sub">10 CCs</span></div>${vAuto()}</section></div>` : ""}
-    ${L.team.length ? `<section class="blk"><div class="dbh"><h2>Líderes que acompanho</h2></div>${L.team.map(t => { const p = S.people[t.id]; return p ? `<details class="fd" data-dk="lid|${esc(t.id)}" ${dOpen("lid|" + t.id, false) ? "open" : ""}><summary><b>${esc(p.name)}</b><span class="sub">${t.cores ? conta(t.cores) : "sem respostas"}</span></summary>${t.cores ? `<p class="sub">${pessoas(t.n)}</p>` + lista(t.cores, (i, c) => `<div class="ldi ${c}"><p><span>${esc(LID_PR[i][0])}</span><b class="vh">${NOME[c]}</b></p></div>`) : `<p class="sub">A equipe ainda não respondeu neste trimestre.</p>`}</details>` : "" }).join("")}</section>` : ""}
-    <details class="howto"><summary>Como funciona</summary><ul><li>A equipe dá notas de 1 a 5. A cor é a média: verde de 4 para cima, amarelo de 3 até menos de 4, vermelho abaixo de 3.</li><li>Veem o semáforo o próprio líder, o chefe direto dele e a diretoria. As notas e quem respondeu, ninguém vê.</li><li>A autoavaliação e o ponto escolhido, só o próprio líder vê.</li><li>Nada disso conta na nota nem no ranking. O líder decide o que trabalhar.</li></ul></details>`;
+    ${L.team.length ? `<section class="blk"><div class="dbh"><h2>Líderes que acompanho</h2></div>${L.team.map(t => { const p = S.people[t.id]; return p ? `<details class="fd" data-dk="lid|${esc(t.id)}" ${dOpen("lid|" + t.id, false) ? "open" : ""}><summary><b>${esc(p.name)}</b><span class="sub">${t.cores ? conta(t.cores) : t.auto?.length === TOT ? "autoavaliação feita" : "sem respostas"}</span></summary><h3 class="ldn">O que a equipe percebe</h3>${t.cores ? `<p class="sub">${pessoas(t.n)}</p>` + lista(t.cores, (i, c) => `<div class="ldi ${c}"><p><span>${esc(LID_PR[i][0])}</span><b class="vh">${NOME[c]}</b></p></div>`) : `<p class="sub">A equipe ainda não respondeu neste trimestre.</p>`}
+      <h3 class="ldn">Autoavaliação nas 10 CCs</h3>${t.auto?.length === TOT ? vMapa(t.auto, t.id) : `<p class="sub">Ainda não fez neste trimestre.</p>`}</details>` : "" }).join("")}</section>` : ""}
+    <details class="howto"><summary>Como funciona</summary><ul><li>A equipe dá notas de 1 a 5. A cor é a média: verde de 4 para cima, amarelo de 3 até menos de 4, vermelho abaixo de 3.</li><li>Veem o semáforo o próprio líder, o chefe direto dele e a diretoria. As notas e quem respondeu, ninguém vê.</li><li>Autoavaliação: a nota de cada CC é a média das 5 frases dela. Tocar na CC mostra as atitudes para melhorar, que são as frases com nota de 1 a 3. Veem o próprio líder, o chefe direto dele e a diretoria.</li><li>O ponto que o líder escolhe trabalhar, só ele vê.</li><li>Nada disso conta na nota nem no ranking. O líder decide o que trabalhar.</li></ul></details>`;
   };
   // O item Liderança do menu só aparece para quem tem algo a ver ali.
   const lidTem = () => isSelf() && (!!L.d?.lider || !!L.team.length);
@@ -98,18 +175,22 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
   }
   const falhou = () => toast(navigator.onLine ? "Não foi possível salvar. Tente de novo." : "Sem internet: não foi salvo.");
   async function salva() {
-    const f = L.notas.findIndex(n => !n); if (f >= 0) { toast("Falta responder a frase " + (f + 1) + "."); return }
+    if (falta()) return;
     L.busy = true; render();
-    try { if (!await B.lid("lid_salvar_auto", { p_notas: L.notas })) throw 0; L.d.auto = L.notas; L.notas = null; toast("Autoavaliação salva.") } catch (e) { falhou() }
-    L.busy = false; render();
+    try { if (!await B.lid("lid_salvar_auto", { p_notas: L.notas })) throw 0; L.d.auto = L.notas; L.notas = null; rascPoe(null); toast("Autoavaliação salva.") } catch (e) { falhou() }
+    L.busy = false; L.notas ? render() : passo(0);
   }
   async function foco(k) { const o = L.d.foco; L.d.foco = k || null; render(); try { if (!await B.lid("lid_escolher", { p_foco: k })) throw 0 } catch (e) { L.d.foco = o; render(); falhou() } }
 
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-lid]"); if (!b || !L.d) return; const { lid, k, i, n } = b.dataset;
     if (lid === "abre") { L.open = L.open === k ? "" : k; render() }
-    else if (lid === "refaz") { L.notas = L.d.auto ? [...L.d.auto] : Array(10).fill(0); render() }
-    else if (lid === "nota") { L.notas[i] = +n; render() }
+    else if (lid === "refaz") {
+      L.notas = rascLe() || [...(minhasNotas() || Array(TOT).fill(0))]; const p = L.notas.findIndex(x => !x); passo(p < 0 ? 0 : Math.floor(p / NQ));
+    }
+    else if (lid === "segue") { if (!falta()) passo(L.passo + 1) }
+    else if (lid === "volta") passo(L.passo - 1)
+    else if (lid === "nota") { L.notas[i] = +n; rascPoe(L.notas); render() }
     else if (lid === "cancela") { L.notas = null; render() }
     else if (lid === "salva") salva(); else if (lid === "foco") foco(k); else if (lid === "qr") qr();
   });
