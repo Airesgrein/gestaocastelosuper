@@ -772,6 +772,11 @@ const canFixFeed=()=>isDir();
 // Departamento da loja: "01 – Reposição" e "Reposição" são o mesmo; Açougue entra em Perecíveis.
 const DEPS=[["reposicao","Reposição"],["frente","Frente de caixa"],["pereciveis","Perecíveis"],["padaria","Padaria"]];
 const depKey=s=>{const t=nrm(s).replace(/^\d+\s*[–-]?\s*/,"");if(!t)return"";if(t.includes("repos"))return"reposicao";if(t.includes("caixa")||t.startsWith("frente"))return"frente";if(t.includes("perec")||t.includes("acoug"))return"pereciveis";if(t.includes("padar"))return"padaria";return t};
+// Cor de cada setor (diretoria, 31/12/2026), com a cor da letra que se lê em cima dela. Na tela é só uma faixa ao lado do nome: o vermelho de alerta do app continua sendo o das letras.
+const DEP_COR={reposicao:["#2e7d4f","#ffffff"],frente:["#56738f","#ffffff"],pereciveis:["#b3261e","#ffffff"],padaria:["#e6c985","#3d2e00"]};
+// Cor de cada loja (diretoria, 31/12/2026). Três são parecidas com a de um setor, por isso a da loja fica só no cabeçalho, junto do nome dela.
+const LOJA_COR={F01:["#0b4da2","#ffffff"],F03:["#ffd21f","#2b2300"],F05:["#d3122a","#ffffff"],F07:["#6b727b","#ffffff"],F09:["#0f7d34","#ffffff"],F11:["#f07c00","#2b1500"]},corLoja=l=>LOJA_COR[l]||["#24364f","#ffffff"];
+const faixa=k=>DEP_COR[k]?`data-dc style="--dc:${DEP_COR[k][0]}"`:"";
 const depName=(k,raw)=>DEPS.find(d=>d[0]===k)?.[1]||raw||"Outros";
 const depOrder=k=>{const i=DEPS.findIndex(d=>d[0]===k);return i<0?99:i};
 const tipoIdx=t=>{const i=GT.findIndex(x=>x[0]===t);return i<0?99:i};
@@ -820,7 +825,7 @@ function storeGoals(loja,l,myDep,showOthers){
   if(myDep)ks=ks.filter(k=>k===myDep||showOthers).sort((a,b)=>(b===myDep)-(a===myDep));
   const feedBtn=(x,key)=>{const kd=key.split("|")[1];if(kd&&B.vendas&&x.some(g=>g.status==="ativa"&&g.tipo==="faturamento"))return podeDia(loja,kd)?`<button class="btn sm ok" data-dia="${esc(key)}">Lançar o dia</button>`:"";const f=x.filter(g=>g.status==="ativa"&&canFeed(g));return f.length?`<button class="btn sm ok" data-gfeedm="${esc(key)}">Lançar o dia${f.length>1?` (${f.length} ${f.some(g=>g.categoria)?"categorias":"metas"})`:""}</button>`:""};
   const box=k=>{const x=by[k],dk="g|"+loja+"|"+k,mine=k===myDep,s=depSum(x.l)[0],ci=commonInfo(x.l);
-    return `<details class="dep${mine?" mine":""}" data-dk="${esc(dk)}" ${dOpen(dk,mine)?"open":""}><summary><span class="dn">${esc(depName(k,x.raw))}${mine?` <span class="tag">meu</span>`:""}</span>
+    return `<details class="dep${mine?" mine":""}" data-dk="${esc(dk)}" ${dOpen(dk,mine)?"open":""}><summary><span class="dn" ${faixa(k)}>${esc(depName(k,x.raw))}${mine?` <span class="tag">meu</span>`:""}</span>
     <span class="dl">${s&&s.p?`${esc(GTN[s.t]?.[1]||"")}: ${esc(fmtVal(s.p.real,s.u))} de ${esc(fmtVal(s.p.alvo,s.u))} · ${pctTxt(s.p)}`:`${x.l.length} metas`}</span>
     ${s&&s.p&&s.p.pct!==null?`<div class="meter ${STC[s.p.st]||""}"><i style="width:${Math.min(100,Math.max(0,s.p.pct))}%"></i></div>`:""}</summary>
     <div class="dtop"><span class="sub">${esc(ci)}</span>${feedBtn(x.l,loja+"|"+k)}</div>${goalTable(x.l)}</details>`};
@@ -885,7 +890,7 @@ function vQuem(){
   const rows=Q.map(([l,x])=>`<tr><td><b>${l}</b></td>${x.map(y=>`<td>${cel(y)}</td>`).join("")}</tr>`).join("");
   return `<section class="blk quem"><div class="dbh"><h2>Quem lançou o dia</h2><span class="sub">${n?`${ok} de ${n} setores`:""}</span></div>
   <div class="filters mnav"><button class="btn sm" data-qd="${addDays(d,-1)}" aria-label="Dia anterior">‹</button><b>${esc(SEM[pd(d).getDay()])}, ${esc(shortDay(d))}</b><button class="btn sm" data-qd="${addDays(d,1)}" aria-label="Próximo dia" ${d>=today()?"disabled":""}>›</button></div>
-  <table class="lt"><thead><tr><th>Loja</th>${DEPS.map(x=>`<th>${esc(x[0]==="frente"?"Frente":x[1])}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></section>`;
+  <table class="lt"><thead><tr><th>Loja</th>${DEPS.map(x=>`<th ${faixa(x[0])}>${esc(x[0]==="frente"?"Frente":x[1])}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></section>`;
 }
 let GL=null,GLme=null,GO=false;
 function vGoals(){
@@ -900,7 +905,7 @@ function vGoals(){
   const o=(v,t)=>`<option value="${esc(v)}" ${GL===v?"selected":""}>${esc(t)}</option>`;
   const ctl=`<div class="filters mnav"><button class="btn sm" data-gm="-1" aria-label="Mês anterior">‹</button><b>${esc(MESL(mo).replace(/^./,c=>c.toUpperCase()))}</b><button class="btn sm" data-gm="1" aria-label="Próximo mês">›</button>${pick?`<select id="gLoja" aria-label="Loja">${o("todas","Todas as lojas")}${LOJAS.filter(x=>x!=="F07"||all.some(g=>g.loja==="F07")).map(x=>o(x,x==="Rede"?"Rede (escritório)":LJN(x))).join("")}</select>`:""}</div>`;
   const intro=myDep?`Você responde pelo número de ${esc(depName(myDep))} da ${esc(store)}. Os outros departamentos ficam escondidos; abra se quiser ver.`:store&&!pick?`Você responde pelo total da ${esc(store)}. As metas estão agrupadas por departamento: toque num departamento para ver as categorias.`:`Só a diretoria cria metas. O líder ou o gerente lança a venda do dia de cada setor, e a diretoria confere e corrige.`;
-  const body=lojas.length?lojas.map(x=>(lojas.length>1||loja==="todas"?`<h2 class="lvl-h">${esc(x==="Rede"?"Rede":LJN(x))}</h2>`:"")+storeGoals(x,l.filter(g=>(g.loja||"Rede")===x),myDep,GO)).join("")
+  const body=lojas.length?lojas.map(x=>(lojas.length>1||loja==="todas"?`<h2 class="lvl-h" data-dc style="--dc:${corLoja(x)[0]}">${esc(x==="Rede"?"Rede":LJN(x))}</h2>`:"")+storeGoals(x,l.filter(g=>(g.loja||"Rede")===x),myDep,GO)).join("")
     +(myDep&&l.some(g=>depKey(g.setor)&&depKey(g.setor)!==myDep)?`<div class="acts" style="margin-top:12px"><button class="btn sm" id="bGoalOthers">${GO?"Esconder os outros departamentos":"Ver os outros departamentos"}</button></div>`:"")
     :`<p class="empty">Nenhuma meta em ${esc(MESL(mo))}${loja!=="todas"?" para "+esc(loja==="Rede"?"a Rede":LJN(loja)):""}. Use as setas para ver outro mês.</p>`;
   return `<p class="hello">Metas</p><p class="sub">${intro}</p>
@@ -1181,7 +1186,7 @@ function pbiForm(){
     location.hash="meudia";render();scrollTo(0,0);toast("Resultados do Power BI importados")});
 }
 // Tela Lançar meta, com o histórico de vendas (js/meta.js).
-const MU=window.metaUI({B,S,esc,render,toast,dlg:document.querySelector("#dlg"),put,uid,meId:()=>me,isDir,depKey,depName,DEPS,setNome,people,curMonth,today,MESL,LJN,nrm:v=>nrm(v),parseNum,iso,pd,pad,fmt});
+const MU=window.metaUI({B,S,esc,render,toast,dlg:document.querySelector("#dlg"),put,uid,meId:()=>me,isDir,depKey,depName,DEPS,setNome,people,curMonth,today,MESL,LJN,nrm:v=>nrm(v),parseNum,iso,pd,pad,fmt,faixa,DEP_COR,corLoja,pdfNovo,pdfAbre});
 const r2v=v=>Math.round(v*100)/100;
 
 /* Como em passos: o texto guarda um passo por linha; a tela mostra uma lista. Os passos já feitos ficam em howOk, pelo texto. */
