@@ -83,12 +83,8 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
     ${L.team.length ? `<section class="blk"><div class="dbh"><h2>Líderes que acompanho</h2></div>${L.team.map(t => { const p = S.people[t.id]; return p ? `<details class="fd" data-dk="lid|${esc(t.id)}" ${dOpen("lid|" + t.id, false) ? "open" : ""}><summary><b>${esc(p.name)}</b><span class="sub">${t.cores ? conta(t.cores) : "sem respostas"}</span></summary>${t.cores ? `<p class="sub">${pessoas(t.n)}</p>` + lista(t.cores, (i, c) => `<div class="ldi ${c}"><p><span>${esc(LID_PR[i][0])}</span><b class="vh">${NOME[c]}</b></p></div>`) : `<p class="sub">A equipe ainda não respondeu neste trimestre.</p>`}</details>` : "" }).join("")}</section>` : ""}
     <details class="howto"><summary>Como funciona</summary><ul><li>A equipe dá notas de 1 a 5. A cor é a média: verde de 4 para cima, amarelo de 3 até menos de 4, vermelho abaixo de 3.</li><li>Veem o semáforo o próprio líder, o chefe direto dele e a diretoria. As notas e quem respondeu, ninguém vê.</li><li>A autoavaliação e o ponto escolhido, só o próprio líder vê.</li><li>Nada disso conta na nota nem no ranking. O líder decide o que trabalhar.</li></ul></details>`;
   };
-  // Uma linha só no Meu dia.
-  const vLidHome = () => {
-    if (!isSelf() || (!L.d?.lider && !L.team.length)) return "";
-    const d = L.d;
-    return `<a class="ldh" href="#lideranca"><b>Minha liderança</b><span>${d?.cores ? conta(d.cores) : d?.lider && !d.auto ? "fazer autoavaliação" : "abrir"} ›</span>${d?.foco ? `<small>Trabalhando: ${esc(fNome(d.foco))}</small>` : ""}</a>`;
-  };
+  // O item Liderança do menu só aparece para quem tem algo a ver ali.
+  const lidTem = () => isSelf() && (!!L.d?.lider || !!L.team.length);
 
   let qrLib = null;
   const qrLoad = () => qrLib || (qrLib = new Promise((ok, no) => { const s = document.createElement("script"); s.src = "js/vendor/qrcode.js"; s.onload = () => ok(window.qrcode); s.onerror = () => { qrLib = null; s.remove(); no(new Error("qr")) }; document.head.append(s) }));
@@ -118,5 +114,5 @@ window.lidUI = ({ B, S, esc, render, toast, dlg, dOpen, isSelf }) => {
     else if (lid === "salva") salva(); else if (lid === "foco") foco(k); else if (lid === "qr") qr();
   });
   addEventListener("hashchange", () => { if (location.hash === "#lideranca") load() });
-  return { vLid, vLidHome, lidLoad: load };
+  return { vLid, lidTem, lidLoad: load };
 };
