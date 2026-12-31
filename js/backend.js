@@ -174,5 +174,12 @@
     async grava(rows) { const { error } = await sb.from("vendas").upsert(rows, { onConflict: "loja,dia,dep,cat" }); if (error) throw err(error); },
   } : null;
 
-  window.Backend = { auth, db, directory, lid, vendas, sample, dict, users, configured };
+  // A quebra de cada dia (supabase/quebras.sql), no mesmo formato das vendas.
+  const quebras = sb ? {
+    resumo: loja => lid("quebras_resumo", { p_loja: loja }),
+    dias: (loja, de, ate) => lid("quebras_dias", { p_loja: loja, p_de: de, p_ate: ate }),
+    async grava(rows) { const { error } = await sb.from("quebras").upsert(rows, { onConflict: "loja,dia,dep,cat" }); if (error) throw err(error); },
+  } : null;
+
+  window.Backend = { auth, db, directory, lid, vendas, quebras, sample, dict, users, configured };
 })();
