@@ -91,7 +91,7 @@ window.aprUI = ({ B, esc, render, toast, dlg, eu }) => {
     return `<div class="apb">${[..."DISC"].map(l => { const v = Math.round((p[l] + 20) * 2.5); return `<div><span>${DISC_R[l][0]}</span><i><b style="width:${v}%"></b></i><em>${v}</em></div>` }).join("")}</div>
     <p class="sub">De 0 a 100. No meio, 50, a pessoa usa aquele jeito tanto quanto os outros.</p>
     ${mostra.map((l, i) => { const [n, j, b, c, f] = DISC_R[l]; return `<div class="apr"><h3>${top.includes(l) ? "Mais forte" : "Em seguida"}: ${n}</h3><p>${j}</p><h4>O que faz bem</h4><p>${b}</p><h4>Onde ter cuidado</h4><p>${c}</p><h4>Como conversar com quem é assim</h4><p>${f}</p></div>` }).join("")}
-    <p class="sub">É um ponto de partida para conversar. Não mede capacidade e não serve para decidir promoção ou desligamento.</p>`;
+    <p class="sub">É um ponto de partida para conversar. Não mede capacidade e, sozinho, não serve para contratar, promover ou desligar.</p>`;
   }
   function discQ() {
     const [t, f] = DISC_Q[A.i], [m, n] = A.r[A.i] || "  ";
