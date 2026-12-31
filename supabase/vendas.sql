@@ -32,6 +32,7 @@ create policy "vendas alteracao" on public.vendas for update to authenticated
 -- O que a tela precisa de uma loja, já somado: poucos KB, em vez de milhares de linhas.
 --   de, ate: primeiro e último dia com venda.   mes: [setor, categoria, "AAAA-MM", valor].
 --   dias: dias em que a loja vendeu.   dom: ["AAAA-MM", venda dos domingos].   sem: [setor, dia da semana (0 = domingo), venda] nas últimas 13 semanas.
+--   par: [setor, categoria, venda] do mesmo mês do ano anterior, só até o mesmo dia de "ate", para o último mês não ser comparado com um mês mais comprido.
 create or replace function public.vendas_resumo(p_loja text) returns jsonb
 language sql stable security invoker set search_path = public as $$
   with v as materialized (select dep, cat, dia, valor from vendas where loja = p_loja),
@@ -41,6 +42,7 @@ language sql stable security invoker set search_path = public as $$
     'mes', (select coalesce(jsonb_agg(jsonb_build_array(dep, cat, mes, valor)), '[]') from (select dep, cat, to_char(dia, 'YYYY-MM') as mes, sum(valor) as valor from v group by 1, 2, 3) m),
     'dias', (select coalesce(jsonb_agg(dia order by dia), '[]') from t),
     'dom', (select coalesce(jsonb_agg(jsonb_build_array(mes, valor)), '[]') from (select to_char(dia, 'YYYY-MM') as mes, sum(valor) as valor from t where extract(dow from dia) = 0 group by 1) d),
+    'par', (select coalesce(jsonb_agg(jsonb_build_array(dep, cat, valor)), '[]') from (select dep, cat, sum(valor) as valor from v where dia between (date_trunc('month', u.ate) - interval '1 year')::date and (u.ate - interval '1 year')::date group by 1, 2) p),
     'sem', (select coalesce(jsonb_agg(jsonb_build_array(dep, dow, valor)), '[]') from (select dep, extract(dow from dia)::int as dow, sum(valor) as valor from v where dia > u.ate - 91 group by 1, 2) s))
   from u;
 $$;

@@ -46,26 +46,55 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const x = w.map(p => total * p / t), o = x.map(Math.floor); let f = Math.round(total - soma(o));
     x.map((v, i) => [v - o[i], i]).sort((a, b) => b[0] - a[0]).slice(0, f).forEach(([, i]) => o[i]++); return o;
   }
+  // Metas em valores redondos, conforme o tamanho: de 10 em 10 mil a partir de 1 milhão, de mil em mil a partir de 100 mil, de 500 em 500 a partir de 10 mil e de 100 em 100 abaixo disso.
+  const passo = v => v >= 1e6 ? 10000 : v >= 1e5 ? 1000 : v >= 1e4 ? 500 : 100;
+  const redondo = v => v > 0 ? Math.max(100, Math.round(v / passo(v)) * passo(v)) : 0;
+  // Reparte um total em valores redondos que somam exatamente o total. A sobra do arredondamento vai primeiro para quem tem o passo menor.
+  function distR(total, w) {
+    const t = soma(w); if (!(t > 0)) w = w.map(() => 1);
+    const x = w.map(p => total * p / soma(w)), o = x.map(redondo), n = x.filter(v => v > 0).length; let D = total - soma(o);
+    if (total % 100 || total < n * 1000) return dist(total, w); // valor ainda pela metade de digitar, ou pequeno demais para arredondar
+    const ps = [100, 500, 1000, 10000];
+    ps.forEach((s, i) => {
+      const ult = i === ps.length - 1; let q = ult ? D : D % ps[i + 1]; if (!ult && Math.abs(q) > ps[i + 1] / 2) q -= Math.sign(q) * ps[i + 1];
+      let c = x.map((v, j) => j).filter(j => o[j] > 0 && passo(x[j]) === s); if (!c.length || ult) c = x.map((v, j) => j).filter(j => x[j] > 0 && passo(x[j]) <= s);
+      while (q && c.length) { // um passo de cada vez, para quem o arredondamento mais afastou da conta exata
+        const g = Math.sign(q), u = Math.min(Math.abs(q), ult ? Math.max(...c.map(j => passo(x[j]))) : s), p = c.filter(j => o[j] + g * u > 0 && passo(x[j]) <= u), r = p.filter(j => redondo(o[j] + g * u) === o[j] + g * u), l = r.length ? r : p; if (!l.length) break;
+        const j = l.sort((a, b) => g * ((x[b] - o[b]) - (x[a] - o[a])) || x[b] - x[a])[0]; o[j] += g * u; q -= g * u; D -= g * u;
+      }
+    });
+    if (D) { const j = x.indexOf(Math.max(...x)); o[j] += D } return o;
+  }
   // As linhas da loja no mês: cada categoria com a venda dos dois anos anteriores e a base de comparação.
   function quadro(loja, mes) {
     const h = L.h[loja], a1 = mais(mes, -12), a2 = mais(mes, -24), C = {};
     for (const [dep, cat, m, v] of h.mes) { const k = catK(cat); if (SEM_META.has(k) && loja !== "F07") continue; const c = C[dep + "|" + k] = C[dep + "|" + k] || { k: dep + "|" + k, dep, ck: k, cat, m: {} }; c.m[m] = (c.m[m] || 0) + +v }
+    for (const [dep, cat, v] of h.par || []) { const c = C[dep + "|" + catK(cat)]; if (c) c.par = (c.par || 0) + +v }
     const ms = [...new Set(h.mes.map(x => x[2]))].filter(m => m < mes && cheio(h, m)).sort().slice(-3);
     const ano = cheio(h, a1), base = ano ? [a1] : ms, bt = ano ? MESL(a1) : ms.length ? `Média de ${curto(ms[0]).slice(0, 3)} a ${curto(ms[ms.length - 1])}` : "";
     const l = Object.values(C).map(c => ({ ...c, a2: cheio(h, a2) ? Math.max(0, c.m[a2] || 0) : null, b: base.length ? Math.max(0, soma(base.map(m => c.m[m] || 0)) / base.length) : 0 }));
     const total = m => soma(h.mes.filter(x => x[2] === m).map(x => +x[3]));
-    return { h, ano, a1, a2, bt, total, tem2: cheio(h, a2), l: l.filter(c => c.b > 0 || soma(ms.map(m => c.m[m] || 0)) > 0).sort((a, b) => b.b - a.b) };
+    return { h, ano, a1, a2, bt, total, tem2: ano && cheio(h, a2), ms, tudo: Object.values(C), l: l.filter(c => c.b > 0 || soma(ms.map(m => c.m[m] || 0)) > 0).sort((a, b) => b.b - a.b) };
   }
+  // Crescimento sobre o mesmo mês do ano anterior. O último mês, se ainda não fechou, é comparado até o mesmo dia.
+  const meio = (h, m) => m === h.ate.slice(0, 7) && h.ate < fimMes(m);
+  const vend = (l, m) => soma(l.map(c => c.m[m] || 0)), antes = (h, l, m) => cheio(h, mais(m, -12)) ? meio(h, m) ? soma(l.map(c => c.par || 0)) : vend(l, mais(m, -12)) : null;
+  const pc = (v, b) => { const x = Math.round((v / b - 1) * 1000) / 10; return (x > 0 ? "+" : "") + String(x).replace(".", ",") + "%" };
+  function cresce(h, l, ms) { const x = ms.filter(m => antes(h, l, m) > 0); return x.length ? pc(soma(x.map(m => vend(l, m))), soma(x.map(m => antes(h, l, m)))) : "" }
   const daMeta = (loja, mes, c) => Object.values(S.goals).find(g => g.status === "ativa" && g.tipo === "faturamento" && g.loja === loja && g.inicio === mes + "-01" && g.fim === fimMes(mes)
     && (c ? depKey(g.setor) === c.dep && !!g.categoria && catK(g.categoria) === c.ck : !g.setor && !g.categoria));
   const linhas = q => L.loja === "F07" ? [{ k: "loja", dep: "", b: 0 }] : q.l;
   const salvo = q => Object.fromEntries(linhas(q).map(c => [c.k, Math.round(+daMeta(L.loja, L.mes, L.loja === "F07" ? null : c)?.alvo || 0)]));
   // O digitado; sem nada digitado, a meta que já está no app.
   const vals = q => { const s = salvo(q), e = L.v[L.loja + L.mes] || {}; return Object.fromEntries(linhas(q).map(c => [c.k, e[c.k] ?? s[c.k]])) };
-  function reparte(q, ks, total) {
-    const v = vals(q), a = L.ini.v, l = linhas(q).filter(c => ks(c)), w = l.every(c => a[c.k] > 0 || !(c.b > 0)) && l.some(c => a[c.k] > 0) ? l.map(c => a[c.k]) : l.map(c => c.b);
-    dist(total, w).forEach((x, i) => { v[l[i].k] = x }); L.v[L.loja + L.mes] = v;
+  // Reparte um total entre as categorias (primeiro por setor, para cada setor também ficar redondo), na proporção de antes de digitar.
+  function reparte(q, dep, total) {
+    const v = vals(q), a = L.ini.v, l = linhas(q).filter(c => !dep || c.dep === dep), ok = l.every(c => a[c.k] > 0 || !(c.b > 0)) && l.some(c => a[c.k] > 0), w = c => ok ? a[c.k] : c.b;
+    const ds = [...new Set(l.map(c => c.dep))], td = distR(total, ds.map(d => soma(l.filter(c => c.dep === d).map(w))));
+    ds.forEach((d, i) => { const m = l.filter(c => c.dep === d); distR(td[i], m.map(w)).forEach((x, j) => { v[m[j].k] = x }) }); L.v[L.loja + L.mes] = v;
   }
+  // Mudar uma categoria ou um setor pode deixar a soma fora do passo (1.595.000). Nada muda sozinho: a tela oferece arredondar.
+  function sobra(q) { const v = vals(q), t = soma(Object.values(v)), ds = [...new Set(q.l.map(c => c.dep))]; return L.loja !== "F07" && t > 0 && [t, ...ds.map(d => soma(q.l.filter(c => c.dep === d).map(c => v[c.k])))].some(x => redondo(x) !== x) ? redondo(t) : 0 }
 
   /* ---------- tela ---------- */
   const N = n => n ? Math.round(n).toLocaleString("pt-BR") : "";
@@ -77,8 +106,19 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     try { L.h[loja] = await V.resumo(loja); L.erro = "" } catch (e) { if (/PGRST202|42883|42P01/.test(e.code || "")) L.falta = true; else { L.erro = "Não foi possível ler as vendas. Verifique a internet."; } }
     if (!L.erro) L["c" + loja] = false; render();
   }
+  const campoP = (id, v, rot, cls = "") => `<input class="money ${cls}" id="lmp-${esc(id)}" data-lm-k="${esc(id)}" data-lm-pct inputmode="text" autocomplete="off" placeholder="%" value="${esc(v)}" aria-label="${esc(rot)}, em % de crescimento">`;
   const campo = (id, v, rot, cls = "") => `<input class="money ${cls}" id="lm-${esc(id)}" data-lm-k="${esc(id)}" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v)}" aria-label="${esc(rot)}">`;
-  const sub = (q, b, a2) => `${esc(q.ano ? curto(q.a1) : q.bt.toLowerCase())}: ${esc(R(b))}${q.tem2 && a2 !== null ? `<br>${esc(curto(q.a2))}: ${esc(R(a2))}` : ""}`;
+  // Venda de comparação e o crescimento que a pessoa usa para decidir; tocar nele abre os meses.
+  const ref = (q, id, l, b) => { const m = q.tem2 ? cresce(q.h, l, [q.a1]) : "", t = cresce(q.h, l, q.ms); return `<small class="sub">${esc(q.ano ? curto(q.a1) : q.bt.toLowerCase())}: ${esc(R(b))}</small><button type="button" class="lmh" data-lm="hist" data-k="${esc(id)}">${m || t ? `Cresceu ${[m && `<b>${esc(m)}</b> em ${esc(curto(q.a1))}`, t && `<b>${esc(t)}</b> em 3 meses`].filter(Boolean).join(" · ")}` : "Ver meses"}</button>` };
+  const grupo = (q, id) => id === "loja" ? q.tudo : id.startsWith("d:") ? q.l.filter(c => c.dep === id.slice(2)) : q.l.filter(c => c.k === id);
+  function historico(id) {
+    const q = quadro(L.loja, L.mes), h = q.h, l = grupo(q, id), ms = [...new Set(h.mes.map(x => x[2]))].filter(m => cheio(h, m) || meio(h, m)).sort().reverse(), com = ms.filter(m => antes(h, l, m) !== null), lista = (com.length ? com : ms).slice(0, 24);
+    const cel = (v, a) => a > 0 ? `<b class="${v >= a ? "g" : "r"}">${esc(pc(v, a))}</b>` : "–", x = com.slice(0, 12);
+    const nome = id === "loja" ? "Loja toda" : id.startsWith("d:") ? depName(id.slice(2), id.slice(2)) : catN(l[0].cat);
+    dlg.innerHTML = `<form class="f" method="dialog"><h3>${esc(nome)} · ${esc(LJN(L.loja))}</h3><p class="sub">${com.length ? "Venda de cada mês e o crescimento sobre o mesmo mês do ano anterior." : "Esta loja ainda não tem o mesmo mês do ano anterior para comparar."}</p>
+    <table class="lt lmt2"><thead><tr><th>Mês</th><th class="n">Ano anterior</th><th class="n">Venda</th><th class="n">Cresceu</th></tr></thead><tbody>${x.length > 1 ? `<tr class="tot"><td>${x.length} meses</td><td class="n">${esc(N(soma(x.map(m => antes(h, l, m)))))}</td><td class="n">${esc(N(soma(x.map(m => vend(l, m)))))}</td><td class="n">${cel(soma(x.map(m => vend(l, m))), soma(x.map(m => antes(h, l, m))))}</td></tr>` : ""}${lista.map(m => `<tr><td>${esc(curto(m))}${meio(h, m) ? `<div class="sub">até dia ${+h.ate.slice(8)}</div>` : ""}</td><td class="n">${esc(N(antes(h, l, m)) || "–")}</td><td class="n">${esc(N(vend(l, m)) || "–")}</td><td class="n">${cel(vend(l, m), antes(h, l, m))}</td></tr>`).join("")}</tbody></table>
+    <div class="fa"><span></span><div class="r"><button class="btn">Fechar</button></div></div></form>`; dlg.showModal(); dlg.scrollTop = 0;
+  }
   function tela() {
     if (!isDir()) return `<p class="empty">Só a diretoria lança a meta. Veja as metas em <a href="#metas">Metas</a>.</p>`;
     if (!L.mes) L.mes = +today().slice(8) > 20 ? mais(curMonth(), 1) : curMonth(); // no fim do mês, a meta a lançar é a do mês seguinte
@@ -89,17 +129,18 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     if (L.erro) return top + nav + `<p class="empty">${esc(L.erro)} <button class="btn sm" data-lm="denovo">Tentar de novo</button></p>`;
     if (!h) { carrega(L.loja); return top + nav + `<p class="empty">Carregando as vendas…</p>` }
     if (!h.ate) return top + nav + `<p class="empty">Ainda não há vendas da ${esc(LJN(L.loja))} no app. <button class="btn pri" data-lm="arq">Enviar arquivo de vendas</button></p>`;
-    const q = quadro(L.loja, L.mes), cd = L.loja === "F07", v = vals(q), tb = soma(q.l.map(c => c.b)), t2 = soma(q.l.map(c => c.a2 || 0));
+    const q = quadro(L.loja, L.mes), cd = L.loja === "F07", v = vals(q), tb = soma(q.l.map(c => c.b)), tv = soma(Object.values(v)), so = sobra(q);
     const deps = [...new Set(q.l.map(c => c.dep))].sort((a, b) => DEPS.findIndex(d => d[0] === a) - DEPS.findIndex(d => d[0] === b));
-    const row = (id, nome, b, a2, val, cls, btn) => `<div class="lmr ${cls}"><div>${btn ? `<button type="button" class="tt" data-lm="abre" data-k="${esc(id.slice(2))}" aria-expanded="${!!L.aberto[id.slice(2)]}">${L.aberto[id.slice(2)] ? "▾" : "▸"} ${esc(nome)}</button>` : `<span>${esc(nome)}</span>`}<small class="sub">${sub(q, b, a2)}</small></div><div>${campo(id, N(val), "Meta de " + nome)}<small class="lmp" data-lm-p="${esc(id)}">${esc(P(val, b))}</small></div></div>`;
+    const row = (id, nome, val, cls, btn) => { const l = grupo(q, id), b = soma(l.map(c => c.b)); return `<div class="lmr ${cls}"><div>${btn ? `<button type="button" class="tt" data-lm="abre" data-k="${esc(id.slice(2))}" aria-expanded="${!!L.aberto[id.slice(2)]}">${L.aberto[id.slice(2)] ? "▾" : "▸"} ${esc(nome)}</button>` : `<span>${esc(nome)}</span>`}${ref(q, id, l, b)}</div>${campo(id, N(val), "Meta de " + nome)}${campoP(id, P(val, b), "Meta de " + nome)}</div>` };
     const dom = +(h.dom.find(x => x[0] === q.a1) || [])[1] || 0, fe = fechados(h, L.mes);
     const nota = cd ? "" : [!q.ano && q.bt ? `Esta loja não tem ${MESL(q.a1)} completo, por isso a comparação é com a média dos últimos meses.` : "",
       q.ano && fe.dom && dom > 0 ? `Em ${MESL(q.a1)} a loja abriu aos domingos e vendeu ${R(dom)} neles (${String(Math.round(dom / q.total(q.a1) * 1000) / 10).replace(".", ",")}% do mês). Nas últimas 4 semanas não abriu, então a meta fica nos outros dias.` : ""].filter(Boolean).map(t => `<p class="sub">${esc(t)}</p>`).join("");
     return top + nav + `<section class="blk lmt">
-      <div class="${cd ? "" : "lmg"}"><label>Meta ${cd ? "do mês" : "da loja"} (R$)${campo("loja", N(soma(Object.values(v))), "Meta da loja", "big")}</label>${cd ? "" : `<label>Crescer (%)<input class="money big" id="lm-pct" data-lm-k="pct" inputmode="text" autocomplete="off" placeholder="0" value="${esc(P(soma(Object.values(v)), tb).replace(/[+%]/g, ""))}"></label>`}</div>
-      <p class="sub">${cd ? `${esc(curto(q.a1))}: ${esc(R(q.total(q.a1)))}<br>${esc(curto(q.a2))}: ${esc(R(q.total(q.a2)))}<br>Lance só nos meses em que quiser. Sem meta, o app não cobra.` : sub(q, tb, t2)}</p>${nota}</section>
-      ${cd ? "" : `<p class="sub">Digite a meta da loja ou o crescimento, e o app reparte pelas vendas. Depois ajuste o setor ou a categoria que quiser.</p>`
-      + deps.map(d => { const l = q.l.filter(c => c.dep === d); return `<div class="lmd">${row("d:" + d, depName(d, d), soma(l.map(c => c.b)), soma(l.map(c => c.a2 || 0)), soma(l.map(c => v[c.k])), "", true)}${L.aberto[d] ? l.map(c => row(c.k, catN(c.cat), c.b, c.a2, v[c.k], "cat")).join("") : ""}</div>` }).join("")}
+      <div class="${cd ? "" : "lmg"}"><label>Meta ${cd ? "do mês" : "da loja"} (R$)${campo("loja", N(tv), "Meta da loja", "big")}</label>${cd ? "" : `<label>Crescer (%)${campoP("loja", P(tv, tb), "Meta da loja", "big")}</label>`}</div>
+      <div id="lmArr" ${so ? "" : "hidden"}><button type="button" class="btn sm" data-lm="redondo">Arredondar para ${esc(R(so))}</button></div>
+      ${cd ? `<p class="sub">${esc(curto(q.a1))}: ${esc(R(q.total(q.a1)))}<br>${esc(curto(q.a2))}: ${esc(R(q.total(q.a2)))}</p><button type="button" class="lmh" data-lm="hist" data-k="loja">Ver meses</button><p class="sub">Lance só nos meses em que quiser. Sem meta, o app não cobra.</p>` : `<div class="lmrf">${ref(q, "loja", q.tudo, tb)}</div>`}${nota}</section>
+      ${cd ? "" : `<p class="sub">Digite em R$ ou em %: um calcula o outro, em valores redondos. Toque no crescimento para ver mês a mês.</p><div class="lmr lmc"><span></span><small>Meta (R$)</small><small>Crescer</small></div>`
+      + deps.map(d => { const l = q.l.filter(c => c.dep === d); return `<div class="lmd">${row("d:" + d, depName(d, d), soma(l.map(c => v[c.k])), "", true)}${L.aberto[d] ? l.map(c => row(c.k, catN(c.cat), v[c.k], "cat")).join("") : ""}</div>` }).join("")}
       <div class="lms"><span class="sub" id="lmSt">${estado(q)}</span><button class="btn pri" data-lm="salva" ${L.salvando ? "disabled" : ""}>${L.salvando ? "Salvando…" : "Salvar meta"}</button></div>
       <div class="lmf"><span class="sub">Vendas até ${esc(fmt(h.ate))}</span><button class="btn sm" data-lm="arq">Atualizar vendas</button></div>`;
   }
@@ -111,27 +152,29 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   function pinta(q) {
     const v = vals(q), l = linhas(q), val = { loja: soma(Object.values(v)) }, b = {};
     for (const c of l) { val[c.k] = v[c.k]; b[c.k] = c.b; if (c.dep) { const d = "d:" + c.dep; val[d] = (val[d] || 0) + v[c.k]; b[d] = (b[d] || 0) + c.b } }
-    for (const e of document.querySelectorAll("[data-lm-k]")) if (e !== document.activeElement) e.value = e.dataset.lmK === "pct" ? P(val.loja, soma(l.map(c => c.b))).replace(/[+%]/g, "") : N(val[e.dataset.lmK]);
-    for (const e of document.querySelectorAll("[data-lm-p]")) e.textContent = P(val[e.dataset.lmP], b[e.dataset.lmP]);
+    b.loja = soma(l.map(c => c.b));
+    for (const e of document.querySelectorAll("[data-lm-k]")) if (e !== document.activeElement) { const k = e.dataset.lmK; e.value = "lmPct" in e.dataset ? P(val[k], b[k]) : N(val[k]) }
+    const so = sobra(q), ar = document.querySelector("#lmArr"); if (ar) { ar.hidden = !so; ar.firstElementChild.textContent = "Arredondar para " + R(so) }
     const s = document.querySelector("#lmSt"); if (s) s.textContent = estado(q);
   }
   document.addEventListener("input", e => {
     const k = e.target.dataset?.lmK; if (!k || !L.h[L.loja]) return; const q = quadro(L.loja, L.mes), id = [k, L.loja, L.mes].join("|");
     // A proporção é a de antes de começar a digitar: "1", "16", "160"… no meio do caminho não podem arredondar as categorias.
     if (L.ini?.id !== id) L.ini = { id, v: vals(q) };
-    if (k === "pct") { const p = parseNum(e.target.value); if (p === null || p <= -100) return; const v = {}; for (const c of q.l) v[c.k] = Math.round(c.b * (1 + p / 100)); L.v[L.loja + L.mes] = v }
-    else if (k === "loja") reparte(q, () => true, inteiro(e.target.value));
-    else if (k.startsWith("d:")) reparte(q, c => c.dep === k.slice(2), inteiro(e.target.value));
-    else L.v[L.loja + L.mes] = { ...vals(q), [k]: inteiro(e.target.value) };
+    const dep = k === "loja" ? "" : k.startsWith("d:") ? k.slice(2) : null; let t;
+    if ("lmPct" in e.target.dataset) { const p = parseNum(e.target.value), b = soma(k === "loja" ? q.l.map(c => c.b) : grupo(q, k).map(c => c.b)); if (p === null || p <= -100 || !(b > 0)) return; t = redondo(b * (1 + p / 100)) }
+    else t = redondo(inteiro(e.target.value));
+    if (dep === null || L.loja === "F07") L.v[L.loja + L.mes] = { ...vals(q), [k]: t }; else reparte(q, dep, t);
     pinta(q);
   });
   document.addEventListener("change", e => {
-    const t = e.target; if (t.dataset?.lmK) L.ini = null; if (t.id === "lmLoja") { L.loja = t.value; render(); return }
-    if (t.dataset?.lmK && t.dataset.lmK !== "pct") t.value = N(inteiro(t.value));
+    const t = e.target; if (t.dataset?.lmK) L.ini = null;
+    if (t.id === "lmLoja") { L.loja = t.value; render(); return }
+    if (t.dataset?.lmK && L.h[L.loja]) { t.blur(); pinta(quadro(L.loja, L.mes)) }
   });
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-lm]"); if (!b) return; const a = b.dataset.lm;
-    if (a === "arq") formArq(); else if (a === "salva") salva(); else if (a === "denovo") { L.erro = ""; L["c" + L.loja] = false; render() }
+    if (a === "arq") formArq(); else if (a === "hist") historico(b.dataset.k); else if (a === "redondo") { const q = quadro(L.loja, L.mes), t = sobra(q); L.ini = { v: vals(q) }; reparte(q, "", t); L.ini = null; pinta(q) } else if (a === "salva") salva(); else if (a === "denovo") { L.erro = ""; L["c" + L.loja] = false; render() }
     else if (a === "abre") { L.aberto[b.dataset.k] = !L.aberto[b.dataset.k]; render() } else { L.mes = mais(L.mes, +a); render() }
   });
 
