@@ -231,7 +231,7 @@ function vTarefas(){
     const ab=l.filter(act),at=ab.filter(isLate).length,ok=l.filter(x=>mtFeita(x)&&String(x.requestedAt||x.doneAt||"").startsWith(mes)).length,n=[["feitas",ok,ok===1?"feita no mês":"feitas no mês"],["abertas",ab.length-at,"em aberto"],["atras",at,at===1?"atrasada":"atrasadas"]];
     return `<p class="sub">${tit}</p><div class="tts">${n.map(([k,v,r])=>`<button type="button" class="stat ${k==="atras"&&v?"late":""}" data-totais="${sc}|${k}" aria-label="${esc(`${tit}: ${v} ${r}. Abrir a lista`)}"><b>${v}</b><span>${r}</span></button>`).join("")}</div>`;
   };
-  return `<section class="blk"><div class="dbh"><h2>Minhas tarefas</h2></div>${lin("minhas","Minhas",t.filter(x=>x.ownerId===me))}${eq.size?lin("equipe","Minha equipe",t.filter(x=>eq.has(x.ownerId))):""}</section>`;
+  return `<section class="blk"><div class="dbh"><h2>Minhas tarefas</h2><a href="#tarefas" data-godia>Abrir Atividades</a></div>${lin("minhas","Minhas",t.filter(x=>x.ownerId===me))}${eq.size?lin("equipe","Minha equipe",t.filter(x=>eq.has(x.ownerId))):""}</section>`;
 }
 function totaisAbre(v){
   const [sc,k]=v.split("|"),ab=b=>DOPEN[me+"|b|"+b]=true;goDia();Object.assign(F,{scope:sc,q:"",loja:"",setor:"",done:k==="feitas"});
@@ -652,6 +652,8 @@ function dayRow(x){
   return `<div class="ag ${x.pes?"k-pes":""} ${x.key?"key":""} ${x.done?"ok":""}"><b>${esc(x.hora||"")}</b><button type="button" class="agt" ${o}><span>${esc(x.txt)}</span>${x.k==="ag"&&x.pes?` <span class="lk" role="img" aria-label="Pessoal: só você vê">🔒</span>`:""}${n?`<small class="agcom">${esc(n)}</small>`:""}</button>
   <div class="agb">${mv?`<button type="button" class="ib" data-${x.k==="t"?"tkey":"akey"}="${id}" aria-pressed="${!!x.key}" title="Tarefa do dia" aria-label="Tarefa do dia">★</button>`:""}${mv||x.k==="cv"?`<button type="button" class="ib ck" ${ck}="${id}" aria-pressed="${!!x.done}" aria-label="Feita">✓</button>`:""}</div></div>`;
 }
+// Uma diária de hoje em diante nas faixas de Atividades (pItems).
+const agNextRow=(x,modo)=>`<div class="trow ${isPes(x)?"k-pes":""} ${x.done?"ok":""}" data-agn="${esc(x.id)}" data-agnp="${esc(x.pid)}" data-agnd="${esc(x.due)}" role="button" tabindex="0"><span class="td">${quando(x,modo)}</span><span class="tx"><span>${esc(x.txt)}</span></span><span class="sub">${isPes(x)?"🔒 ":""}${x.done?"✓ Feita":""}</span></div>`;
 // A faixa Hoje da própria pessoa: as setas passam para outros dias, para planejar amanhã ou rever ontem.
 function vDay(){
   const can=agCan(me),dt=AG.date,td=today(),l=dayItems(me,dt),nk=l.filter(x=>x.key).length,tr=agOwn(me)?String(agGet(me,dt).transcript||"").trim():"",nm=dt===td?"Hoje":dt===addDays(td,1)?"Amanhã":dt===addDays(td,-1)?"Ontem":cap(dayName(dt));
@@ -2678,7 +2680,7 @@ $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.s
 const main=$("#main");
 main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   const tt=e.target.closest("[data-totais]");if(tt){totaisAbre(tt.dataset.totais);return}
-  
+  if(e.target.closest("[data-godia]"))goDia();const an=e.target.closest("[data-agn]");if(an){agForm(an.dataset.agnp,an.dataset.agnd,an.dataset.agn);return}
   const gp=e.target.closest("[data-goplan]");if(gp){e.preventDefault();PL.pid=me;PL.week=gp.dataset.goplan;goDia();if(!AT.rows.length)AT.rows.push(atRow({tipo:"5w2h",ownerId:me,due:wkDays(gp.dataset.goplan).find(d=>d>=today())||""}));location.hash="tarefas";render();scrollTo(0,0);return}
   const ob=e.target.closest("[data-openplan]");if(ob){const p=S.plans[ob.dataset.openplan];if(p){PL.pid=p.personId;PL.week=p.week;location.hash="semana";render();scrollTo(0,0)}return}const tr=e.target.closest("tr[data-loja]");if(tr){Object.assign(F,{loja:tr.dataset.loja,scope:"todas",who:"",setor:""});toList=true;location.hash="tarefas";return}const gr=e.target.closest("tr[data-gedit]");if(gr){goalForm(gr.dataset.gedit);return}const cvo=!e.target.closest("button,a")&&e.target.closest("[data-cv]");if(cvo){cvView(cvo.dataset.cv);return}const tv=e.target.closest("[data-tv]");if(tv){taskView(tv.dataset.tv);return}const po=e.target.closest("[data-plopen]");if(po){planSaveNow(true);PL.open=po.dataset.plopen;render();$("#plOpen")?.scrollIntoView({block:"start"});return}const b=e.target.closest("button");if(!b)return;const d=b.dataset;
   if(d.edit)taskForm(d.edit);else if(d.scope){Object.assign(F,{scope:d.scope,who:"",team:true});render();scrollTo(0,0)}
