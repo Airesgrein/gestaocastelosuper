@@ -100,7 +100,7 @@ async function del(col,id){delete S[col][id];delete RAW[col][id];if(col==="tasks
 
 const act=x=>x.status==="afazer"||x.status==="andamento";
 const isSoon=t=>act(t)&&!isLate(t)&&okDate(t.due)&&t.due<=addDays(today(),3);
-const NAV=[["meudia","Resultados"],["tarefas","Atividades"],["checklist","Processos"],["reunioes","Reuniões"],["metas","Metas"],["lideranca","Liderança"],["pessoas","Equipe"],["painel","Painel"]];
+const NAV=[["meudia","Resultados"],["tarefas","Atividades"],["checklist","Processos"],["reunioes","Reuniões"],["metas","Metas"],["lideranca","Aprendizado"],["pessoas","Equipe"],["painel","Painel"]];
 const ICO={lideranca:"M12 3.5l2.6 5.300 5.900.900-4.250 4.100 1 5.850L12 16.900l-5.250 2.750 1-5.850L3.500 9.700l5.900-.900z",meudia:"M4 11l8-7 8 7v9h-5v-6H9v6H4z",tarefas:"M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",checklist:"M9 4h6v3H9zM9 5.5H5V21h14V5.5h-4M8.5 14l2.5 2.5 4.5-5",reunioes:"M4 5h16v11H9l-5 4z",metas:"M4 20V4M4 20h16M8 16v-4M13 16V8M18 16v-6",pessoas:"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6M18 14.5c2 .8 3 2.700 3 5.500",painel:"M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"};
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function stats(){
@@ -2597,7 +2597,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-mic]");if(
   if(recState!=="idle"){const same=micSel===b.dataset.mic;dict.stop().catch(()=>{});if(same)return;setTimeout(()=>{micSel=b.dataset.mic;toggleRec();b.classList.add("on");b.textContent="■"},400);return}
   micSel=b.dataset.mic;toggleRec();b.classList.add("on");b.textContent="■"},true);
 
-function view(){let h=location.hash.slice(1);if(h==="agenda")h="tarefas";return ["semana","dia","avulsa","ranking","lancar"].includes(h)||NAV.some(n=>n[0]===h)?h:"meudia"}
+function view(){let h=location.hash.slice(1).split("/")[0];if(h==="agenda")h="tarefas";return ["semana","dia","avulsa","ranking","lancar"].includes(h)||NAV.some(n=>n[0]===h)?h:"meudia"}
 // 5W2H da semana e lista de tarefas ficam na mesma aba, com dois botões no topo.
 // Explicação curta de como cada parte funciona (abre e fecha).
 const HOW={
@@ -2619,7 +2619,7 @@ function render(){
   if($("#app").hidden)return;
   if(ptrDown){pendR=true;return}pendR=false;
   stats();const v=view();
-  const ae=document.activeElement,keep=ae&&ae.id&&(ae.id==="fq"||ae.id==="trans"||ae.id==="plTrans"||ae.id==="rvTrans"||ae.id==="dyTrans"||ae.id==="avTrans"||ae.id==="atTrans"||ae.id==="rpTrans"||ae.id==="ckObs"||ae.id==="dcWhat"||ae.id.startsWith("lm-")||ae.dataset.ckobs||ae.dataset.cq)?[ae.id,ae.selectionStart,ae.selectionEnd,ae.scrollTop]:null;
+  const ae=document.activeElement,keep=ae&&ae.id&&(ae.id==="fq"||ae.id==="trans"||ae.id==="plTrans"||ae.id==="rvTrans"||ae.id==="dyTrans"||ae.id==="avTrans"||ae.id==="atTrans"||ae.id==="rpTrans"||ae.id==="ckObs"||ae.id==="dcWhat"||ae.id.startsWith("lm-")||ae.id.startsWith("ap-")||ae.dataset.ckobs||ae.dataset.cq)?[ae.id,ae.selectionStart,ae.selectionEnd,ae.scrollTop]:null;
   const pf=ae&&ae.dataset&&ae.dataset.pf&&$("#main").contains(ae)?[`[data-pi="${ae.dataset.pi}"][data-pf="${ae.dataset.pf}"]`,ae.value,ae.selectionStart,ae.selectionEnd]:null;
   const tr=$("#trans");const draft=tr?tr.value:null;
   autoApprove();evAuto();const blk=blockedNow();
