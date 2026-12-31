@@ -164,5 +164,12 @@
   // Minha liderança: tudo passa por funções do banco (supabase/lideranca.sql).
   const lid = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; };
 
-  window.Backend = { auth, db, directory, lid, sample, dict, users, configured };
+  // Histórico de vendas (supabase/vendas.sql). Fica fora do "docs": a tela só recebe os totais da loja escolhida.
+  const vendas = sb ? {
+    resumo: loja => lid("vendas_resumo", { p_loja: loja }),
+    dias: (loja, de, ate) => lid("vendas_dias", { p_loja: loja, p_de: de, p_ate: ate }),
+    async grava(rows) { const { error } = await sb.from("vendas").upsert(rows, { onConflict: "loja,dia,dep,cat" }); if (error) throw err(error); },
+  } : null;
+
+  window.Backend = { auth, db, directory, lid, vendas, sample, dict, users, configured };
 })();

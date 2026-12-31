@@ -1,0 +1,239 @@
+// Lançar meta: a tela com o histórico de vendas e a meta de faturamento por loja, setor e categoria (#lancar), e a leitura do arquivo de vendas.
+// As vendas ficam na tabela "vendas" do banco (supabase/vendas.sql), que só a diretoria lê. Nada delas entra no repositório.
+window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey, depName, DEPS, setNome, people, curMonth, today, MESL, LJN, nrm, parseNum, iso, pd, pad, fmt }) => {
+  const LJ = ["F01", "F03", "F05", "F07", "F09", "F11"];
+  const L = { ini: null, loja: "F01", mes: "", h: {}, v: {}, aberto: {}, salvando: false, falta: false, erro: "" }; // h: resumo de cada loja; v: o que foi digitado, por loja e mês
+  const V = B.vendas;
+
+  /* ---------- nomes ---------- */
+  // "1 - AL PESADO" (arquivo) e "Alimentação pesado" (metas da planilha) são a mesma categoria.
+  const catK = s => nrm(s).replace(/^\d+\s*[-–]?\s*/, "").replace(/^alimentacao\b/, "al").replace(/[^a-z0-9]+/g, " ").trim();
+  const NOME = { "al diet light": "Alimentação diet/light", "paes terceirizados": "Pães terceirizados" };
+  const catN = s => NOME[catK(s)] || (t => t[0].toUpperCase() + t.slice(1))(String(s).trim().toLowerCase().replace(/^al /, "alimentação "));
+  // Não recebem meta: compra de matéria-prima e venda sem categoria (cerca de 0,02% do total).
+  const SEM_META = new Set(["compra materia prima receitas", "sem categoria"]);
+
+  /* ---------- meses e dias ---------- */
+  const soma = l => l.reduce((a, b) => a + b, 0);
+  const mais = (m, n) => { const d = pd(m + "-01"); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7) };
+  const fimMes = m => iso(new Date(+m.slice(0, 4), +m.slice(5), 0));
+  const diasDe = m => Array.from({ length: +fimMes(m).slice(8) }, (_, i) => m + "-" + pad(i + 1));
+  const curto = m => MESL(m).slice(0, 3) + " " + m.slice(0, 4);
+  // O histórico cobre o mês inteiro? (tolera feriado no começo e o arquivo tirado na véspera do fim)
+  const cheio = (h, m) => !!h.ate && h.de <= m + "-05" && h.ate >= m + "-" + pad(+fimMes(m).slice(8) - 3);
+  const pascoa = y => { const a = y % 19, b = y / 100 | 0, c = y % 100, d = (19 * b + b - (b / 4 | 0) - ((b - ((b + 8) / 25 | 0) + 1) / 3 | 0) + 15) % 30, e = (32 + 2 * (b % 4) + 2 * (c / 4 | 0) - d - c % 4) % 7, f = d + e - 7 * ((a + 11 * d + 22 * e) / 451 | 0) + 114; return new Date(y, (f / 31 | 0) - 1, f % 31 + 1) };
+  const movel = (y, n) => { const d = pascoa(y); d.setDate(d.getDate() + n); return iso(d) };
+  const FIXOS = ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"];
+  // Dias em que a loja não deve abrir, pelo que ela fez da última vez: domingos (as últimas 4 semanas) e feriados.
+  function fechados(h, mes) {
+    const abriu = new Set(h.dias), no = d => d >= h.de && d <= h.ate, out = new Set();
+    const ult = []; for (let d = pd(h.ate), i = 0; i < 28; i++, d.setDate(d.getDate() - 1)) if (d.getDay() === 0) ult.push(iso(d));
+    const dom = !ult.some(d => abriu.has(d)), y = +mes.slice(0, 4);
+    const antes = f => [1, 2, 3].map(n => f(y - n)).filter(no); // o mesmo dia nos anos anteriores que o histórico cobre, do mais novo ao mais velho
+    for (const d of diasDe(mes)) {
+      if (dom && pd(d).getDay() === 0) { out.add(d); continue }
+      const md = d.slice(5), a = antes(a => a + "-" + md).filter(x => pd(x).getDay() !== 0 || abriu.has(x)), f = a.map(x => !abriu.has(x));
+      if (FIXOS.includes(md) ? f[0] : f.length > 1 && f.every(Boolean)) { out.add(d); continue }
+      for (const n of [-2, 0, 60]) if (d === movel(y, n)) { const p = antes(a => movel(a, n)); if (p.length && !abriu.has(p[0])) out.add(d) } // Sexta-feira Santa, Páscoa e Corpus Christi
+    }
+    return { dias: out, dom };
+  }
+
+  /* ---------- contas ---------- */
+  // Divide um valor inteiro na proporção dos pesos, sem perder nenhum real.
+  function dist(total, w) {
+    let t = soma(w); if (!(t > 0)) { w = w.map(() => 1); t = w.length } if (!w.length) return [];
+    const x = w.map(p => total * p / t), o = x.map(Math.floor); let f = Math.round(total - soma(o));
+    x.map((v, i) => [v - o[i], i]).sort((a, b) => b[0] - a[0]).slice(0, f).forEach(([, i]) => o[i]++); return o;
+  }
+  // As linhas da loja no mês: cada categoria com a venda dos dois anos anteriores e a base de comparação.
+  function quadro(loja, mes) {
+    const h = L.h[loja], a1 = mais(mes, -12), a2 = mais(mes, -24), C = {};
+    for (const [dep, cat, m, v] of h.mes) { const k = catK(cat); if (SEM_META.has(k) && loja !== "F07") continue; const c = C[dep + "|" + k] = C[dep + "|" + k] || { k: dep + "|" + k, dep, ck: k, cat, m: {} }; c.m[m] = (c.m[m] || 0) + +v }
+    const ms = [...new Set(h.mes.map(x => x[2]))].filter(m => m < mes && cheio(h, m)).sort().slice(-3);
+    const ano = cheio(h, a1), base = ano ? [a1] : ms, bt = ano ? MESL(a1) : ms.length ? `Média de ${curto(ms[0]).slice(0, 3)} a ${curto(ms[ms.length - 1])}` : "";
+    const l = Object.values(C).map(c => ({ ...c, a2: cheio(h, a2) ? Math.max(0, c.m[a2] || 0) : null, b: base.length ? Math.max(0, soma(base.map(m => c.m[m] || 0)) / base.length) : 0 }));
+    const total = m => soma(h.mes.filter(x => x[2] === m).map(x => +x[3]));
+    return { h, ano, a1, a2, bt, total, tem2: cheio(h, a2), l: l.filter(c => c.b > 0 || soma(ms.map(m => c.m[m] || 0)) > 0).sort((a, b) => b.b - a.b) };
+  }
+  const daMeta = (loja, mes, c) => Object.values(S.goals).find(g => g.status === "ativa" && g.tipo === "faturamento" && g.loja === loja && g.inicio === mes + "-01" && g.fim === fimMes(mes)
+    && (c ? depKey(g.setor) === c.dep && !!g.categoria && catK(g.categoria) === c.ck : !g.setor && !g.categoria));
+  const linhas = q => L.loja === "F07" ? [{ k: "loja", dep: "", b: 0 }] : q.l;
+  const salvo = q => Object.fromEntries(linhas(q).map(c => [c.k, Math.round(+daMeta(L.loja, L.mes, L.loja === "F07" ? null : c)?.alvo || 0)]));
+  // O digitado; sem nada digitado, a meta que já está no app.
+  const vals = q => { const s = salvo(q), e = L.v[L.loja + L.mes] || {}; return Object.fromEntries(linhas(q).map(c => [c.k, e[c.k] ?? s[c.k]])) };
+  function reparte(q, ks, total) {
+    const v = vals(q), a = L.ini.v, l = linhas(q).filter(c => ks(c)), w = l.every(c => a[c.k] > 0 || !(c.b > 0)) && l.some(c => a[c.k] > 0) ? l.map(c => a[c.k]) : l.map(c => c.b);
+    dist(total, w).forEach((x, i) => { v[l[i].k] = x }); L.v[L.loja + L.mes] = v;
+  }
+
+  /* ---------- tela ---------- */
+  const N = n => n ? Math.round(n).toLocaleString("pt-BR") : "";
+  const R = n => "R$ " + Math.round(n || 0).toLocaleString("pt-BR");
+  const inteiro = v => +String(v).replace(/,\d*$/, "").replace(/\D/g, "") || 0;
+  const P = (v, b) => { if (!(v > 0 && b > 0)) return ""; const x = Math.round((v / b - 1) * 1000) / 10; return (x > 0 ? "+" : "") + String(x).replace(".", ",") + "%" };
+  async function carrega(loja) {
+    if (L.h[loja] || L["c" + loja]) return; L["c" + loja] = true;
+    try { L.h[loja] = await V.resumo(loja); L.erro = "" } catch (e) { if (/PGRST202|42883|42P01/.test(e.code || "")) L.falta = true; else { L.erro = "Não foi possível ler as vendas. Verifique a internet."; } }
+    if (!L.erro) L["c" + loja] = false; render();
+  }
+  const campo = (id, v, rot, cls = "") => `<input class="money ${cls}" id="lm-${esc(id)}" data-lm-k="${esc(id)}" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v)}" aria-label="${esc(rot)}">`;
+  const sub = (q, b, a2) => `${esc(q.ano ? curto(q.a1) : q.bt.toLowerCase())}: ${esc(R(b))}${q.tem2 && a2 !== null ? `<br>${esc(curto(q.a2))}: ${esc(R(a2))}` : ""}`;
+  function tela() {
+    if (!isDir()) return `<p class="empty">Só a diretoria lança a meta. Veja as metas em <a href="#metas">Metas</a>.</p>`;
+    if (!L.mes) L.mes = +today().slice(8) > 20 ? mais(curMonth(), 1) : curMonth(); // no fim do mês, a meta a lançar é a do mês seguinte
+    const top = `<p class="hello">Lançar meta</p><p class="sub"><a href="#metas">Voltar para Metas</a></p>`;
+    if (L.falta) return top + `<div class="warnbox"><b>Falta preparar o banco.</b> Rode o arquivo vendas.sql no Supabase e abra o app de novo.</div>`;
+    const nav = `<div class="filters mnav"><select id="lmLoja" aria-label="Loja">${LJ.map(l => `<option value="${l}" ${l === L.loja ? "selected" : ""}>${esc(LJN(l))}</option>`).join("")}</select><button class="btn sm" data-lm="-1" aria-label="Mês anterior">‹</button><b>${esc(MESL(L.mes).replace(/^./, c => c.toUpperCase()))}</b><button class="btn sm" data-lm="1" aria-label="Próximo mês">›</button></div>`;
+    const h = L.h[L.loja];
+    if (L.erro) return top + nav + `<p class="empty">${esc(L.erro)} <button class="btn sm" data-lm="denovo">Tentar de novo</button></p>`;
+    if (!h) { carrega(L.loja); return top + nav + `<p class="empty">Carregando as vendas…</p>` }
+    if (!h.ate) return top + nav + `<p class="empty">Ainda não há vendas da ${esc(LJN(L.loja))} no app. <button class="btn pri" data-lm="arq">Enviar arquivo de vendas</button></p>`;
+    const q = quadro(L.loja, L.mes), cd = L.loja === "F07", v = vals(q), tb = soma(q.l.map(c => c.b)), t2 = soma(q.l.map(c => c.a2 || 0));
+    const deps = [...new Set(q.l.map(c => c.dep))].sort((a, b) => DEPS.findIndex(d => d[0] === a) - DEPS.findIndex(d => d[0] === b));
+    const row = (id, nome, b, a2, val, cls, btn) => `<div class="lmr ${cls}"><div>${btn ? `<button type="button" class="tt" data-lm="abre" data-k="${esc(id.slice(2))}" aria-expanded="${!!L.aberto[id.slice(2)]}">${L.aberto[id.slice(2)] ? "▾" : "▸"} ${esc(nome)}</button>` : `<span>${esc(nome)}</span>`}<small class="sub">${sub(q, b, a2)}</small></div><div>${campo(id, N(val), "Meta de " + nome)}<small class="lmp" data-lm-p="${esc(id)}">${esc(P(val, b))}</small></div></div>`;
+    const dom = +(h.dom.find(x => x[0] === q.a1) || [])[1] || 0, fe = fechados(h, L.mes);
+    const nota = cd ? "" : [!q.ano && q.bt ? `Esta loja não tem ${MESL(q.a1)} completo, por isso a comparação é com a média dos últimos meses.` : "",
+      q.ano && fe.dom && dom > 0 ? `Em ${MESL(q.a1)} a loja abriu aos domingos e vendeu ${R(dom)} neles (${String(Math.round(dom / q.total(q.a1) * 1000) / 10).replace(".", ",")}% do mês). Nas últimas 4 semanas não abriu, então a meta fica nos outros dias.` : ""].filter(Boolean).map(t => `<p class="sub">${esc(t)}</p>`).join("");
+    return top + nav + `<section class="blk lmt">
+      <div class="${cd ? "" : "lmg"}"><label>Meta ${cd ? "do mês" : "da loja"} (R$)${campo("loja", N(soma(Object.values(v))), "Meta da loja", "big")}</label>${cd ? "" : `<label>Crescer (%)<input class="money big" id="lm-pct" data-lm-k="pct" inputmode="text" autocomplete="off" placeholder="0" value="${esc(P(soma(Object.values(v)), tb).replace(/[+%]/g, ""))}"></label>`}</div>
+      <p class="sub">${cd ? `${esc(curto(q.a1))}: ${esc(R(q.total(q.a1)))}<br>${esc(curto(q.a2))}: ${esc(R(q.total(q.a2)))}<br>Lance só nos meses em que quiser. Sem meta, o app não cobra.` : sub(q, tb, t2)}</p>${nota}</section>
+      ${cd ? "" : `<p class="sub">Digite a meta da loja ou o crescimento, e o app reparte pelas vendas. Depois ajuste o setor ou a categoria que quiser.</p>`
+      + deps.map(d => { const l = q.l.filter(c => c.dep === d); return `<div class="lmd">${row("d:" + d, depName(d, d), soma(l.map(c => c.b)), soma(l.map(c => c.a2 || 0)), soma(l.map(c => v[c.k])), "", true)}${L.aberto[d] ? l.map(c => row(c.k, catN(c.cat), c.b, c.a2, v[c.k], "cat")).join("") : ""}</div>` }).join("")}
+      <div class="lms"><span class="sub" id="lmSt">${estado(q)}</span><button class="btn pri" data-lm="salva" ${L.salvando ? "disabled" : ""}>${L.salvando ? "Salvando…" : "Salvar meta"}</button></div>
+      <div class="lmf"><span class="sub">Vendas até ${esc(fmt(h.ate))}</span><button class="btn sm" data-lm="arq">Atualizar vendas</button></div>`;
+  }
+  function estado(q) {
+    const s = salvo(q), v = vals(q), ts = soma(Object.values(s)), mudou = Object.keys(v).some(k => v[k] !== s[k]);
+    return mudou ? (ts ? "Há mudanças que ainda não foram salvas." : "Ainda não foi salva.") : ts ? "Meta salva." : "Sem meta neste mês.";
+  }
+  // Refaz os números na tela sem mexer no campo em que a pessoa está digitando.
+  function pinta(q) {
+    const v = vals(q), l = linhas(q), val = { loja: soma(Object.values(v)) }, b = {};
+    for (const c of l) { val[c.k] = v[c.k]; b[c.k] = c.b; if (c.dep) { const d = "d:" + c.dep; val[d] = (val[d] || 0) + v[c.k]; b[d] = (b[d] || 0) + c.b } }
+    for (const e of document.querySelectorAll("[data-lm-k]")) if (e !== document.activeElement) e.value = e.dataset.lmK === "pct" ? P(val.loja, soma(l.map(c => c.b))).replace(/[+%]/g, "") : N(val[e.dataset.lmK]);
+    for (const e of document.querySelectorAll("[data-lm-p]")) e.textContent = P(val[e.dataset.lmP], b[e.dataset.lmP]);
+    const s = document.querySelector("#lmSt"); if (s) s.textContent = estado(q);
+  }
+  document.addEventListener("input", e => {
+    const k = e.target.dataset?.lmK; if (!k || !L.h[L.loja]) return; const q = quadro(L.loja, L.mes), id = [k, L.loja, L.mes].join("|");
+    // A proporção é a de antes de começar a digitar: "1", "16", "160"… no meio do caminho não podem arredondar as categorias.
+    if (L.ini?.id !== id) L.ini = { id, v: vals(q) };
+    if (k === "pct") { const p = parseNum(e.target.value); if (p === null || p <= -100) return; const v = {}; for (const c of q.l) v[c.k] = Math.round(c.b * (1 + p / 100)); L.v[L.loja + L.mes] = v }
+    else if (k === "loja") reparte(q, () => true, inteiro(e.target.value));
+    else if (k.startsWith("d:")) reparte(q, c => c.dep === k.slice(2), inteiro(e.target.value));
+    else L.v[L.loja + L.mes] = { ...vals(q), [k]: inteiro(e.target.value) };
+    pinta(q);
+  });
+  document.addEventListener("change", e => {
+    const t = e.target; if (t.dataset?.lmK) L.ini = null; if (t.id === "lmLoja") { L.loja = t.value; render(); return }
+    if (t.dataset?.lmK && t.dataset.lmK !== "pct") t.value = N(inteiro(t.value));
+  });
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-lm]"); if (!b) return; const a = b.dataset.lm;
+    if (a === "arq") formArq(); else if (a === "salva") salva(); else if (a === "denovo") { L.erro = ""; L["c" + L.loja] = false; render() }
+    else if (a === "abre") { L.aberto[b.dataset.k] = !L.aberto[b.dataset.k]; render() } else { L.mes = mais(L.mes, +a); render() }
+  });
+
+  /* ---------- salvar ---------- */
+  // A venda real de cada dia, para uma meta: categoria, ou a loja toda (F07).
+  const realDe = (dias, dep, ck) => { const o = {}; for (const [d, c, dia, v] of dias) if (dia < today() && (!dep || d === dep && catK(c) === ck)) o[dia] = Math.round(((o[dia] || 0) + +v) * 100) / 100; return o };
+  function porDia(h, mes, dep, alvo) {
+    const f = fechados(h, mes).dias, ini = pd(h.ate), n = Array(7).fill(0), w = Array(7).fill(0), ab = new Set(h.dias);
+    for (let i = 0; i < 91; i++, ini.setDate(ini.getDate() - 1)) if (ab.has(iso(ini))) n[ini.getDay()]++;
+    for (const [d, dow, v] of h.sem) if (d === dep) w[dow] += Math.max(0, +v);
+    const med = w.map((x, i) => n[i] ? x / n[i] : 0), ds = diasDe(mes), p = ds.map(d => f.has(d) ? 0 : med[pd(d).getDay()]);
+    const x = dist(Math.round(alvo * 100), soma(p) > 0 ? p : ds.map(d => f.has(d) ? 0 : 1)); return Object.fromEntries(ds.map((d, i) => [d, x[i] / 100]));
+  }
+  async function salva() {
+    const loja = L.loja, mes = L.mes, h = L.h[loja], q = quadro(loja, mes), v = vals(q), cd = loja === "F07", l = linhas(q).filter(c => v[c.k] > 0), zero = linhas(q).filter(c => !v[c.k] && daMeta(loja, mes, cd ? null : c)).length;
+    if (!l.length) { toast("Digite a meta primeiro."); return }
+    L.salvando = true; render(); let dias = [];
+    if (mes + "-01" <= h.ate && fimMes(mes) >= h.de) try { dias = await V.dias(loja, mes + "-01", fimMes(mes)) } catch (e) { L.salvando = false; render(); toast("Não foi possível ler as vendas do mês. Tente de novo."); return }
+    const dono = dep => (dep && people().find(p => p.loja === loja && p.role === "lider" && depKey(p.setor) === dep) || people().find(p => p.loja === loja && p.role === "gerente"))?.id || "";
+    const docs = l.map(c => {
+      const g = daMeta(loja, mes, cd ? null : c), agora = new Date().toISOString(), base = g ? { ...g, updatedAt: agora, updatedBy: meId() } : { id: uid(), tipo: "faturamento", titulo: "", loja, setor: cd ? "" : setNome({ loja, dep: c.dep, nome: depName(c.dep, c.dep) }), categoria: cd ? "" : catN(c.cat), pctVenda: 0, unidade: "R$", dir: ">", agg: "soma", inicio: mes + "-01", fim: fimMes(mes), ownerId: dono(c.dep), status: "ativa", createdBy: meId(), createdAt: agora };
+      return { ...base, origem: "app", alvo: v[c.k], diaria: cd ? {} : porDia(h, mes, c.dep, v[c.k]), real: { ...(g?.real || {}), ...realDe(dias, c.dep, c.ck) } };
+    });
+    const ok = await Promise.all(docs.map(d => put("goals", d, true))); L.salvando = false;
+    if (ok.includes(false)) { render(); toast("Nem tudo foi salvo. Toque em Salvar de novo."); return }
+    delete L.v[loja + mes]; render(); toast(`Meta de ${curto(mes)} da ${LJN(loja)} salva` + (zero ? `. ${zero} em branco ficaram como estavam` : ""));
+  }
+
+  /* ---------- arquivo de vendas ---------- */
+  // Relatório do Sysmo em árvore: Empresa, Ano, Departamento, Categoria e uma linha por dia. São 80 MB de XML aberto, por isso lê aos pedaços.
+  async function leArq(file, anda) {
+    const u8 = new Uint8Array(await file.arrayBuffer()), dv = new DataView(u8.buffer), td = new TextDecoder();
+    let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error("zip");
+    const ent = {}; let p = dv.getUint32(e + 16, true);
+    for (let i = dv.getUint16(e + 10, true); i > 0; i--) { const nl = dv.getUint16(p + 28, true); ent[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { m: dv.getUint16(p + 10, true), cs: dv.getUint32(p + 20, true), us: dv.getUint32(p + 24, true), off: dv.getUint32(p + 42, true) }; p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true) }
+    const fluxo = x => { const o = x.off + 30 + dv.getUint16(x.off + 26, true) + dv.getUint16(x.off + 28, true), b = new Blob([u8.subarray(o, o + x.cs)]).stream(); return (x.m ? b.pipeThrough(new DecompressionStream("deflate-raw")) : b).pipeThrough(new TextDecoderStream()).getReader() };
+    const ent1 = document.createElement("textarea"), txt = s => { if (!s.includes("&")) return s; ent1.innerHTML = s; return ent1.value };
+    const ss = []; if (ent["xl/sharedStrings.xml"]) { const r = fluxo(ent["xl/sharedStrings.xml"]); let t = ""; for (;;) { const { done, value } = await r.read(); if (done) break; t += value } for (const m of t.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) ss.push(txt([...(m[1] || "").matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map(x => x[1]).join(""))) }
+    const aba = Object.keys(ent).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]; if (!aba) throw new Error("aba");
+    const out = new Map(), at = { emp: "", dep: "", cat: "" }; let total = null, cab = false, lido = 0, resto = "", foraLoja = new Set(), soLinhas = 0;
+    const linha = xml => {
+      const t = []; let n = null;
+      for (const m of xml.matchAll(/<c\b([^>]*[^/>])>(?:<f[^>]*>[^<]*<\/f>)?(?:<v>([^<]*)<\/v>|<is>([\s\S]*?)<\/is>)/g)) {
+        const ty = /\bt="(\w+)"/.exec(m[1])?.[1];
+        if (ty === "s") t.push(ss[+m[2]] || ""); else if (ty === "inlineStr") t.push(txt((m[3] || "").replace(/<[^>]+>/g, ""))); else if (ty === "str") t.push(txt(m[2] || "")); else if (m[2] !== undefined) n = +m[2];
+      }
+      const s = t.map(x => x.trim()).filter(x => x && x !== "-");
+      if (!cab) { if (s.some(x => /^valor total da sa/i.test(x))) cab = true; return }
+      const k = s[0] || "", val = x => x.slice(x.indexOf(":") + 1).trim();
+      if (/^empresa\s*:/i.test(k)) { const c = /F(\d{2})\s*$/.exec(k)?.[1]; at.emp = c && LJ.includes("F" + c) ? "F" + c : ""; if (!at.emp) foraLoja.add(val(k)); at.dep = at.cat = "" }
+      else if (/^ano\s*:/i.test(k)) at.dep = at.cat = "";
+      else if (/^departamento\s*:/i.test(k)) { at.dep = depKey(val(k)); at.cat = "" }
+      else if (/^categoria\s*:/i.test(k)) at.cat = val(k).replace(/^\d+\s*-?\s*/, "").trim() || "SEM CATEGORIA";
+      else if (/^\d{2}\/\d{2}\/\d{4}/.test(k)) {
+        if (n === null || !Number.isFinite(n)) throw new Error("valor"); soLinhas += n;
+        if (!at.emp) return; if (!at.dep || !at.cat) throw new Error("arvore");
+        const dia = k.slice(6, 10) + "-" + k.slice(3, 5) + "-" + k.slice(0, 2), id = [at.emp, dia, at.dep, at.cat].join("|"), o = out.get(id);
+        if (o) o.valor = Math.round((o.valor + n) * 100) / 100; else out.set(id, { loja: at.emp, dep: at.dep, cat: at.cat, dia, valor: Math.round(n * 100) / 100 });
+      } else if (!s.length && n !== null) total = n; // a última linha é o total geral
+    };
+    const r = fluxo(ent[aba]);
+    for (;;) {
+      const { done, value } = await r.read(); if (done) break; lido += value.length; resto += value;
+      const f = resto.lastIndexOf("</row>"); if (f < 0) continue;
+      for (const m of resto.slice(0, f + 6).matchAll(/<row\b[^>]*[^/>]>[\s\S]*?<\/row>/g)) linha(m[0]);
+      resto = resto.slice(f + 6); anda(Math.min(99, Math.round(lido / ent[aba].us * 100)));
+    }
+    if (!cab || !out.size) throw new Error("formato");
+    return { rows: [...out.values()], total, soma: Math.round(soLinhas * 100) / 100, fora: [...foraLoja] };
+  }
+  function formArq() {
+    if (!isDir()) return; let A = null;
+    dlg.innerHTML = `<form class="f"><h3>Atualizar vendas</h3><p class="sub">Use o relatório de vendas por loja, ano, departamento, categoria e dia (.xlsx). Pode repetir quando quiser: o dia que mudou é corrigido e nada duplica.</p>
+    <label>Arquivo<input type="file" id="vdFile" accept=".xlsx"></label><div id="vdPrev" role="status"></div>
+    <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Fechar</button><button class="btn pri" id="vdGo" disabled>Gravar no app</button></div></div></form>`;
+    dlg.showModal(); const f = dlg.querySelector("form"), pv = f.querySelector("#vdPrev"), go = f.querySelector("#vdGo"), diz = t => { pv.innerHTML = `<p class="sub">${t}</p>` };
+    f.querySelector("[data-x]").onclick = () => dlg.close();
+    f.querySelector("#vdFile").onchange = async e => {
+      const file = e.target.files[0]; A = null; go.disabled = true; if (!file) return; diz("Lendo o arquivo…");
+      try { A = await leArq(file, n => diz(`Lendo o arquivo: ${n}%`)) } catch (x) { diz(`<b>Não consegui ler este arquivo.</b> Confira se é o relatório de vendas por loja, ano, departamento, categoria e dia, em .xlsx.`); return }
+      if (A.total !== null && Math.abs(A.total - A.soma) > 1) { diz(`<b>A soma dos dias (${esc(R(A.soma))}) não bate com o total do arquivo (${esc(R(A.total))}).</b> Nada foi gravado. Exporte de novo.`); A = null; return }
+      const hj = today(); A.rows = A.rows.filter(r => r.dia < hj); const by = {}; for (const r of A.rows) { const o = by[r.loja] = by[r.loja] || { v: 0, de: r.dia, ate: r.dia }; o.v += r.valor; if (r.dia < o.de) o.de = r.dia; if (r.dia > o.ate) o.ate = r.dia }
+      pv.innerHTML = `<table class="lt"><tbody>${Object.keys(by).sort().map(l => `<tr><td><b>${esc(LJN(l))}</b><div class="sub">${esc(fmt(by[l].de))} a ${esc(fmt(by[l].ate))}</div></td><td class="n">${esc(R(by[l].v))}</td></tr>`).join("")}</tbody></table>${A.total !== null ? `<p class="sub">A soma dos dias confere com o total do arquivo.</p>` : ""}${A.fora.length ? `<p class="sub">Fora: ${esc(A.fora.join(", "))}.</p>` : ""}`;
+      go.disabled = !A.rows.length;
+    };
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); if (!A) return; go.disabled = true; const T = A.rows;
+      try { for (let i = 0; i < T.length; i += 2000) { diz(`Gravando: ${Math.round(i / T.length * 100)}%. Não feche o app.`); await V.grava(T.slice(i, i + 2000)) } }
+      catch (x) { diz(x.code === "42501" ? "<b>Só a diretoria grava as vendas.</b>" : "<b>A gravação parou no meio.</b> Verifique a internet e toque em Gravar de novo: nada duplica."); go.disabled = false; return }
+      diz("Atualizando o realizado das metas…"); L.h = {}; for (const l of LJ) L["c" + l] = false; const n = await realiza(T);
+      dlg.close(); render(); toast(n < 0 ? "Vendas gravadas, mas o realizado das metas não foi atualizado. Envie o arquivo de novo." : "Vendas gravadas" + (n ? ` e ${n} meta(s) atualizada(s)` : ""));
+    });
+  }
+  // O realizado das metas lançadas por aqui sai do arquivo de vendas. As outras metas (planilha, Power BI) não são tocadas.
+  async function realiza(rows) {
+    const by = {}; for (const r of rows) (by[r.loja + r.dia.slice(0, 7)] = by[r.loja + r.dia.slice(0, 7)] || []).push([r.dep, r.cat, r.dia, r.valor]);
+    const p = [];
+    for (const g of Object.values(S.goals)) {
+      if (g.status !== "ativa" || g.origem !== "app" || g.tipo !== "faturamento") continue; const d = by[g.loja + g.inicio.slice(0, 7)]; if (!d) continue;
+      const x = realDe(d, depKey(g.setor), catK(g.categoria)); if (Object.keys(x).every(k => (g.real || {})[k] === x[k])) continue; p.push(put("goals", { ...g, real: { ...(g.real || {}), ...x } }, true));
+    }
+    const ok = await Promise.all(p); return ok.includes(false) ? -1 : p.length;
+  }
+  return { tela, temTabela: () => !!V && !L.falta };
+};
