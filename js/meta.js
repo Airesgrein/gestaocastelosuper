@@ -416,14 +416,14 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
       const ds = diasDe(mes), v = ds.map(d => Math.round(+x.dias[d] || 0)); if (!soma(v)) return;
       const C = [...(sp ? [["azul", "bateu a supermeta do dia"]] : []), ["verde", "bateu a meta do dia"], ["vermelha", "ficou abaixo da meta"]], lc = p.W / C.length;
       C.forEach(([n, q], j) => { const a = p.L + j * lc; p.d.setFillColor(CANETA[n]); p.d.rect(a, p.y + 2, 10, 22, "F"); p.txt("Caneta " + n, a + 16, p.y + 11, { s: 11.5, b: 1, c: CANETA[n] }); p.txt(q, a + 16, p.y + 24, { s: 10.5 }) }); p.y += 34;
-      // Loja que não abre aos domingos: sem essa coluna, sobra mais espaço para escrever.
-      const nc = ds.some((d, j) => v[j] && pd(d).getDay() === 0) ? 7 : 6, w = p.W / nc, cel = ds.map((d, j) => ({ n: j + 1, v: v[j], k: (pd(ds[0]).getDay() + 6) % 7 + j })).filter(c => c.k % 7 < nc), l0 = cel[0].k / 7 | 0, nl = (cel[cel.length - 1].k / 7 | 0) - l0 + 1, h = Math.min(92, (794 - p.y - 20) / nl);
-      p.d.setFillColor(DEP_COR[dep][0]); p.d.rect(p.L, p.y, p.W, 20, "F"); ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"].slice(0, nc).forEach((n, j) => p.txt(n, p.L + w * (j + .5), p.y + 14, { s: 11, b: 1, c: DEP_COR[dep][1], a: "center" })); p.y += 20;
+      // O domingo aparece em todas as lojas; onde não abre, vem escrito (diretoria, 01/01/2027).
+      const w = p.W / 7, cel = ds.map((d, j) => ({ n: j + 1, v: v[j], k: (pd(ds[0]).getDay() + 6) % 7 + j })), nl = (cel[cel.length - 1].k / 7 | 0) + 1, h = Math.min(92, (794 - p.y - 20) / nl);
+      p.d.setFillColor(DEP_COR[dep][0]); p.d.rect(p.L, p.y, p.W, 20, "F"); ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"].forEach((n, j) => p.txt(n, p.L + w * (j + .5), p.y + 14, { s: 11, b: 1, c: DEP_COR[dep][1], a: "center" })); p.y += 20;
       for (const c of cel) {
-        const a = p.L + c.k % 7 * w, b = p.y + ((c.k / 7 | 0) - l0) * h; p.d.setDrawColor("#8a94a3"); p.d.setLineWidth(.7);
-        if (!c.v) { p.d.setFillColor("#eef1f5"); p.d.rect(a, b, w, h, "FD"); p.txt(String(c.n), a + 5, b + 14, { s: 13, b: 1, c: "#5f6b7d" }); p.txt("não abre", a + w / 2, b + h / 2 + 8, { s: 10, c: "#5f6b7d", a: "center" }); continue }
-        p.d.rect(a, b, w, h, "S"); p.txt(String(c.n), a + 5, b + 14, { s: nc > 6 ? 11.5 : 13, b: 1 });
-        p.txt("Meta " + N(c.v), a + w - 4, b + 12, { s: nc > 6 ? 8 : 9, b: 1, c: CANETA.verde, a: "right" }); if (sp) p.txt("Super " + N(c.v * (1 + sp / 100)), a + w - 4, b + 23, { s: nc > 6 ? 8 : 9, b: 1, c: CANETA.azul, a: "right" });
+        const a = p.L + c.k % 7 * w, b = p.y + (c.k / 7 | 0) * h; p.d.setDrawColor("#8a94a3"); p.d.setLineWidth(.7);
+        if (!c.v) { p.d.setFillColor("#eef1f5"); p.d.rect(a, b, w, h, "FD"); p.txt(String(c.n), a + 5, b + 14, { s: 11.5, b: 1, c: "#5f6b7d" }); p.txt("não abre", a + w / 2, b + h / 2 + 8, { s: 10, c: "#5f6b7d", a: "center" }); continue }
+        p.d.rect(a, b, w, h, "S"); p.txt(String(c.n), a + 5, b + 14, { s: 11.5, b: 1 });
+        p.txt("Meta " + N(c.v), a + w - 4, b + 12, { s: 8, b: 1, c: CANETA.verde, a: "right" }); if (sp) p.txt("Super " + N(c.v * (1 + sp / 100)), a + w - 4, b + 23, { s: 8, b: 1, c: CANETA.azul, a: "right" });
       } p.y += nl * h;
     });
     return p.fim(["metas", mes, loja.toLowerCase(), dep, ck.replace(/ /g, "-")].filter(Boolean).join("-"), t);
