@@ -2,7 +2,7 @@
 // As vendas ficam na tabela "vendas" do banco (supabase/vendas.sql), que só a diretoria lê. Nada delas entra no repositório.
 window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey, depName, DEPS, setNome, people, curMonth, today, MESL, LJN, nrm, parseNum, iso, pd, pad, fmt, faixa, DEP_COR, corLoja, pdfNovo, pdfAbre }) => {
   const LJ = ["F01", "F03", "F05", "F07", "F09", "F11"];
-  const L = { ini: null, loja: "F01", mes: "", h: {}, v: {}, aberto: {}, salvando: false, falta: false, erro: "" }; // h: resumo de cada loja; v: o que foi digitado, por loja e mês
+  const L = { ini: null, loja: "F01", mes: "", h: {}, v: {}, sp: {}, aberto: {}, salvando: false, falta: false, erro: "" }; // h: resumo de cada loja; v: o que foi digitado, por loja e mês; sp: o % digitado da supermeta
   const V = B.vendas;
   // A perda não identificada (inventário) fica na mesma tabela da identificada, com esta marca no nome da categoria. Nas telas as duas se somam; para contar só a identificada, SOMA_NI = false (e enviar os arquivos de novo).
   const NI = " [NI]", SOMA_NI = true, semNI = c => c.endsWith(NI) ? c.slice(0, -NI.length) : c;
@@ -104,6 +104,11 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   // Mudar uma categoria ou um setor pode deixar a soma fora do passo (1.595.000). Nada muda sozinho: a tela oferece arredondar.
   function sobra(q) { const v = vals(q), t = soma(Object.values(v)), ds = [...new Set(q.l.map(c => c.dep))]; return L.loja !== "F07" && t > 0 && [t, ...ds.map(d => soma(q.l.filter(c => c.dep === d).map(c => v[c.k])))].some(x => redondo(x) !== x) ? redondo(t) : 0 }
 
+  // Supermeta: um % a mais sobre a meta total da loja, um por loja e mês (diretoria, 01/01/2027). O valor não é arredondado como o da meta.
+  const supK = () => "supermeta-" + L.mes + "-" + L.loja, supS = () => +S.config[supK()]?.pct || 0, supT = p => p ? String(p).replace(".", ",") : "";
+  const supN = () => { const t = L.sp[supK()]; if (t === undefined) return supS(); if (!t.trim()) return 0; const n = parseNum(t); return n === null || n < 0 || n > 100 ? null : n }; // null: não dá para usar o que foi digitado
+  const supV = tot => { const p = supN(); return p && tot > 0 ? N(tot * (1 + p / 100)) : "–" };
+
   /* ---------- tela ---------- */
   const N = n => n ? Math.round(n).toLocaleString("pt-BR") : "";
   const R = n => "R$ " + Math.round(n || 0).toLocaleString("pt-BR");
@@ -147,14 +152,15 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     return top + nav + `<section class="blk lmt" style="border-top:5px solid ${corLoja(L.loja)[0]}">
       <div class="${cd ? "" : "lmg"}"><label>Meta ${cd ? "do mês" : "da loja"} (R$)${campo("loja", N(tv), "Meta da loja", "big")}</label>${cd ? "" : `<label>Crescer (%)${campoP("loja", P(tv, tb), "Meta da loja", "big")}</label>`}</div>
       <div id="lmArr" ${so ? "" : "hidden"}><button type="button" class="btn sm" data-lm="redondo">Arredondar para ${esc(R(so))}</button></div>
-      ${cd ? `<p class="sub">${esc(curto(q.a1))}: ${esc(R(q.total(q.a1)))}<br>${esc(curto(q.a2))}: ${esc(R(q.total(q.a2)))}</p><button type="button" class="lmh" data-lm="hist" data-k="loja">Ver meses</button><p class="sub">Lance só nos meses em que quiser. Sem meta, o app não cobra.</p>` : `<div class="lmrf">${ref(q, "loja", q.tudo, tb)}</div>`}${nota}</section>
+      ${cd ? `<p class="sub">${esc(curto(q.a1))}: ${esc(R(q.total(q.a1)))}<br>${esc(curto(q.a2))}: ${esc(R(q.total(q.a2)))}</p><button type="button" class="lmh" data-lm="hist" data-k="loja">Ver meses</button><p class="sub">Lance só nos meses em que quiser. Sem meta, o app não cobra.</p>` : `<div class="lmrf">${ref(q, "loja", q.tudo, tb)}</div>`}${nota}
+      <div class="lmg lmsp"><div><span>Supermeta (R$)</span><output id="lmSupV" for="lmSup">${esc(supV(tv))}</output></div><label>A mais (%)<input class="money big" id="lmSup" inputmode="decimal" autocomplete="off" placeholder="%" value="${esc(L.sp[supK()] ?? supT(supS()))}" aria-label="Supermeta: % a mais sobre a meta da loja"></label></div></section>
       ${cd ? "" : `<p class="sub">Digite em R$ ou em %: um calcula o outro, em valores redondos. Toque no crescimento para ver mês a mês.</p><div class="lmr lmc"><span></span><small>Meta (R$)</small><small>Crescer</small></div>`
       + deps.map(d => { const l = q.l.filter(c => c.dep === d); return `<div class="lmd">${row("d:" + d, depName(d, d), soma(l.map(c => v[c.k])), "", true, d)}${L.aberto[d] ? l.map(c => row(c.k, catN(c.cat), v[c.k], "cat")).join("") : ""}</div>` }).join("")}
       <div class="lms"><span class="sub" id="lmSt">${estado(q)}</span><button class="btn" data-lm="imp">Imprimir metas</button><button class="btn pri" data-lm="salva" ${L.salvando ? "disabled" : ""}>${L.salvando ? "Salvando…" : "Salvar meta"}</button></div>
       <div class="lmf"><span class="sub">Vendas até ${esc(fmt(h.ate))}</span><button class="btn sm" data-lm="arq">Atualizar vendas</button></div>`;
   }
   function estado(q) {
-    const s = salvo(q), v = vals(q), ts = soma(Object.values(s)), mudou = Object.keys(v).some(k => v[k] !== s[k]);
+    const s = salvo(q), v = vals(q), ts = soma(Object.values(s)), mudou = supN() !== supS() || Object.keys(v).some(k => v[k] !== s[k]);
     return mudou ? (ts ? "Há mudanças que ainda não foram salvas." : "Ainda não foi salva.") : ts ? "Meta salva." : "Sem meta neste mês.";
   }
   // Refaz os números na tela sem mexer no campo em que a pessoa está digitando.
@@ -164,9 +170,11 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     b.loja = soma(l.map(c => c.b));
     for (const e of document.querySelectorAll("[data-lm-k]")) if (e !== document.activeElement) { const k = e.dataset.lmK; e.value = "lmPct" in e.dataset ? P(val[k], b[k]) : N(val[k]) }
     const so = sobra(q), ar = document.querySelector("#lmArr"); if (ar) { ar.hidden = !so; ar.firstElementChild.textContent = "Arredondar para " + R(so) }
+    const sv = document.querySelector("#lmSupV"); if (sv) sv.textContent = supV(val.loja);
     const s = document.querySelector("#lmSt"); if (s) s.textContent = estado(q);
   }
   document.addEventListener("input", e => {
+    if (e.target.id === "lmSup" && L.h[L.loja]) { L.sp[supK()] = e.target.value; pinta(quadro(L.loja, L.mes)); return }
     const k = e.target.dataset?.lmK; if (!k || !L.h[L.loja]) return; const q = quadro(L.loja, L.mes), id = [k, L.loja, L.mes].join("|");
     // A proporção é a de antes de começar a digitar: "1", "16", "160"… no meio do caminho não podem arredondar as categorias.
     if (L.ini?.id !== id) L.ini = { id, v: vals(q) };
@@ -321,6 +329,10 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
   async function salva() {
     const loja = L.loja, mes = L.mes, h = L.h[loja], q = quadro(loja, mes), v = vals(q), cd = loja === "F07", l = linhas(q).filter(c => v[c.k] > 0), zero = linhas(q).filter(c => !v[c.k] && daMeta(loja, mes, cd ? null : c)).length;
     if (!l.length) { toast("Digite a meta primeiro."); return }
+    const sk = supK(), sp = supN(); if (sp === null) { toast("Na supermeta, digite um % entre 0 e 100."); return }
+    const grava = async () => sp === supS() || await put("config", { id: sk, pct: sp, loja, mes, por: meId(), at: new Date().toISOString() }, true) !== false;
+    const s0 = salvo(q); if (sp !== supS() && linhas(q).every(c => v[c.k] === s0[c.k])) { // só a supermeta mudou: as metas ficam como estão
+      L.salvando = true; render(); const ok = await grava(); L.salvando = false; if (ok) { delete L.sp[sk]; toast(sp ? `Supermeta de ${curto(mes)} da ${LJN(loja)} salva` : `Supermeta de ${curto(mes)} da ${LJN(loja)} retirada`) } render(); return }
     L.salvando = true; render(); let dias = [];
     if (mes + "-01" <= h.ate && fimMes(mes) >= h.de) try { dias = await V.dias(loja, mes + "-01", fimMes(mes)) } catch (e) { L.salvando = false; render(); toast("Não foi possível ler as vendas do mês. Tente de novo."); return }
     const dono = dep => (dep && people().find(p => p.loja === loja && p.role === "lider" && depKey(p.setor) === dep) || people().find(p => p.loja === loja && p.role === "gerente"))?.id || "";
@@ -328,9 +340,9 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
       const g = daMeta(loja, mes, cd ? null : c), agora = new Date().toISOString(), base = g ? { ...g, updatedAt: agora, updatedBy: meId() } : { id: uid(), tipo: "faturamento", titulo: "", loja, setor: cd ? "" : setNome({ loja, dep: c.dep, nome: depName(c.dep, c.dep) }), categoria: cd ? "" : catN(c.cat), pctVenda: 0, unidade: "R$", dir: ">", agg: "soma", inicio: mes + "-01", fim: fimMes(mes), ownerId: dono(c.dep), status: "ativa", createdBy: meId(), createdAt: agora };
       return { ...base, origem: "app", alvo: v[c.k], diaria: cd ? {} : porDia(h, mes, c.dep, v[c.k]), real: junta(g, dias, c.dep, c.ck) };
     });
-    const ok = await Promise.all(docs.map(d => put("goals", d, true))); L.salvando = false;
+    const ok = await Promise.all([...docs.map(d => put("goals", d, true)), grava()]); L.salvando = false;
     if (ok.includes(false)) { render(); toast("Nem tudo foi salvo. Toque em Salvar de novo."); return }
-    delete L.v[loja + mes]; render(); toast(`Meta de ${curto(mes)} da ${LJN(loja)} salva` + (zero ? `. ${zero} em branco ficaram como estavam` : ""));
+    delete L.v[loja + mes]; delete L.sp[sk]; render(); toast(`Meta de ${curto(mes)} da ${LJN(loja)} salva` + (zero ? `. ${zero} em branco ficaram como estavam` : ""));
   }
 
   /* ---------- imprimir ---------- */

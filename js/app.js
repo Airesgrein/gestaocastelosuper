@@ -1002,6 +1002,9 @@ function vQuem(){
   <div class="filters mnav"><button class="btn sm" data-qd="${addDays(d,-1)}" aria-label="Dia anterior">‹</button><b>${esc(SEM[pd(d).getDay()])}, ${esc(shortDay(d))}</b><button class="btn sm" data-qd="${addDays(d,1)}" aria-label="Próximo dia" ${d>=today()?"disabled":""}>›</button></div>
   <table class="lt"><thead><tr><th>Loja</th>${DEPS.map(x=>`<th ${faixa(x[0])}>${esc(x[0]==="frente"?"Frente":x[1])}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></section>`;
 }
+// Supermeta da loja no mês: o % que a diretoria põe em Lançar meta (config/supermeta-AAAA-MM-LOJA), sobre a meta total da loja.
+function vSuper(loja,mo){const p=+S.config[`supermeta-${mo}-${loja}`]?.pct||0,t=p?dashGoals("faturamento",loja,mo).reduce((a,g)=>a+(+g.alvo||0),0):0;
+  return t?`<p class="sub">Supermeta: <b>${esc(BRL(t*(1+p/100)))}</b>, ${esc(String(p).replace(".",","))}% acima da meta de ${esc(BRL(t))}.</p>`:""}
 let GL=null,GLme=null,GO=false;
 function vGoals(){
   const P=S.people[me]||{},all=Object.values(S.goals).filter(g=>g.status==="ativa"||g.status==="proposta");
@@ -1015,7 +1018,7 @@ function vGoals(){
   const o=(v,t)=>`<option value="${esc(v)}" ${GL===v?"selected":""}>${esc(t)}</option>`;
   const ctl=`<div class="filters mnav"><button class="btn sm" data-gm="-1" aria-label="Mês anterior">‹</button><b>${esc(MESL(mo).replace(/^./,c=>c.toUpperCase()))}</b><button class="btn sm" data-gm="1" aria-label="Próximo mês">›</button>${pick?`<select id="gLoja" aria-label="Loja">${o("todas","Todas as lojas")}${LOJAS.filter(x=>x!=="F07"||all.some(g=>g.loja==="F07")).map(x=>o(x,x==="Rede"?"Rede (escritório)":LJN(x))).join("")}</select>`:""}</div>`;
   const intro=myDep?`Você responde pelo número de ${esc(depName(myDep))} da ${esc(store)}. Os outros departamentos ficam escondidos; abra se quiser ver.`:store&&!pick?`Você responde pelo total da ${esc(store)}. As metas estão agrupadas por departamento: toque num departamento para ver as categorias.`:`Só a diretoria cria metas. O líder ou o gerente lança a venda do dia de cada setor, e a diretoria confere e corrige.`;
-  const body=lojas.length?lojas.map(x=>(lojas.length>1||loja==="todas"?`<h2 class="lvl-h" data-dc style="--dc:${corLoja(x)[0]}">${esc(x==="Rede"?"Rede":LJN(x))}</h2>`:"")+storeGoals(x,l.filter(g=>(g.loja||"Rede")===x),myDep,GO)).join("")
+  const body=lojas.length?lojas.map(x=>(lojas.length>1||loja==="todas"?`<h2 class="lvl-h" data-dc style="--dc:${corLoja(x)[0]}">${esc(x==="Rede"?"Rede":LJN(x))}</h2>`:"")+vSuper(x,mo)+storeGoals(x,l.filter(g=>(g.loja||"Rede")===x),myDep,GO)).join("")
     +(myDep&&l.some(g=>depKey(g.setor)&&depKey(g.setor)!==myDep)?`<div class="acts" style="margin-top:12px"><button class="btn sm" id="bGoalOthers">${GO?"Esconder os outros departamentos":"Ver os outros departamentos"}</button></div>`:"")
     :`<p class="empty">Nenhuma meta em ${esc(MESL(mo))}${loja!=="todas"?" para "+esc(loja==="Rede"?"a Rede":LJN(loja)):""}. Use as setas para ver outro mês.</p>`;
   return `<p class="hello">Metas</p><p class="sub">${intro}</p>
