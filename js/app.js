@@ -938,7 +938,7 @@ function storeGoals(loja,l,myDep,showOthers){
     return `<details class="dep${mine?" mine":""}" data-dk="${esc(dk)}" ${dOpen(dk,mine)?"open":""}><summary><span class="dn" ${faixa(k)}>${esc(depName(k,x.raw))}${mine?` <span class="tag">meu</span>`:""}</span>
     <span class="dl">${s&&s.p?`${esc(GTN[s.t]?.[1]||"")}: ${esc(fmtVal(s.p.real,s.u))} de ${esc(fmtVal(s.p.alvo,s.u))} · ${pctTxt(s.p)}`:`${x.l.length} metas`}</span>
     ${s&&s.p&&s.p.pct!==null?`<div class="meter ${STC[s.p.st]||""}"><i style="width:${Math.min(100,Math.max(0,s.p.pct))}%"></i></div>`:""}</summary>
-    <div class="dtop"><span class="sub">${esc(ci)}</span>${feedBtn(x.l,loja+"|"+k)}</div>${goalTable(x.l)}</details>`};
+    <div class="dtop"><span class="sub">${esc(ci)}</span>${(!myDep||mine)&&x.l.some(g=>g.status==="ativa"&&g.tipo==="faturamento"&&g.categoria)?`<button class="btn sm" data-folhas="${esc(loja+"|"+k)}">Imprimir metas</button>`:""}${feedBtn(x.l,loja+"|"+k)}</div>${goalTable(x.l)}</details>`};
   return (top.length?`<div class="dep flat"><div class="dtop"><span class="dn">Loja toda</span>${feedBtn(top,loja+"|")}</div>${goalTable(top)}</div>`:"")+ks.map(box).join("");
 }
 // Lança o dia de várias metas de uma vez (todas as categorias de um departamento).
@@ -2574,6 +2574,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("#main button");i
   else if(d.rgmod)rgForm(d.rgmod);
   else if(d.pdfas){const m=S.meetings[d.pdfas];if(m)pdfAbre(()=>pdfAssina(m),b)}
   else if(d.pdfrg)pdfAbre(async()=>(await pdfRegras(d.pdfrg)).fim("regras-"+ckKey(d.pdfrg)),b);
+  else if(d.folhas){const[l,k]=d.folhas.split("|");MU.formFolhas(l,k,metaMonth||curMonth(),b)}
   else if(d.pdfst)pdfAbre(()=>pdfSetor(d.pdfst),b);
   else if(d.pdfds){const x=S.ckmodelos[d.pdfds];if(x)pdfAbre(async()=>(await pdfDesc(x)).fim("atividades-"+ckKey(x.setor)+"-"+ckKey(x.nome)),b)}
   else if(d.pdffx){const x=S.ckmodelos[d.pdffx];if(x)pdfAbre(async()=>(await pdfFluxo(x)).fim("fluxograma-"+ckKey(x.setor)+"-"+ckKey(x.nome)),b)}

@@ -396,6 +396,36 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     f.addEventListener("submit", e => { e.preventDefault(); const a = [mes, lj(), f.dep.value, f.dep.value ? f.cat.value : "", f.comp.checked]; dlg.close(); pdfAbre(() => pdfMetas(...a), document.querySelector('[data-lm="imp"]')) });
   }
 
+  // Folhas para a parede do setor: uma A4 por categoria, com a meta do mês e a de cada dia. Quem imprime é o próprio líder (diretoria, 01/01/2027).
+  function metasDoSetor(loja, dep, mes) {
+    const by = {}; for (const g of Object.values(S.goals)) if (g.status === "ativa" && g.tipo === "faturamento" && g.loja === loja && g.categoria && depKey(g.setor) === dep && g.inicio <= fimMes(mes) && g.fim >= mes + "-01" && +g.alvo > 0) { const k = catK(g.categoria); if (!by[k] || g.origem === "app") by[k] = g }
+    return Object.entries(by).map(([ck, g]) => ({ ck, nome: catN(g.categoria), v: +g.alvo, dias: g.diaria || {} })).sort((a, b) => b.v - a.v);
+  }
+  async function pdfFolhas(loja, dep, mes, ck) {
+    const l = metasDoSetor(loja, dep, mes).filter(x => !ck || x.ck === ck), t = "Meta de " + MESL(mes), st = "Quanto esta categoria precisa vender no mês" + (l.some(x => soma(Object.values(x.dias)) > 0) ? " e em cada dia." : ".");
+    const p = await pdfNovo(t, st), M = p.L + p.W / 2, cabeTxt = (x, s) => { p.d.setFont("helvetica", "bold"); p.d.setFontSize(s); const w = p.d.getTextWidth(x); return w > p.W ? s * p.W / w : s };
+    l.forEach((x, i) => {
+      if (i) p.folha(t, st);
+      for (const [n, [bg, fg]] of [[LJN(loja), corLoja(loja)], [depName(dep, dep), DEP_COR[dep]]]) { p.d.setFillColor(bg); p.d.rect(p.L, p.y, p.W, 34, "F"); p.txt(n, M, p.y + 24, { s: 20, b: 1, c: fg, a: "center" }); p.y += 34 }
+      p.txt(x.nome, M, p.y + 58, { s: cabeTxt(x.nome, 44), b: 1, a: "center" }); p.txt(R(x.v), M, p.y + 132, { s: cabeTxt(R(x.v), 72), b: 1, c: "#0a2a5e", a: "center" }); p.y += 160;
+      const ds = diasDe(mes), w = p.W / 7, v = ds.map(d => Math.round(+x.dias[d] || 0)); if (!soma(v)) return;
+      const ini = (pd(ds[0]).getDay() + 6) % 7, nl = Math.ceil((ini + ds.length) / 7), h = Math.min(62, (790 - p.y - 38) / nl);
+      p.txt("Meta de cada dia, em R$", p.L, p.y + 10, { s: 12, b: 1 }); p.y += 18; p.d.setFillColor(DEP_COR[dep][0]); p.d.rect(p.L, p.y, p.W, 20, "F");
+      ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"].forEach((n, j) => p.txt(n, p.L + w * (j + .5), p.y + 14, { s: 10.5, b: 1, c: DEP_COR[dep][1], a: "center" })); p.y += 20;
+      p.d.setDrawColor("#8a94a3"); p.d.setLineWidth(.7);
+      ds.forEach((d, j) => { const k = ini + j, a = p.L + k % 7 * w, b = p.y + (k / 7 | 0) * h; p.d.rect(a, b, w, h, "S"); p.txt(String(j + 1), a + 6, b + 14, { s: 11, c: "#5f6b7d" }); p.txt(v[j] ? N(v[j]) : "–", a + w / 2, b + h / 2 + 12, { s: 16, b: v[j] ? 1 : 0, c: v[j] ? "#16202f" : "#5f6b7d", a: "center" }) }); p.y += nl * h;
+    });
+    return p.fim(["metas", mes, loja.toLowerCase(), dep, ck.replace(/ /g, "-")].filter(Boolean).join("-"), t);
+  }
+  function formFolhas(loja, dep, mes, b) {
+    const l = metasDoSetor(loja, dep, mes); if (!l.length) { toast("Ainda não há meta por categoria em " + MESL(mes) + "."); return }
+    dlg.innerHTML = `<form class="f"><h3>Imprimir metas do setor</h3><p class="sub">${esc(LJN(loja))} · ${esc(depName(dep, dep))} · ${esc(MESL(mes))}. Sai uma folha A4 por categoria.</p>
+    <label>Categoria<select name="cat"><option value="">Todas (${l.length} ${l.length > 1 ? "folhas" : "folha"})</option>${l.map(x => `<option value="${esc(x.ck)}">${esc(x.nome)}</option>`).join("")}</select></label>
+    <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Montar PDF</button></div></div></form>`;
+    dlg.showModal(); const f = dlg.querySelector("form"); f.querySelector("[data-x]").onclick = () => dlg.close();
+    f.addEventListener("submit", e => { e.preventDefault(); const ck = f.cat.value; dlg.close(); pdfAbre(() => pdfFolhas(loja, dep, mes, ck), b) });
+  }
+
   /* ---------- arquivo de vendas ---------- */
   // Relatório do Sysmo em árvore: Empresa, Ano, Departamento, Categoria e uma linha por dia. São 80 MB de XML aberto, por isso lê aos pedaços.
   // Na quebra aceita também os dois relatórios de perda, como saem do Sysmo: "PERDA IDENTIFICADA POR DIA" (C.O.E., Empresa, Departamento, Categoria e uma linha por dia)
@@ -515,5 +545,5 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     }
     const ok = await Promise.all(p); return ok.includes(false) ? -1 : p.length;
   }
-  return { tela, topProdutos, temTabela: () => !!V && !L.falta };
+  return { tela, topProdutos, formFolhas, temTabela: () => !!V && !L.falta };
 };
