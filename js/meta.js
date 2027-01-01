@@ -556,5 +556,12 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     }
     const ok = await Promise.all(p); return ok.includes(false) ? -1 : p.length;
   }
-  return { tela, topProdutos, formFolhas, temTabela: () => !!V && !L.falta };
+  // A venda da loja nos mesmos dias do ano anterior, do dia 1 até "ate": undefined enquanto carrega, null se não deu para ler.
+  const AA = {};
+  function anoAntes(loja, mes, ate) {
+    const y = d => (+d.slice(0, 4) - 1) + d.slice(4), k = loja + ate; if (k in AA) return AA[k]; AA[k] = undefined;
+    const fim = y(ate).endsWith("-02-29") ? y(ate).slice(0, 8) + "28" : y(ate);
+    V.dias(loja, y(mes + "-01"), fim).then(l => { AA[k] = soma(l.filter(x => !fora(x[0], x[1])).map(x => +x[3] || 0)) }, () => { AA[k] = null }).then(render);
+  }
+  return { tela, topProdutos, formFolhas, formArq, anoAntes, abre: q => { if (VQ) Q.on = !!q; location.hash = "lancar"; render(); scrollTo(0, 0) }, temTabela: () => !!V && !L.falta };
 };

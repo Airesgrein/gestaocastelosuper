@@ -13,7 +13,7 @@ const CARTEIRAS=["Açougue","Perecíveis e padaria","Frente de caixa","Indústri
 const LOJAS_META=["F01","F03","F05","F09","F11"];
 const ST=[["afazer","A fazer"],["andamento","Fazendo"],["aguardando","Feito, esperando o chefe"],["concluida","Feito e aprovado"]];
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],SEM=["dom","seg","ter","qua","qui","sex","sáb"];
-const S={people:{},meetings:{},tasks:{},agendas:{},agpes:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{},convites:{},convresp:{},trocas:{},relatorios:{},evolucao:{},conversas:{},ckmodelos:{},checklists:{},visitas:{}};
+const S={people:{},meetings:{},tasks:{},agendas:{},agpes:{},metas:{},config:{},goals:{},plans:{},ausencias:{},uso:{},convites:{},convresp:{},trocas:{},relatorios:{},evolucao:{},conversas:{},ckmodelos:{},checklists:{},visitas:{},prodsem:{}};
 // O que chegou do banco, antes de separar o que cada um pode ver. As telas usam S.
 const RAW=Object.fromEntries(Object.keys(S).map(k=>[k,{}]));
 const AG={pid:"",date:"",ir:""};let metaMonth="";
@@ -69,7 +69,7 @@ function podeVer(a,col,x){
     case"ausencias":return eq(x.personId);
     case"uso":return eq(x.id);
     case"meetings":return eq(x.leaderId)||eq(x.createdBy)||(x.participants||[]).includes(a.eu);
-    case"goals":return a.lanca||a.nivel==="rede"||x.loja===a.loja;
+    case"goals":case"prodsem":return a.lanca||a.nivel==="rede"||x.loja===a.loja;
     case"metas":return verLojas(a);
     case"visitas":return eq(x.id.split("~")[0])||!!x.aviso&&!!a.loja&&x.loja===a.loja&&(a.nivel==="gerente"||a.nivel==="setor"&&!!a.setor&&(x.setores||[]).some(s=>depKey(s)===a.setor));
     case"checklists":return a.lanca||!!x.visitaId&&x.porId===a.eu||confereP(RAW.people[a.eu])||(a.nivel==="rede"?a.setores.has("*")||a.setores.has(depKey(x.setor)):x.loja===a.loja);
@@ -100,11 +100,11 @@ async function del(col,id){delete S[col][id];delete RAW[col][id];if(col==="tasks
 
 const act=x=>x.status==="afazer"||x.status==="andamento";
 const isSoon=t=>act(t)&&!isLate(t)&&okDate(t.due)&&t.due<=addDays(today(),3);
-const NAV=[["meudia","Resultados"],["tarefas","Atividades"],["checklist","Processos"],["reunioes","Reuniões"],["metas","Metas"],["lideranca","Aprendizado"],["pessoas","Equipe"],["painel","Painel"]];
+const NAV=[["meudia","Resultados"],["metas","Metas"],["tarefas","Atividades"],["checklist","Processos"],["reunioes","Reuniões"],["lideranca","Aprendizado"],["pessoas","Equipe"],["painel","Painel"]];
 const ICO={lideranca:"M12 3.5l2.6 5.300 5.900.900-4.250 4.100 1 5.850L12 16.900l-5.250 2.750 1-5.850L3.500 9.700l5.900-.900z",meudia:"M4 11l8-7 8 7v9h-5v-6H9v6H4z",tarefas:"M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",checklist:"M9 4h6v3H9zM9 5.5H5V21h14V5.5h-4M8.5 14l2.5 2.5 4.5-5",reunioes:"M4 5h16v11H9l-5 4z",metas:"M4 20V4M4 20h16M8 16v-4M13 16V8M18 16v-6",pessoas:"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6M18 14.5c2 .8 3 2.700 3 5.500",painel:"M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"};
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function stats(){
-  const v=view(),nAp=me&&S.people[me]?Object.values(S.tasks).filter(x=>x.status==="aguardando"&&canApprove(x)).length+cvPend().length+(isSubject(me)?pendingChecks(me).length:0)+eqPend():0,bd={tarefas:nAp,reunioes:rpDue()?1:0};
+  const v=view(),nAp=me&&S.people[me]?Object.values(S.tasks).filter(x=>x.status==="aguardando"&&canApprove(x)).length+cvPend().length+(isSubject(me)?pendingChecks(me).length:0)+eqPend():0,bd={tarefas:nAp,reunioes:rpDue()?1:0,metas:PM.badge()};
   $("#bnav").innerHTML=NAV.filter(([k])=>k==="lideranca"?lidTem():k!=="painel"||isAdmin||S.people[me]?.role==="diretor"||S.people[myPerson()]?.role==="diretor").map(([k,n])=>`<a href="#${k}" ${v===k||(k==="tarefas"&&["semana","dia","avulsa"].includes(v))?'aria-current="page"':""}>${icon(k)}${n}${bd[k]?`<span class="bd">${bd[k]}</span>`:""}</a>`).join("");
   $("#sampleBar").hidden=!Object.values(S).some(c=>Object.values(c).some(x=>x.sample));
   const sw=canSwitch();$("#meSel").hidden=!sw;$("#meLbl").hidden=!sw;
@@ -181,7 +181,8 @@ function dashEfic(loja,mo){
     txt:`${perda<0?"Sobra":"Quebra"} ${nb(Math.abs(perda)/fat)}: ${dashVal(Math.abs(perda),"R$")} de ${dashVal(fat,"R$")}`,dif:alvo===null?"":"meta "+nb(alvo)};
 }
 // O mês da página: o atual ou, enquanto ele não tem nenhuma venda lançada, o anterior.
-function resMes(){
+let MR=""; // o mês escolhido nas setas; vazio é o de costume
+function resMes(){if(MR)return MR;
   const mo=curMonth(),ant=prevMonth(mo),tem=m=>Object.values(S.goals).some(g=>g.status==="ativa"&&g.tipo==="faturamento"&&inMonth(g,m)&&Object.keys(g.real||{}).some(d=>d.startsWith(m)));
   return tem(mo)||!tem(ant)?mo:ant;
 }
@@ -216,13 +217,17 @@ function vProdutos(onde,mo,cat){
   if(!l||l.erro||!l.length)return`<p class="sub">${!l?"Carregando…":l.erro?"Não foi possível ler os produtos. Verifique a internet.":"Ainda sem produtos enviados neste mês."}</p>`;
   return`<ol class="pdt">${l.map(x=>`<li><span>${esc(x[1])}</span><b>${esc(dashVal(+x[2],"R$"))}</b></li>`).join("")}</ol>`;
 }
+// Crescimento sobre os mesmos dias do ano anterior. As vendas antigas só a diretoria lê; para os outros a linha não aparece.
+function vAnoAntes(loja,mo){
+  if(!isDir()||!B.vendas)return"";const L=(loja?[loja]:LOJAS_META).map(l=>{const g=dashGoals("faturamento",l,mo),e=g.flatMap(x=>Object.entries(x.real||{})).filter(([d])=>d.startsWith(mo));return{l,ate:e.map(x=>x[0]).sort().pop(),v:e.reduce((a,x)=>a+(+x[1]||0),0)}}).filter(x=>x.ate&&x.v>0);
+  const r=L.map(x=>({...x,a:MU.anoAntes(x.l,mo,x.ate)}));if(!r.length||r.some(x=>x.a===undefined))return"";const c=r.filter(x=>x.a>0),b=c.reduce((a,x)=>a+x.a,0);if(!(b>0))return"";const p=(c.reduce((a,x)=>a+x.v,0)/b-1)*100;
+  return `<p class="sub"><b class="${p<0?"r":"g"}">${p>0?"+":""}${n1(p)}%</b> sobre os mesmos dias de ${esc(MESL(prevAno(mo)))}${c.length<r.length||!loja&&c.length<LOJAS_META.length?` (${esc(c.map(x=>x.l).join(", "))})`:""}</p>`;
+}
+const prevAno=mo=>(+mo.slice(0,4)-1)+mo.slice(4);
 function vDash(mo){
   const a=acc(),loja=rsRaiz();if(RS.me!==me){RS.me=me;RS.o={}}
   if(loja==="F07"&&!DASH.some(([t])=>dashSets(t,loja,mo).length))return""; // no CD a meta é pontual
-  // Quem lança a venda do dia (líder ou gerente) faz isso daqui. O botão some quando não falta nenhum dia dentro do prazo.
-  const meus=loja?DEPS.map(d=>d[0]).filter(d=>podeDia(a.loja,d)):[],dp=diaPend(a.loja,meus),dd=dp?meus.filter(d=>diaFalta(a.loja,d,dp)):[];
-  const bd=dd.length?`<div class="acts" style="margin-top:12px"><button type="button" class="btn sm ok" data-dia="${esc(a.loja+"|"+(dd.length===1?dd[0]:""))}">Lançar a venda de ${dp===addDays(today(),-1)?"ontem":esc(SEM[pd(dp).getDay()]+", "+shortDay(dp))}${dd.length>1?` (${dd.length} setores)`:""}</button></div>`:"";
-  return `<section class="blk dash">${DASH.map(([t,n])=>dashBar(t,loja,mo,n)).join("")}${bd}</section>`;
+  return `<section class="blk dash">${DASH.map(([t,n])=>dashBar(t,loja,mo,n)+(t==="faturamento"?vAnoAntes(loja,mo):"")).join("")}</section>`;
 }
 // Tarefas: só os totais, meus e da equipe (diretoria, 31/12/2026). Tocar no número abre a lista em Atividades.
 function vTarefas(){
@@ -380,15 +385,16 @@ Escreva de 2 a 4 frases curtas, em português simples, para o gerente: onde as t
 function vHome(){
   if(!me||!S.people[me])return `<p class="hello">Bom dia!</p><p class="empty" style="padding-top:8px">${isAdmin?`Seu usuário ainda não está ligado a ninguém da Equipe. Cadastre-se na aba Equipe com o usuário ${esc(myLogin)}, ou escolha uma pessoa em "Ver como".`:`Escolha seu nome em "Ver como", lá em cima.`}${people().length?"":" Antes, cadastre a equipe na aba Equipe."}</p>`;
   const mo=resMes(),l=rsRaiz(),n=MESL(mo).split(" ")[0];
-  return `<p class="hello">Resultados de ${esc(n)}</p><p class="sub">${esc(l?LJN(l):"Todas as lojas")}${mo!==curMonth()?` · ${esc(MESL(curMonth()).split(" ")[0])} ainda não tem venda lançada`:""}</p>
-  ${vNota(mo)}${vDash(mo)}${vBateu(mo)}${vTarefas()}`;
+  return `<p class="hello">Resultados de ${esc(n)}</p><p class="sub">${esc(l?LJN(l):"Todas as lojas")}${!MR&&mo!==curMonth()?` · ${esc(MESL(curMonth()).split(" ")[0])} ainda não tem venda lançada`:""}</p>
+  <div class="filters mnav"><button class="btn sm" data-rm="${prevMonth(mo)}" aria-label="Mês anterior">‹</button><b>${esc(cap(MESL(mo)))}</b><button class="btn sm" data-rm="${mo<curMonth()?iso(new Date(+mo.slice(0,4),+mo.slice(5),1)).slice(0,7):""}" aria-label="Próximo mês" ${mo>=curMonth()?"disabled":""}>›</button></div>
+  ${vNota(mo)}${vDash(mo)}${vBateu(mo)}${vTarefas()}${daLoja(acc())?"":`<details class="howto" data-dk="rs|lojas" ${dOpen("rs|lojas",false)?"open":""}><summary>Tarefas por loja</summary>${vLojas()}</details>`}`;
 }
 function vLojas(){
   const t=Object.values(S.tasks);
   const rows=LOJAS.map(l=>{const x=t.filter(y=>y.loja===l),op=x.filter(act),lt=op.filter(isLate),dn=x.filter(y=>y.status==="concluida"),ok=dn.filter(y=>!okDate(y.due)||(y.doneAt||y.requestedAt||"")<=y.due),wt=x.filter(y=>y.status==="aguardando").length;
     const pct=dn.length?Math.round(ok.length/dn.length*100):null;
     return `<tr data-loja="${esc(l)}"><td><b>${esc(LJN(l))}</b></td><td class="n">${op.length}</td><td class="n">${lt.length?`<b class="r">${lt.length}</b>`:"0"}</td><td class="n">${wt}</td><td class="n">${pct===null?"–":pct+"%"}${pct===null?"":`<div class="meter"><i style="width:${pct}%"></i></div>`}</td></tr>`}).join("");
-  return `<h2 class="lvl-h" style="margin-top:36px">Tarefas por loja</h2><p class="sub">Toque numa unidade para ver as tarefas dela. "No prazo" é a parte das concluídas que foi entregue até o prazo.</p>
+  return `<p class="sub">Toque numa unidade para ver as tarefas dela. "No prazo" é a parte das concluídas que foi entregue até o prazo.</p>
   <table class="lt"><thead><tr><th>Unidade</th><th class="n">Abertas</th><th class="n">Atras.</th><th class="n">Aprov.</th><th class="n">No prazo</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -1006,9 +1012,15 @@ function vQuem(){
 function vSuper(loja,mo){const p=+S.config[`supermeta-${mo}-${loja}`]?.pct||0,t=p?dashGoals("faturamento",loja,mo).reduce((a,g)=>a+(+g.alvo||0),0):0;
   return t?`<p class="sub">Supermeta: <b>${esc(BRL(t*(1+p/100)))}</b>, ${esc(String(p).replace(".",","))}% acima da meta de ${esc(BRL(t))}.</p>`:""}
 let GL=null,GLme=null,GO=false;
+// O mês que Metas mostra: o atual ou, sem meta nele, o mais perto que tem.
+function metaMes(){
+  if(!metaMonth){const all=Object.values(S.goals).filter(g=>g.status==="ativa"),cm=curMonth(),ms=[...new Set(all.map(g=>String(g.inicio||"").slice(0,7)).filter(Boolean))];if(!ms.length&&!loadedAll())return cm;metaMonth=all.some(g=>inMonth(g,cm))||!ms.length?cm:ms.sort((a,b)=>Math.abs(pd(a+"-01")-pd(cm+"-01"))-Math.abs(pd(b+"-01")-pd(cm+"-01")))[0]}
+  return metaMonth;
+}
+// Metas cadastradas (#metas/cadastro): todas as categorias, para conferir, corrigir o dia ou excluir. A tela de trabalho é a de js/metas.js.
 function vGoals(){
   const P=S.people[me]||{},all=Object.values(S.goals).filter(g=>g.status==="ativa"||g.status==="proposta");
-  if(!metaMonth){const cm=curMonth(),ms=[...new Set(all.map(g=>String(g.inicio||"").slice(0,7)).filter(Boolean))];metaMonth=all.some(g=>inMonth(g,cm))||!ms.length?cm:ms.sort((a,b)=>Math.abs(pd(a+"-01")-pd(cm+"-01"))-Math.abs(pd(b+"-01")-pd(cm+"-01")))[0]}
+  metaMes();
   const myDep=depOfPerson(P),a=acc(),store=["gerente","setor"].includes(a.nivel)?a.loja:"";
   const pick=!store||isDir()||a.lanca; // escolhe a loja: diretoria, quem é da rede e quem lança o resultado
   if(GLme!==me){GLme=me;GL=store||"todas";GO=false}
@@ -1021,10 +1033,10 @@ function vGoals(){
   const body=lojas.length?lojas.map(x=>(lojas.length>1||loja==="todas"?`<h2 class="lvl-h" data-dc style="--dc:${corLoja(x)[0]}">${esc(x==="Rede"?"Rede":LJN(x))}</h2>`:"")+vSuper(x,mo)+storeGoals(x,l.filter(g=>(g.loja||"Rede")===x),myDep,GO)).join("")
     +(myDep&&l.some(g=>depKey(g.setor)&&depKey(g.setor)!==myDep)?`<div class="acts" style="margin-top:12px"><button class="btn sm" id="bGoalOthers">${GO?"Esconder os outros departamentos":"Ver os outros departamentos"}</button></div>`:"")
     :`<p class="empty">Nenhuma meta em ${esc(MESL(mo))}${loja!=="todas"?" para "+esc(loja==="Rede"?"a Rede":LJN(loja)):""}. Use as setas para ver outro mês.</p>`;
-  return `<p class="hello">Metas</p><p class="sub">${intro}</p>
-  ${isDir()?`<div class="filters">${MU.temTabela()?`<a class="btn pri" href="#lancar">Lançar meta</a>`:`<button class="btn pri" id="bGoal">Nova meta</button>`}<button class="btn" id="bPbi">Importar do Power BI</button><button class="btn" id="bGoalImp">Importar metas do Excel</button></div>${goalDups().length?`<div class="warnbox"><b>Há ${goalDups().reduce((a,l)=>a+l.length-1,0)} meta(s) duplicada(s).</b> <button class="btn sm" id="bGoalDedup">Remover duplicadas</button> <span class="sub">Fica uma de cada, com todos os lançamentos.</span></div>`:""}`:""}
+  return `<p class="hello">Metas cadastradas</p><p class="sub"><a href="#metas">Voltar para Metas</a></p><p class="sub">${intro}</p>
+  ${isDir()?`${goalDups().length?`<div class="warnbox"><b>Há ${goalDups().reduce((a,l)=>a+l.length-1,0)} meta(s) duplicada(s).</b> <button class="btn sm" id="bGoalDedup">Remover duplicadas</button> <span class="sub">Fica uma de cada, com todos os lançamentos.</span></div>`:""}`:""}
   ${(p=>`<div class="ntl"><span class="sub">Nota da loja e do setor: metas ${n1(p.metas)} · checklist ${n1(p.checklist)} · tarefas ${n1(p.tarefas)}</span>${isDir()?`<button class="btn sm" id="bPesos">Mudar os pesos</button>`:""}<a href="#ranking">Ver o Pódio</a></div>`)(notaPesos())}
-  ${vQuem()}${howBox("metas")}${ctl}${body}`
+  ${ctl}${body}`
   +(verLojas(a)?`<h2 class="lvl-h" style="margin-top:36px">Distribuição do faturamento por loja</h2>`:"");
 }
 // A meta não é editada: para mudar, a diretoria exclui e lança de novo.
@@ -1613,7 +1625,7 @@ function atSave(){
     if(r.tipo==="5w2h"){const w=wkStart(r.due),pid=r.ownerId,key=planKey(pid,w),pl=S.plans[key]||{id:key,personId:pid,week:w,goalIds:[],items:[],status:"rascunho"};
       const it={id:uid(),what:r.what.trim(),why:r.why.trim(),where:r.where.trim(),how:r.how.trim(),ownerId:pid,when:r.due,hora:r.hora||"",cost:"Sem custo"},items=(pl.items||[]).concat([it]),n=items.filter(i=>!i.draft).length;
       const gids=[...new Set([...(pl.goalIds||[]),...(r.goalId?[r.goalId]:[])])];const np={...pl,items,goalIds:gids,status:n>=3?"aprovado":"rascunho",approvedBy:pid,updatedAt:new Date().toISOString()};
-      put("plans",np,true);planTaskUpsert(np,it,{hora:r.hora||"",com,key:!!r.key,...(S.goals[r.goalId]?{metaTipo:S.goals[r.goalId].tipo,metaPor:"pessoa"}:{})})}
+      put("plans",np,true);planTaskUpsert(np,it,{hora:r.hora||"",com,key:!!r.key,...(S.goals[r.goalId]?{metaTipo:S.goals[r.goalId].tipo,metaPor:"pessoa"}:r.metas?{metaTipo:"faturamento",metaPor:"pessoa"}:{})})}
     else put("tasks",novaDiaria({what:r.what.trim(),ownerId:r.ownerId,due:r.due,hora:r.hora||"",key:!!r.key,com}),true)}
   const nc=l.reduce((a,r)=>a+r.com.filter(c=>c.id&&c.id!==r.ownerId).length,0);
   // Mostra onde a atividade entrou: abre a faixa do prazo e vai até ela.
@@ -2608,7 +2620,7 @@ const HOW={
 semana:["Como funciona",["Há três jeitos de colocar atividades, nas abas aqui em cima: 5W2H da semana, Atividades do dia e Atividade avulsa. Tudo vai para Todas as atividades.","5W2H: uma atividade por vez. Segure o botão e fale; ao soltar, a atividade é preenchida. Confira e toque em Salvar atividade. Ela já vale, sem aprovação.","Com 3 atividades salvas, a semana está pronta. Prazo: sexta-feira, para a semana seguinte. Sem as 3, o app trava na segunda.","Atividades do dia: fale a rotina com os horários, confira as horas e salve. Atividade avulsa: para o mês ou mais adiante.","O chefe só confere o Feito. Quem pode excluir é o dono da atividade ou o chefe, sempre com o motivo."]],
 tarefas:["Como funcionam as tarefas",["Cada linha é uma atividade: o dia (ou a hora), o nome e a cor do status no fim. Se o nome não couber, arraste para o lado.","Vermelho é A fazer, amarelo é Fazendo e verde é Feito. Toque na tarefa para abrir e mudar o status.","Feito vai para o chefe conferir (pode mandar foto). Se o chefe não conferir em 2 dias, fica aprovado sozinho e a diretoria vê no Painel. Quem não tem chefe já fica feito.","Passar para outro dia e Excluir pedem um motivo. Excluir pode o dono da atividade ou o chefe; a diretoria vê no Painel.","Todo dia, as atividades de dias anteriores que ficaram abertas precisam de resposta antes de usar o app.","Passar a mesma tarefa 2 vezes, ou ficar 2 dias em Fazendo, avisa o chefe. Tarefa planejada para vários dias (com \"Termina em\") não avisa enquanto estiver no prazo."]],
 ativ:["Como funciona",["Aqui fica tudo: o seu dia, hora a hora, e as atividades dos próximos dias. Segure o microfone azul do canto e fale o dia inteiro ou uma atividade só. Confira o que foi escrito e toque em Salvar.","No alto, escolha o que ver: Minhas, Minha equipe ou Para conferir. A lupa busca por atividade ou pessoa.","Cada faixa é um prazo: azul é hoje, verde-água é esta semana, roxo são as próximas semanas e vermelho é o que atrasou. Toque na faixa para abrir ou fechar. Na faixa de hoje, as setas mudam o dia.","5W2H, em laranja, é a melhoria da semana: o que fazer, por quê, onde, quem, quando, como e quanto custa. O chefe confere o Feito. O resto é o dia a dia, que só tem o ✓; o que o chefe passou também volta para ele conferir.","★ marca as 2 a 4 tarefas mais importantes do dia. Toque no nome de uma atividade para mudar a hora, o dia, convidar alguém ou excluir.","🔒 é pessoal: só você vê, nem o chefe, e fica fora do WhatsApp se você não incluir.","👥 convida um colega: ele recebe o convite em Atividades, aceita ou recusa, e vê só essa atividade.","Toda semana são pelo menos 3 atividades 5W2H. Se faltar, o app avisa, mas não trava.","+ Visita marca a ida a uma loja: loja, setores, dia, hora e se repete toda semana, a cada 15 dias ou todo mês. No dia, toque em Começar para fazer o checklist de cada setor. A visita avisada aparece para o gerente e os líderes dos setores; a surpresa, não, e fica fora do WhatsApp."]],
-metas:["Como funcionam as metas",["Só a diretoria lança a meta, em Lançar meta: escolhe a loja e o mês, vê a venda dos anos anteriores e digita a meta da loja, do setor ou da categoria. Para mudar, é só digitar outro valor e salvar.","Atualizar vendas, na mesma tela, lê o arquivo de vendas por categoria e dia e preenche o realizado das metas lançadas ali.","O gerente responde pelo total da loja; o líder, pelo seu departamento. Quem é da loja vê o faturamento de todos os departamentos dela, e só dela.","O líder lança a venda do dia das categorias do setor dele, e o gerente as de qualquer setor da loja, no botão \"Lançar o dia\" (até 3 dias atrás). É um valor por categoria, e o total soma na hora. A diretoria vê quem lançou e corrige.","Quando a diretoria envia o relatório de vendas, vale o número do relatório. O registro de quem lançou continua guardado.","Ritmo: compara o realizado com o que já devia ter sido feito até o último dia lançado. Verde a partir de 100%, amarelo de 97% a 99,99%, vermelho abaixo de 97%.","Eficiência operacional é 100% menos a quebra. A diretoria envia o arquivo de quebra e define o limite, em % da venda, em Lançar meta, na opção Eficiência operacional. Ela não conta na nota.","Importar do Power BI: a diretoria escolhe o arquivo exportado e o app preenche a venda, a quebra e a meta do dia. As outras colunas do arquivo não entram. Pode repetir quando quiser: o dia que mudou é corrigido, nada duplica.","Toque numa categoria para ver o dia a dia."]],
+metas:["Como funcionam as metas",["Metas é o plano do mês: a meta, quem não lançou a venda, quanto falta, as ações e as folhas do setor. Os resultados para analisar ficam em Resultados.","O botão + Lançar reúne tudo: a venda do dia, os produtos da semana e, para a diretoria, a meta, a supermeta, o limite de quebra e os arquivos para importar.","O líder lança a venda do dia das categorias do setor dele, e o gerente as de qualquer setor da loja, até 3 dias atrás. Quem não lançou aparece em vermelho para a diretoria, o gerente e o próprio líder. Avisar abre o WhatsApp com a mensagem pronta.","A mais por dia: quanto vender além da meta de cada dia que falta para ainda bater o mês. Deve fechar em: se a loja seguir no ritmo de agora.","Plano do mês: as ações do 5W2H com data neste mês. Cada uma aparece em Atividades de quem vai fazer.","Produtos da semana: o líder atualiza as duas listas uma vez por semana, olhando o BI, na segunda ou na sexta. Atrasa quando a sexta termina sem a lista.","O mês em cores usa as cores das canetas: azul bateu a supermeta, verde bateu a meta, vermelho ficou abaixo.","Quando a diretoria envia o relatório de vendas, vale o número do relatório. O registro de quem lançou continua guardado."]],
 checklist:["Como funcionam os processos",["Cada setor tem quatro partes: regras, descritivo de atividades, checklist e fluxogramas. O conteúdo é o mesmo em todas as lojas.","A diretoria, o coordenador da rede e os gerentes escrevem e alteram. Os outros consultam. Em cada parte aparece quem alterou por último e quando.","Regras: ficam em ordem de prioridade, a 1 é a mais importante, e podem ser divididas em tópicos.","Descritivo: o que cada função faz todo dia, toda semana, todo mês e quando precisar.","Checklist: quem confere vai até o setor e marca cada ponto: Faz, Não faz ou Não se aplica. O percentual é o total de acertos dividido pelos pontos conferidos. Verde a partir de 90%, amarelo de 70% a 89,9%, vermelho abaixo de 70%. Na lista de setores aparece a média do último resultado de cada loja.","Quem confere: a diretoria, o gerente geral, o coordenador da rede e quem está numa visita marcada, só na loja e nos setores dela. Dá para parar no meio e continuar depois no mesmo celular. Quem é da loja vê os resultados dela. O checklist feito por gerente de outra loja aparece, mas não conta na nota.","Fluxograma: monte passo a passo. Numa pergunta, o Sim segue para baixo e o Não vai para o lado.","PDF: cada parte sai sozinha, e o setor completo sai num arquivo só."]],
 nota:["Como funciona a nota",["A nota vai de 0 a 100 e soma três partes: metas (o resultado em número), checklist (a qualidade) e tarefas. A diretoria muda o peso de cada uma em Metas.","Metas: quanto do faturamento previsto até o último dia lançado foi atingido, até 100%.","Checklist: a média das conferências do mês. Checklist feito com pontos em rascunho ainda não conta.","Tarefas: das que venceram ou foram conferidas, quantas foram feitas no prazo, sem adiar, e conferidas pelo chefe. Ter mais tarefas não dá mais ponto. A que espera o chefe, ou foi aprovada sozinha, fica fora da conta.","Se ainda não há meta lançada ou checklist no mês, as outras partes valem proporcionalmente e a lista avisa o que falta.","Cada um vê as três partes só da própria loja ou setor. Das outras lojas aparece só a nota."]],
 block:["Por que o app travou",["Só trava o chefe que tem atividade da equipe avisada (passada 2 vezes para outro dia, ou 2 dias em Fazendo). Verifique e o app abre.","5W2H incompleto e atividades vencidas só aparecem como aviso em Atividades.","A diretoria nunca trava."]]};
@@ -2628,7 +2640,7 @@ function render(){
   const tr=$("#trans");const draft=tr?tr.value:null;
   autoApprove();evAuto();const blk=blockedNow();
   const one=["semana","dia","avulsa","tarefas"].includes(v);
-  $("#main").innerHTML=blk&&!one?vBlock(blk):one?(blk?vBlockTop(blk):"")+vAtiv():v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="checklist"?vChecklist():v==="ranking"?vRank():v==="lideranca"?vLid():v==="lancar"?MU.tela():v==="metas"?vGoals()+(verLojas(acc())?vMetas():"")+(["gerente","setor"].includes(acc().nivel)?"":vLojas()):v==="reunioes"?vMeets():v==="pessoas"?vPeople():"";
+  $("#main").innerHTML=blk&&!one?vBlock(blk):one?(blk?vBlockTop(blk):"")+vAtiv():v==="meudia"?vHome():v==="semana"?subTabs(v)+vPlan():v==="dia"?subTabs(v)+vDia():v==="avulsa"?subTabs(v)+vAvulsa():v==="painel"?vPainel():v==="checklist"?vChecklist():v==="ranking"?vRank():v==="lideranca"?vLid():v==="lancar"?MU.tela():v==="metas"?location.hash==="#metas/cadastro"?vGoals()+(verLojas(acc())?vMetas():""):PM.tela():v==="reunioes"?vMeets():v==="pessoas"?vPeople():"";
   $("#bTask").hidden=!!blk||one||v==="reunioes";$("#bMeet").hidden=!!blk||v!=="reunioes";
   if(pf){const e=$(pf[0]);if(e){if(e.tagName!=="SELECT")e.value=pf[1];e.focus();try{e.setSelectionRange(pf[2],pf[3])}catch(x){}}}
   addMics($("#main"));fitAgs();fabDraw();notaPub();
@@ -2643,15 +2655,17 @@ function maybeAlert(){
   if(alerted||!me||!S.people[me]||blockedNow())return;alerted=true;
   const late=Object.values(S.tasks).filter(x=>x.ownerId===me&&isLate(x)),ap=Object.values(S.tasks).filter(x=>x.status==="aguardando"&&canApprove(x));
   const teamLate=Object.values(S.tasks).filter(x=>x.ownerId!==me&&teamOf(me).has(x.ownerId)&&isLate(x));
-  const cv=cvPend();
-  if(!late.length&&!ap.length&&!teamLate.length&&!cv.length)return;
+  const cv=cvPend(),vd=PM.alerta();
+  if(!late.length&&!ap.length&&!teamLate.length&&!cv.length&&!vd)return;
   dlg.innerHTML=`<div class="f alert"><h3>Atenção, ${esc(S.people[me].name.split(" ")[0])}</h3>
+  ${vd?`<p><b style="color:var(--red)">${esc(vd)}.</b> <button type="button" class="btn sm pri" id="goV">Lançar agora</button></p>`:""}
   ${late.length?`<p><b style="color:var(--red)">Você tem ${late.length} tarefa${late.length>1?"s":""} atrasada${late.length>1?"s":""}:</b></p><ul>${late.map(t=>`<li>${esc(t.what)} <span class="sub">(prazo ${esc(fmt(t.due))})</span></li>`).join("")}</ul>`:""}
   ${teamLate.length?`<p><b>Sua equipe tem ${teamLate.length} tarefa${teamLate.length>1?"s":""} atrasada${teamLate.length>1?"s":""}.</b></p>`:""}
   ${ap.length?`<p><b style="color:var(--blue)">${ap.length} tarefa${ap.length>1?"s":""} esperando sua aprovação.</b></p>`:""}
   ${cv.length?`<p><b style="color:var(--blue)">${cv.length===1?"1 convite espera":cv.length+" convites esperam"} sua resposta:</b></p><ul>${cv.map(c=>`<li>${esc(c.what)} <span class="sub">(${esc(cvNome(c,"de"))}, ${esc(cvWhen(c))})</span></li>`).join("")}</ul>`:""}
   <div class="fa"><span></span><div class="r"><button class="btn" data-x>Fechar</button><button class="btn pri" id="goA">Ver agora</button></div></div></div>`;
   dlg.showModal();dlg.querySelector("[data-x]").onclick=()=>dlg.close();
+  if(vd)$("#goV").onclick=()=>{dlg.close();location.hash="metas";render()};
   $("#goA").onclick=()=>{dlg.close();goDia();if(!late.length&&!cv.length)F.scope=ap.length?"aprovar":"equipe";location.hash="tarefas";render()};
 }
 
@@ -2892,7 +2906,7 @@ $("#bOut").onclick=async()=>{try{await B.auth.signOut()}catch(e){}try{for(const 
 $("#bClear").onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Confirmar: apagar exemplos";return}
   for(const c in S)for(const x of Object.values(S[c]))if(x.sample)del(c,x.id);if(me&&!S.people[me])me="";b.textContent="Apagar exemplos";delete b.dataset.sure;toast("Exemplos apagados")};
 const main=$("#main");
-main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
+main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;if(PM.clica(e))return;
   const tt=e.target.closest("[data-totais]");if(tt){totaisAbre(tt.dataset.totais);return}
   if(e.target.closest("[data-godia]"))goDia();const an=e.target.closest("[data-agn]");if(an){agForm(an.dataset.agnp,an.dataset.agnd,an.dataset.agn);return}
   const gp=e.target.closest("[data-goplan]");if(gp){e.preventDefault();PL.pid=me;PL.week=gp.dataset.goplan;goDia();if(!AT.rows.length)AT.rows.push(atRow({tipo:"5w2h",ownerId:me,due:wkDays(gp.dataset.goplan).find(d=>d>=today())||""}));location.hash="tarefas";render();scrollTo(0,0);return}
@@ -2924,7 +2938,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(b.id==="bSkipBlock"){skipBlock=true;render()}
   else if(b.id==="bPesos")pesosForm();else if(d.rkt){RK.tab=d.rkt;render()}else if(d.rs){rsToca(d.rs);render()}else if(b.id==="bElo")eloIA();
   else if(b.id==="bGoal")goalForm();else if(b.id==="bGoalImp")goalImportForm();else if(b.id==="bPbi")pbiForm();else if(b.id==="bGoalDedup")goalDedup();else if(d.gedit)goalForm(d.gedit);else if(d.gm){const x=pd(metaMonth+"-01");x.setMonth(x.getMonth()+(+d.gm));metaMonth=iso(x).slice(0,7);render()}else if(b.id==="bGoalOthers"){GO=!GO;render()}
-  else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}else if(d.dia)diaForm(d.dia);else if(d.qd){QD=d.qd;render()}else if(d.gfeedm)feedManyForm(d.gfeedm);
+  else if(d.gfeed){const g=S.goals[d.gfeed];if(g)feedForm(g)}else if(d.dia)diaForm(d.dia);else if(d.qd){QD=d.qd;render()}else if(d.rm){MR=d.rm===curMonth()?"":d.rm;render()}else if(d.gfeedm)feedManyForm(d.gfeedm);
   else if(d.gok){const g=S.goals[d.gok];if(g){put("goals",{...g,status:"ativa",approvedBy:me});toast("Meta validada")}}
   else if(d.gno){const g=S.goals[d.gno];if(g)openForm(`<form class="f"><h3>Devolver meta</h3><p class="sub">${esc(goalName(g))}</p><label>O que precisa mudar<input name="note" required maxlength="300"></label>${actions(false)}</form>`,x=>{put("goals",{...g,status:"recusada",note:x.note.trim()});toast("Meta devolvida")})}
   else if(b.id==="plAdd"){const it={...newItem(),draft:true};planItems(i=>i.concat([it]));PL.open=it.id;render()}
@@ -2947,7 +2961,7 @@ main.addEventListener("click",e=>{if(e.target.closest("input,select"))return;
   else if(b.id==="bSugAdd")addSugg();else if(b.id==="bSugX"){sugg=[];render()}
   else if(b.id==="bRes")resumir();else if(b.id==="bResStop")RSM.ctl?.abort();else if(b.id==="bResEd"){saveTrans();resForm()}});
 main.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.dk&&!F.q)DOPEN[me+"|"+d.dataset.dk]=d.open},true);
-main.addEventListener("change",e=>{const t=e.target,d=t.dataset;
+main.addEventListener("change",e=>{const t=e.target,d=t.dataset;if(PM.muda(e))return;
   if(d.arf==="ownerId"){render();return}
   if(t.id==="mtDay"){put("config",{...(S.config.reuniao||{}),id:"reuniao",dia:+t.value});toast("Reunião dos líderes: "+DSEM[+t.value]);return}
   if(t.id==="rkMo"){RK.mo=t.value;render();return}if(t.id==="rkLoja"){RK.loja=t.value;render();return}if(t.id==="rkDep"){RK.dep=t.value;render();return}if(t.id==="elLoja"){ELO.loja=t.value;render();return}
@@ -3000,6 +3014,12 @@ if("serviceWorker" in navigator){
 let visOk=false;
 const VI=visitasUI({S,esc,render,toast,put,del,uid,me:()=>me,eu,acc,today,addDays,pd,iso,pad,okDate,wkEnd,nrm,cap,dayName,dm,quando,depKey,LJN,corLoja,lojas:ckLojas,setores,pName,openForm,actions,opt,CK,ckTem,ckRascunho,ckComeca,ckFazer,ckVer,ckCor,pctBR,ligado:()=>visOk&&(mode!=="db"||!!GOT.visitas)});
 
+// Metas, o plano central do mês (js/metas.js). prOk: o banco já tem as regras das listas de produtos (supabase/produtos-semana.sql).
+let prOk=false;
+const PM=metasUI({B,S,esc,render,toast,dlg,put,me:()=>me,acc,opt,MU,DEPS,DEP_COR,LOJAS_META,LJN,MESL,SEM,GLV:LVN,depKey,depName,corLoja,faixa,today,addDays,pd,iso,pad,fmt,dm,cap,dayName,curMonth,prevMonth,wkStart,parseNum,BRL,dashSets,rsFilhos,goalProg,diaGoals,diaSem,diaFalta,diaForm,podeDia,DIAS_LANCA,isDir,isLate,act,taskRow,bandOf,dOpen,waTo,people,howBox,pbiForm,goalImportForm,goalForm,pdfNovo,pdfAbre,mes:metaMes,quem:id=>RAW.people[id]?.name||"diretoria",prodOk:()=>prOk&&(mode!=="db"||!!GOT.prodsem),
+  novaAcao:txt=>{goDia();AT.rows.push(atRow({tipo:"5w2h",ownerId:me,due:today(),what:txt,metas:true}));location.hash="tarefas";render();scrollTo(0,0)}});
+PM.quem(vQuem);
+
 const{vLid,lidTem,lidLoad}=lidUI({B,S,esc,render,toast,dlg,dOpen,isSelf});
 
 /* entrada */
@@ -3044,12 +3064,13 @@ async function enter(){
   // Só lê e mostra os relatórios se as regras de privacidade já estiverem no banco.
   B.auth.privateNotes().then(v=>{notasOk=v;if(v){sub("trocas");sub("relatorios");sub("evolucao");sub("conversas");render()}});
   B.auth.visitasOk().then(v=>{visOk=v;if(v)sub("visitas")});
+  B.auth.produtosOk().then(v=>{prOk=v;if(v)sub("prodsem");render()});
 }
 
 /* início */
 if(!B.configured){
   // Sem Supabase configurado: modo de demonstração, dados só neste aparelho.
-  gate.hidden=true;appEl.hidden=false;isAdmin=true;isManager=true;notasOk=true;visOk=true;loadLocal();try{me=localStorage.getItem(LK+"-me")||""}catch(e){}dict=B.dict;
+  gate.hidden=true;appEl.hidden=false;isAdmin=true;isManager=true;notasOk=true;visOk=true;prOk=true;loadLocal();try{me=localStorage.getItem(LK+"-me")||""}catch(e){}dict=B.dict;
   if(dict){dict.onState(({state})=>{recState=state;if(state==="listening"&&!recStart){recStart=Date.now();recTick=setInterval(()=>{const e=$("#recT");if(e)e.textContent=recClock()},1000)}if(state==="idle"){afterRec();recStart=0;clearInterval(recTick);partial="";micSel=""}if(!micSel||/Trans$/.test(micSel)||state==="idle")render()});dict.onPartial(({text})=>{partial=text;const p=$("#partial");if(p)p.textContent=text});dict.onFinal(({text})=>{const e=micTarget();if(e){e.value+=text;e.dispatchEvent(new Event("input",{bubbles:true}));if(e.dataset.pf)e.dispatchEvent(new Event("change",{bubbles:true}))}})}
   $("#bOut").hidden=true;const bar=$("#statusBar");bar.hidden=false;bar.textContent="Modo de demonstração: o banco ainda não foi ligado, então os dados ficam só neste aparelho.";
   render();

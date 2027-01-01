@@ -22,6 +22,8 @@
     async privateNotes() { try { const { data, error } = await sb.rpc("relatorio_privado_v2"); return !error && data === true; } catch (e) { return false; } },
     // As regras das visitas (supabase/visitas.sql) já estão no banco?
     async visitasOk() { try { const { data, error } = await sb.rpc("visitas_ok"); return !error && data === true; } catch (e) { return false; } },
+    // As regras das listas de produtos da semana (supabase/produtos-semana.sql) já estão no banco?
+    async produtosOk() { try { const { data, error } = await sb.rpc("produtos_semana_ok"); return !error && data === true; } catch (e) { return false; } },
     async isManager() { const { data, error } = await sb.rpc("is_manager"); if (error) return false; return !!data; },
   };
 
