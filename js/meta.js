@@ -401,15 +401,18 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const by = {}; for (const g of Object.values(S.goals)) if (g.status === "ativa" && g.tipo === "faturamento" && g.loja === loja && g.categoria && depKey(g.setor) === dep && g.inicio <= fimMes(mes) && g.fim >= mes + "-01" && +g.alvo > 0) { const k = catK(g.categoria); if (!by[k] || g.origem === "app") by[k] = g }
     return Object.entries(by).map(([ck, g]) => ({ ck, nome: catN(g.categoria), v: +g.alvo, dias: g.diaria || {} })).sort((a, b) => b.v - a.v);
   }
+  // A loja toda: a soma das categorias de todos os setores (setor vazio).
+  const metaDaLoja = (loja, mes) => { const l = DEPS.flatMap(d => metasDoSetor(loja, d[0], mes)), dias = {}; for (const x of l) for (const [d, v] of Object.entries(x.dias)) dias[d] = (dias[d] || 0) + (+v || 0); return l.length ? [{ ck: "", nome: "Total da loja", v: soma(l.map(x => x.v)), dias }] : [] };
+  const folhasDe = (loja, dep, mes) => dep ? metasDoSetor(loja, dep, mes) : metaDaLoja(loja, mes);
   // O líder escreve à caneta, em cada dia, quanto vendeu: azul bateu a supermeta, verde bateu a meta, vermelha ficou abaixo (diretoria, 01/01/2027).
   // A supermeta da categoria usa o % da loja. Sem supermeta lançada, a folha sai só com a meta.
   const CANETA = { azul: "#0b4da2", verde: "#1f7a3d", vermelha: "#c8102e" }, superDe = (loja, mes) => +S.config["supermeta-" + mes + "-" + loja]?.pct || 0;
   async function pdfFolhas(loja, dep, mes, ck) {
-    const l = metasDoSetor(loja, dep, mes).filter(x => !ck || x.ck === ck), sp = superDe(loja, mes), t = "Meta de " + MESL(mes), st = l.some(x => soma(Object.values(x.dias)) > 0) ? "No fim do dia, escreva à caneta quanto vendeu, na cor do resultado." : "Quanto esta categoria precisa vender no mês.";
-    const p = await pdfNovo(t, st), M = p.L + p.W / 2, H = p.W / 2, cabeTxt = (x, s, w0) => { p.d.setFont("helvetica", "bold"); p.d.setFontSize(s); const w = p.d.getTextWidth(x); return w > w0 ? s * w0 / w : s };
+    const l = folhasDe(loja, dep, mes).filter(x => !ck || x.ck === ck), cor = dep ? DEP_COR[dep] : corLoja(loja), faixas = [[LJN(loja), corLoja(loja)], ...(dep ? [[depName(dep, dep), cor]] : [])], sp = superDe(loja, mes), t = "Meta de " + MESL(mes), st = l.some(x => soma(Object.values(x.dias)) > 0) ? "No fim do dia, escreva à caneta quanto vendeu, na cor do resultado." : `Quanto ${dep ? "esta categoria" : "a loja"} precisa vender no mês.`;
+    const p = await pdfNovo(t, st), M = p.L + p.W / 2, H = p.W / faixas.length, cabeTxt = (x, s, w0) => { p.d.setFont("helvetica", "bold"); p.d.setFontSize(s); const w = p.d.getTextWidth(x); return w > w0 ? s * w0 / w : s };
     l.forEach((x, i) => {
       if (i) p.folha(t, st);
-      [[LJN(loja), corLoja(loja)], [depName(dep, dep), DEP_COR[dep]]].forEach(([n, [bg, fg]], j) => { p.d.setFillColor(bg); p.d.rect(p.L + j * H, p.y, H, 30, "F"); p.txt(n, p.L + (j + .5) * H, p.y + 21, { s: 18, b: 1, c: fg, a: "center" }) }); p.y += 30;
+      faixas.forEach(([n, [bg, fg]], j) => { p.d.setFillColor(bg); p.d.rect(p.L + j * H, p.y, H, 30, "F"); p.txt(n, p.L + (j + .5) * H, p.y + 21, { s: 18, b: 1, c: fg, a: "center" }) }); p.y += 30;
       p.txt(x.nome, M, p.y + 42, { s: cabeTxt(x.nome, 38, p.W), b: 1, a: "center" }); p.y += 56;
       const V = [["Meta do mês", x.v, CANETA.verde], ...(sp ? [["Supermeta do mês", x.v * (1 + sp / 100), CANETA.azul]] : [])], lv = p.W / V.length;
       V.forEach(([n, v, c], j) => { const cx = p.L + (j + .5) * lv; p.txt(n, cx, p.y + 11, { s: 12, c: "#16202f", a: "center" }); p.txt(R(v), cx, p.y + 44, { s: cabeTxt(R(v), 34, lv - 12), b: 1, c, a: "center" }) }); p.y += 58;
@@ -418,7 +421,7 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
       C.forEach(([n, q], j) => { const a = p.L + j * lc; p.d.setFillColor(CANETA[n]); p.d.rect(a, p.y + 2, 10, 22, "F"); p.txt("Caneta " + n, a + 16, p.y + 11, { s: 11.5, b: 1, c: CANETA[n] }); p.txt(q, a + 16, p.y + 24, { s: 10.5 }) }); p.y += 34;
       // O domingo aparece em todas as lojas; onde não abre, vem escrito (diretoria, 01/01/2027).
       const w = p.W / 7, cel = ds.map((d, j) => ({ n: j + 1, v: v[j], k: (pd(ds[0]).getDay() + 6) % 7 + j })), nl = (cel[cel.length - 1].k / 7 | 0) + 1, h = Math.min(92, (794 - p.y - 20) / nl);
-      p.d.setFillColor(DEP_COR[dep][0]); p.d.rect(p.L, p.y, p.W, 20, "F"); ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"].forEach((n, j) => p.txt(n, p.L + w * (j + .5), p.y + 14, { s: 11, b: 1, c: DEP_COR[dep][1], a: "center" })); p.y += 20;
+      p.d.setFillColor(cor[0]); p.d.rect(p.L, p.y, p.W, 20, "F"); ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"].forEach((n, j) => p.txt(n, p.L + w * (j + .5), p.y + 14, { s: 11, b: 1, c: cor[1], a: "center" })); p.y += 20;
       for (const c of cel) {
         const a = p.L + c.k % 7 * w, b = p.y + (c.k / 7 | 0) * h; p.d.setDrawColor("#8a94a3"); p.d.setLineWidth(.7);
         if (!c.v) { p.d.setFillColor("#eef1f5"); p.d.rect(a, b, w, h, "FD"); p.txt(String(c.n), a + 5, b + 14, { s: 11.5, b: 1, c: "#5f6b7d" }); p.txt("não abre", a + w / 2, b + h / 2 + 8, { s: 10, c: "#5f6b7d", a: "center" }); continue }
@@ -426,12 +429,12 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
         p.txt("Meta " + N(c.v), a + w - 4, b + 12, { s: 8, b: 1, c: CANETA.verde, a: "right" }); if (sp) p.txt("Super " + N(c.v * (1 + sp / 100)), a + w - 4, b + 23, { s: 8, b: 1, c: CANETA.azul, a: "right" });
       } p.y += nl * h;
     });
-    return p.fim(["metas", mes, loja.toLowerCase(), dep, ck.replace(/ /g, "-")].filter(Boolean).join("-"), t);
+    return p.fim(["metas", mes, loja.toLowerCase(), dep || "total", ck.replace(/ /g, "-")].filter(Boolean).join("-"), t);
   }
   function formFolhas(loja, dep, mes, b) {
-    const l = metasDoSetor(loja, dep, mes); if (!l.length) { toast("Ainda não há meta por categoria em " + MESL(mes) + "."); return }
-    dlg.innerHTML = `<form class="f"><h3>Imprimir metas do setor</h3><p class="sub">${esc(LJN(loja))} · ${esc(depName(dep, dep))} · ${esc(MESL(mes))}. Sai uma folha A4 por categoria, para preencher à caneta.</p>${superDe(loja, mes) ? "" : `<p class="sub">A ${esc(LJN(loja))} ainda não tem supermeta neste mês, então a folha sai só com a meta.</p>`}
-    <label>Categoria<select name="cat"><option value="">Todas (${l.length} ${l.length > 1 ? "folhas" : "folha"})</option>${l.map(x => `<option value="${esc(x.ck)}">${esc(x.nome)}</option>`).join("")}</select></label>
+    const l = folhasDe(loja, dep, mes); if (!l.length) { toast("Ainda não há meta por categoria em " + MESL(mes) + "."); return }
+    dlg.innerHTML = `<form class="f"><h3>Imprimir metas ${dep ? "do setor" : "da loja"}</h3><p class="sub">${esc(LJN(loja))} · ${esc(dep ? depName(dep, dep) : "Total da loja")} · ${esc(MESL(mes))}. Sai uma folha A4${dep ? " por categoria" : ""}, para preencher à caneta.</p>${superDe(loja, mes) ? "" : `<p class="sub">A ${esc(LJN(loja))} ainda não tem supermeta neste mês, então a folha sai só com a meta.</p>`}
+    <label ${dep ? "" : "hidden"}>Categoria<select name="cat"><option value="">Todas (${l.length} ${l.length > 1 ? "folhas" : "folha"})</option>${l.map(x => `<option value="${esc(x.ck)}">${esc(x.nome)}</option>`).join("")}</select></label>
     <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Montar PDF</button></div></div></form>`;
     dlg.showModal(); const f = dlg.querySelector("form"); f.querySelector("[data-x]").onclick = () => dlg.close();
     f.addEventListener("submit", e => { e.preventDefault(); const ck = f.cat.value; dlg.close(); pdfAbre(() => pdfFolhas(loja, dep, mes, ck), b) });

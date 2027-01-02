@@ -169,9 +169,10 @@ window.metasUI = ({ B, S, esc, render, toast, dlg, put, me, acc, opt, MU, DEPS, 
   function imprimir(t, b) {
     const K = setoresDe(onde()); if (!K.length) { toast("Escolha uma loja com setores."); return } const mo = mes(), cinco = t === "5";
     if (!cinco && K.length === 1) { MU.formFolhas(...K[0].split("|"), mo, b); return }
-    const am = addDays(today(), 1);
-    dlg.innerHTML = `<form class="f"><h3>${cinco ? "Folha das 5 ações do dia" : "Folha da meta"}</h3><p class="sub">${cinco ? "Uma folha A4 por setor e por dia, para preencher à caneta." : "Uma folha A4 por categoria, para preencher à caneta."}</p>
-    ${K.length > 1 ? `<label>Setor<select name="k">${K.map(k => opt(k, nomeCurto(k, onde()), "")).join("")}</select></label>` : `<input type="hidden" name="k" value="${esc(K[0])}">`}
+    // O total da loja, só para quem vê os quatro setores dela: diretoria, gerente e rede com todos os setores.
+    const am = addDays(today(), 1), O = cinco ? K : [...new Set(K.map(k => k.split("|")[0]))].flatMap(l => { const x = K.filter(k => k.startsWith(l + "|")); return x.length === DEPS.length ? [l + "|", ...x] : x });
+    dlg.innerHTML = `<form class="f"><h3>${cinco ? "Folha das 5 ações do dia" : "Folha da meta"}</h3><p class="sub">${cinco ? "Uma folha A4 por setor e por dia, para preencher à caneta." : "Uma folha A4 por categoria, ou uma só com o total da loja, para preencher à caneta."}</p>
+    ${K.length > 1 ? `<label>${cinco ? "Setor" : "Folha"}<select name="k">${O.map(k => opt(k, k.endsWith("|") ? (onde() ? "" : k.slice(0, -1) + " ") + "Total da loja" : nomeCurto(k, onde()), "")).join("")}</select></label>` : `<input type="hidden" name="k" value="${esc(K[0])}">`}
     ${cinco ? `<label>Dia<select name="d">${opt(today(), "Hoje, " + dm(today()), today())}${opt(am, "Amanhã, " + dm(am), "")}${opt("", "Sem data, para tirar cópias", "x")}</select></label>` : ""}
     <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">${cinco ? "Montar PDF" : "Continuar"}</button></div></div></form>`; abre();
     const f = dlg.querySelector("form"); f.onsubmit = e => { e.preventDefault(); const k = f.k.value, d = cinco ? f.d.value : ""; dlg.close(); cinco ? pdfAbre(() => pdf5(k, d), b) : MU.formFolhas(...k.split("|"), mo, b) };
