@@ -171,10 +171,10 @@ window.metasUI = ({ B, S, esc, render, toast, dlg, put, me, acc, opt, MU, DEPS, 
     if (!cinco && K.length === 1) { MU.formFolhas(...K[0].split("|"), mo, b); return }
     // O total da loja, só para quem vê os quatro setores dela: diretoria, gerente e rede com todos os setores.
     const am = addDays(today(), 1), O = cinco ? K : [...new Set(K.map(k => k.split("|")[0]))].flatMap(l => { const x = K.filter(k => k.startsWith(l + "|")); return x.length === DEPS.length ? [l + "|", ...x] : x });
-    dlg.innerHTML = `<form class="f"><h3>${cinco ? "Folha das 5 ações do dia" : "Folha da meta"}</h3><p class="sub">${cinco ? "Uma folha A4 por setor e por dia, para preencher à caneta." : "Uma folha A4 por categoria, ou uma só com o total da loja, para preencher à caneta."}</p>
-    ${K.length > 1 ? `<label>${cinco ? "Setor" : "Folha"}<select name="k">${O.map(k => opt(k, k.endsWith("|") ? (onde() ? "" : k.slice(0, -1) + " ") + "Total da loja" : nomeCurto(k, onde()), "")).join("")}</select></label>` : `<input type="hidden" name="k" value="${esc(K[0])}">`}
+    dlg.innerHTML = `<form class="f"><h3>${cinco ? "Folha das 5 ações do dia" : "Folha da meta"}</h3><p class="sub">${cinco ? "Uma folha A4 por setor e por dia, para preencher à caneta." : "A loja geral sai em uma folha A4. No departamento saem todas as categorias de uma vez, uma folha para cada."}</p>
+    ${K.length > 1 ? `<label>${cinco ? "Setor" : "Folha"}<select name="k">${O.map(k => opt(k, k.endsWith("|") ? (onde() ? "" : k.slice(0, -1) + " ") + "Loja geral" : nomeCurto(k, onde()), "")).join("")}</select></label>` : `<input type="hidden" name="k" value="${esc(K[0])}">`}
     ${cinco ? `<label>Dia<select name="d">${opt(today(), "Hoje, " + dm(today()), today())}${opt(am, "Amanhã, " + dm(am), "")}${opt("", "Sem data, para tirar cópias", "x")}</select></label>` : ""}
-    <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">${cinco ? "Montar PDF" : "Continuar"}</button></div></div></form>`; abre();
+    <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Montar PDF</button></div></div></form>`; abre();
     const f = dlg.querySelector("form"); f.onsubmit = e => { e.preventDefault(); const k = f.k.value, d = cinco ? f.d.value : ""; dlg.close(); cinco ? pdfAbre(() => pdf5(k, d), b) : MU.formFolhas(...k.split("|"), mo, b) };
   }
 
