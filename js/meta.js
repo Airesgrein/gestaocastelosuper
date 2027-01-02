@@ -352,63 +352,72 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
     const k = c.map(g => ({ dep: depKey(g.setor), ck: catK(g.categoria), nome: catN(g.categoria), v: +g.alvo })).sort((a, b) => b.v - a.v), t = l.find(g => !g.categoria && !g.setor);
     return { l: k, total: k.length ? soma(k.map(x => x.v)) : +t?.alvo || 0 };
   }
-  async function pdfMetas(mes, lojas, dep, ck, comp) {
+  async function pdfMetas(mes, lojas, dep, comp) {
     if (comp) for (const l of lojas) if (!L.h[l]) L.h[l] = await V.resumo(l);
     const M = lojas.map(loja => {
-      const g = gravadas(loja, mes), q = comp && L.h[loja]?.ate ? quadro(loja, mes) : null, l = g.l.filter(x => (!dep || x.dep === dep) && (!ck || x.ck === ck));
+      const g = gravadas(loja, mes), q = comp && L.h[loja]?.ate ? quadro(loja, mes) : null, l = g.l.filter(x => !dep || x.dep === dep);
       const base = f => q && loja !== "F07" ? soma(q.l.filter(f).map(c => c.b)) : 0;
-      return { loja, l, q, base, total: dep ? soma(l.map(x => x.v)) : g.total, bt: base(c => (!dep || c.dep === dep) && (!ck || c.ck === ck)) };
+      return { loja, l, q, base, sp: superDe(loja, mes), total: dep ? soma(l.map(x => x.v)) : g.total, bt: base(c => !dep || c.dep === dep) };
     }).filter(m => m.total > 0);
-    const oque = ck ? depName(dep, dep) + " · " + M.flatMap(m => m.l)[0].nome : dep ? depName(dep, dep) : "", uma = M.length === 1;
-    const p = await pdfNovo(["Metas de " + MESL(mes), oque, uma ? LJN(M[0].loja) : ""].filter(Boolean).join(" · "), comp ? "Meta de faturamento do mês e quanto ela cresce sobre a venda usada na comparação." : "Meta de faturamento do mês."), X = comp ? [350, 470, p.R - 10] : [0, 0, p.R - 10], VX = comp ? X[0] : X[2];
+    const oque = dep ? depName(dep, dep) : "", uma = M.length === 1, sup = M.some(m => m.sp);
+    const p = await pdfNovo(["Metas de " + MESL(mes), oque, uma ? LJN(M[0].loja) : ""].filter(Boolean).join(" · "), comp ? "Meta de faturamento do mês e quanto ela cresce sobre a venda usada na comparação." : "Meta de faturamento do mês."), X = comp ? [sup ? 395 : 350, 478, p.R - 10] : [0, 0, p.R - 10], SX = comp ? X[0] : X[2], VX = sup ? SX - 100 : SX;
+    const sv = (v, pct) => pct ? R(v * (1 + pct / 100)) : "–"; // a supermeta usa o % da loja em todos os níveis
     const cresce = (v, b) => comp && b > 0 ? P(v, b) || "0%" : "";
     // Faixa colorida: loja ou setor. Linha: categoria, com um traço da cor do setor. O nome vem sempre escrito, para valer também em preto e branco.
-    const faixaP = (n, v, b, [bg, fg], h, s) => { p.d.setFillColor(bg); p.d.rect(p.L, p.y, p.W, h, "F"); const y = p.y + h / 2 + s * .36; p.txt(n, p.L + 10, y, { s, b: 1, c: fg }); p.txt(R(v), VX, y, { s, b: 1, c: fg, a: "right" }); if (comp) { p.txt(b > 0 ? R(b) : "–", X[1], y, { s: 10, c: fg, a: "right" }); p.txt(cresce(v, b) || "–", X[2], y, { s, b: 1, c: fg, a: "right" }) } p.y += h };
-    const linhaP = (n, v, b, cor) => { p.d.setFillColor(cor); p.d.rect(p.L, p.y, 5, 19, "F"); p.txt(n, p.L + 14, p.y + 13, { s: 10.5 }); p.txt(R(v), VX, p.y + 13, { s: 10.5, b: 1, a: "right" }); if (comp) { p.txt(b > 0 ? R(b) : "–", X[1], p.y + 13, { s: 10, c: "#5f6b7d", a: "right" }); p.txt(cresce(v, b) || "–", X[2], p.y + 13, { s: 10.5, a: "right" }) } p.y += 19; p.linha(p.y) };
-    const topo = q => { p.txt("Meta", VX, p.y + 9, { s: 9, b: 1, c: "#5f6b7d", a: "right" }); if (comp) { p.txt(q ? (q.ano ? "Venda " + curto(q.a1) : q.bt) : "Comparação", X[1], p.y + 9, { s: 9, b: 1, c: "#5f6b7d", a: "right" }); p.txt("Crescer", X[2], p.y + 9, { s: 9, b: 1, c: "#5f6b7d", a: "right" }) } p.y += 15 };
-    // Várias lojas: primeiro o quadro com todas. Uma categoria só cabe inteira nesse quadro.
-    if (!uma) { topo(null); for (const m of M) { faixaP(LJN(m.loja), m.total, m.bt, corLoja(m.loja), 26, 12); p.y += 4 } p.d.setDrawColor("#24364f"); p.d.setLineWidth(1); p.d.rect(p.L, p.y, p.W, 28, "S"); const tv = soma(M.map(m => m.total)); p.txt("Total", p.L + 10, p.y + 18.5, { s: 13, b: 1 }); p.txt(R(tv), VX, p.y + 18.5, { s: 13, b: 1, a: "right" }); p.y += 40 }
-    if (uma || !ck) M.filter(m => uma || m.l.length).forEach((m, i) => {
+    const faixaP = (n, v, b, [bg, fg], h, s, pct) => { p.d.setFillColor(bg); p.d.rect(p.L, p.y, p.W, h, "F"); const y = p.y + h / 2 + s * .36; p.txt(n, p.L + 10, y, { s, b: 1, c: fg }); p.txt(R(v), VX, y, { s: sup ? Math.min(s, 13) : s, b: 1, c: fg, a: "right" }); if (sup) p.txt(sv(v, pct), SX, y, { s: Math.min(s, 13), b: 1, c: fg, a: "right" }); if (comp) { p.txt(b > 0 ? R(b) : "–", X[1], y, { s: 10, c: fg, a: "right" }); p.txt(cresce(v, b) || "–", X[2], y, { s, b: 1, c: fg, a: "right" }) } p.y += h };
+    const linhaP = (n, v, b, cor, pct) => { p.d.setFillColor(cor); p.d.rect(p.L, p.y, 5, 19, "F"); p.txt(n, p.L + 14, p.y + 13, { s: 10.5 }); p.txt(R(v), VX, p.y + 13, { s: 10.5, b: 1, a: "right" }); if (sup) p.txt(sv(v, pct), SX, p.y + 13, { s: 10.5, b: 1, c: CANETA.azul, a: "right" }); if (comp) { p.txt(b > 0 ? R(b) : "–", X[1], p.y + 13, { s: 10, c: "#5f6b7d", a: "right" }); p.txt(cresce(v, b) || "–", X[2], p.y + 13, { s: 10.5, a: "right" }) } p.y += 19; p.linha(p.y) };
+    const topo = q => { p.txt("Meta", VX, p.y + 9, { s: 9, b: 1, c: "#5f6b7d", a: "right" }); if (sup) p.txt("Supermeta", SX, p.y + 9, { s: 9, b: 1, c: "#5f6b7d", a: "right" }); if (comp) { p.txt(q ? (q.ano ? "Venda " + curto(q.a1) : q.bt) : "Comparação", X[1], p.y + 9, { s: 9, b: 1, c: "#5f6b7d", a: "right" }); p.txt("Crescer", X[2], p.y + 9, { s: 9, b: 1, c: "#5f6b7d", a: "right" }) } p.y += 15 };
+    // Várias lojas: primeiro o quadro com todas.
+    if (!uma) { topo(null); for (const m of M) { faixaP(LJN(m.loja), m.total, m.bt, corLoja(m.loja), 26, 12, m.sp); p.y += 4 } p.d.setDrawColor("#24364f"); p.d.setLineWidth(1); p.d.rect(p.L, p.y, p.W, 28, "S"); const tv = soma(M.map(m => m.total)); p.txt("Total", p.L + 10, p.y + 18.5, { s: 13, b: 1 }); p.txt(R(tv), VX, p.y + 18.5, { s: 13, b: 1, a: "right" }); if (sup) p.txt(M.every(m => m.sp) ? R(soma(M.map(m => m.total * (1 + m.sp / 100)))) : "–", SX, p.y + 18.5, { s: 13, b: 1, a: "right" }); p.y += 40 }
+    M.filter(m => uma || m.l.length).forEach((m, i) => {
       if (!uma) { p.d.addPage(); p.y = 46; p.txt("Metas de " + MESL(mes) + (oque ? " · " + oque : ""), p.L, p.y, { s: 9.5, c: "#5f6b7d" }); p.y += 14 }
-      topo(m.q); faixaP(LJN(m.loja) + (oque ? " · " + oque : ""), m.total, m.bt, corLoja(m.loja), 32, 14);
-      if (ck) { p.d.setFillColor(DEP_COR[dep][0]); p.d.rect(p.L, p.y, p.W, 5, "F"); return } p.y += 8;
+      topo(m.q); faixaP(LJN(m.loja) + (oque ? " · " + oque : ""), m.total, m.bt, corLoja(m.loja), 32, 14, m.sp); p.y += 8;
       for (const d of DEPS.map(x => x[0]).filter(d => m.l.some(x => x.dep === d))) {
         const l = m.l.filter(x => x.dep === d), cor = DEP_COR[d]; p.cabe(24 + Math.min(3, l.length) * 19, () => topo(m.q));
-        if (!dep) faixaP(depName(d, d), soma(l.map(x => x.v)), m.base(c => c.dep === d), cor, 24, 11.5); else { p.d.setFillColor(cor[0]); p.d.rect(p.L, p.y, p.W, 5, "F"); p.y += 5 }
-        for (const x of l) { p.cabe(19, () => topo(m.q)); linhaP(x.nome, x.v, m.base(c => c.dep === d && c.ck === x.ck), cor[0]) } p.y += 8;
+        if (!dep) faixaP(depName(d, d), soma(l.map(x => x.v)), m.base(c => c.dep === d), cor, 24, 11.5, m.sp); else { p.d.setFillColor(cor[0]); p.d.rect(p.L, p.y, p.W, 5, "F"); p.y += 5 }
+        for (const x of l) { p.cabe(19, () => topo(m.q)); linhaP(x.nome, x.v, m.base(c => c.dep === d && c.ck === x.ck), cor[0], m.sp) } p.y += 8;
       }
     });
-    return p.fim(["metas", mes, uma ? M[0].loja.toLowerCase() : "lojas", dep, ck.replace(/ /g, "-")].filter(Boolean).join("-"));
+    return p.fim(["metas", mes, uma ? M[0].loja.toLowerCase() : "lojas", dep].filter(Boolean).join("-"));
   }
   function formImp() {
-    if (Object.keys(L.v[L.loja + L.mes] || {}).length && Object.entries(salvo(quadro(L.loja, L.mes))).some(([k, v]) => L.v[L.loja + L.mes][k] !== v)) { toast("Salve a meta antes de imprimir."); return }
+    if (supN() !== supS() || Object.keys(L.v[L.loja + L.mes] || {}).length && Object.entries(salvo(quadro(L.loja, L.mes))).some(([k, v]) => L.v[L.loja + L.mes][k] !== v)) { toast("Salve a meta antes de imprimir."); return }
     const mes = L.mes, G = Object.fromEntries(LJ.map(l => [l, gravadas(l, mes)])), com = LJ.filter(l => G[l].total > 0); if (!com.length) { toast("Ainda não há meta salva em " + MESL(mes) + "."); return }
     const o = (v, t, s) => `<option value="${esc(v)}" ${v === s ? "selected" : ""}>${esc(t)}</option>`;
     dlg.innerHTML = `<form class="f"><h3>Imprimir metas</h3><p class="sub">${esc(MESL(mes).replace(/^./, c => c.toUpperCase()))}, com as metas já salvas.</p>
     <label>Loja<select name="loja">${com.length > 1 ? o("", "Todas as lojas", "x") : ""}${com.map(l => o(l, LJN(l), L.loja)).join("")}</select></label>
-    <label>Departamento<select name="dep"></select></label><label>Categoria<select name="cat"></select></label>
+    <label>O que imprimir<select name="dep"></select></label>
     <label class="chk"><input type="checkbox" name="comp" checked> Mostrar a venda do ano anterior e o %</label>
     <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Montar PDF</button></div></div></form>`;
     dlg.showModal(); const f = dlg.querySelector("form"), lj = () => f.loja.value ? [f.loja.value] : com, itens = () => lj().flatMap(l => G[l].l);
-    const cats = () => { const m = new Map(itens().filter(x => x.dep === f.dep.value).map(x => [x.ck, x.nome])), a = f.cat.value; f.cat.innerHTML = o("", "Todas", "") + [...m].map(([k, n]) => o(k, n, a)).join(""); f.cat.closest("label").hidden = !f.dep.value };
-    const deps = () => { const a = f.dep.value, t = new Set(itens().map(x => x.dep)); f.dep.innerHTML = o("", "Todos", "") + DEPS.filter(d => t.has(d[0])).map(d => o(d[0], d[1], a)).join(""); f.dep.closest("label").hidden = !t.size; cats() };
-    f.loja.onchange = deps; f.dep.onchange = cats; deps(); f.querySelector("[data-x]").onclick = () => dlg.close();
-    f.addEventListener("submit", e => { e.preventDefault(); const a = [mes, lj(), f.dep.value, f.dep.value ? f.cat.value : "", f.comp.checked]; dlg.close(); pdfAbre(() => pdfMetas(...a), document.querySelector('[data-lm="imp"]')) });
+    const deps = () => { const a = f.dep.value, t = new Set(itens().map(x => x.dep)); f.dep.innerHTML = o("", "Loja geral", "") + DEPS.filter(d => t.has(d[0])).map(d => o(d[0], d[1], a)).join(""); f.dep.closest("label").hidden = !t.size };
+    f.loja.onchange = deps; deps(); f.querySelector("[data-x]").onclick = () => dlg.close();
+    f.addEventListener("submit", e => { e.preventDefault(); const a = [mes, lj(), f.dep.value, f.comp.checked]; dlg.close(); comSuper(a[1], mes, () => pdfAbre(() => pdfMetas(...a), document.querySelector('[data-lm="imp"]'))) });
   }
 
+  // Antes de imprimir: se falta a supermeta de alguma loja, diz qual e o que fazer. Com todas salvas, segue direto. A F07 é pontual e não entra.
+  function comSuper(lojas, mes, segue) {
+    const falta = lojas.filter(l => l !== "F07" && !superDe(l, mes)); if (!falta.length) { segue(); return }
+    const dig = falta.filter(l => (L.sp["supermeta-" + mes + "-" + l] || "").trim()), nm = l => l.map(LJN).join(", ");
+    dlg.innerHTML = `<form class="f"><h3>Falta a supermeta</h3><div class="warnbox"><b>${esc(nm(falta))}: sem supermeta salva em ${esc(MESL(mes))}.</b> ${dig.length ? `O % da ${esc(nm(dig))} foi digitado, mas não foi salvo.` : ""}</div>
+    <p class="sub">${isDir() ? `Em Lançar meta, preencha "A mais (%)" e toque em Salvar meta, uma loja de cada vez.` : "Quem lança a supermeta é a diretoria."} Se imprimir agora, sai só a meta.</p>
+    <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-so>Imprimir só a meta</button>${isDir() ? `<button class="btn pri">Lançar a supermeta</button>` : `<button class="btn pri">Cancelar</button>`}</div></div></form>`;
+    dlg.showModal(); const f = dlg.querySelector("form"); f.querySelector("[data-so]").onclick = () => { dlg.close(); segue() };
+    f.addEventListener("submit", e => { e.preventDefault(); dlg.close(); if (!isDir()) return; L.loja = falta[0]; L.mes = mes; Q.on = false; location.hash = "lancar"; render(); setTimeout(() => document.querySelector("#lmSup")?.focus(), 300) });
+  }
   // Folhas para a parede do setor: uma A4 por categoria, com a meta do mês e a de cada dia. Quem imprime é o próprio líder (diretoria, 01/01/2027).
   function metasDoSetor(loja, dep, mes) {
     const by = {}; for (const g of Object.values(S.goals)) if (g.status === "ativa" && g.tipo === "faturamento" && g.loja === loja && g.categoria && depKey(g.setor) === dep && g.inicio <= fimMes(mes) && g.fim >= mes + "-01" && +g.alvo > 0) { const k = catK(g.categoria); if (!by[k] || g.origem === "app") by[k] = g }
     return Object.entries(by).map(([ck, g]) => ({ ck, nome: catN(g.categoria), v: +g.alvo, dias: g.diaria || {} })).sort((a, b) => b.v - a.v);
   }
   // A loja toda: a soma das categorias de todos os setores (setor vazio).
-  const metaDaLoja = (loja, mes) => { const l = DEPS.flatMap(d => metasDoSetor(loja, d[0], mes)), dias = {}; for (const x of l) for (const [d, v] of Object.entries(x.dias)) dias[d] = (dias[d] || 0) + (+v || 0); return l.length ? [{ ck: "", nome: "Total da loja", v: soma(l.map(x => x.v)), dias }] : [] };
+  const metaDaLoja = (loja, mes) => { const l = DEPS.flatMap(d => metasDoSetor(loja, d[0], mes)), dias = {}; for (const x of l) for (const [d, v] of Object.entries(x.dias)) dias[d] = (dias[d] || 0) + (+v || 0); return l.length ? [{ ck: "", nome: "Loja geral", v: soma(l.map(x => x.v)), dias }] : [] };
   const folhasDe = (loja, dep, mes) => dep ? metasDoSetor(loja, dep, mes) : metaDaLoja(loja, mes);
   // O líder escreve à caneta, em cada dia, quanto vendeu: azul bateu a supermeta, verde bateu a meta, vermelha ficou abaixo (diretoria, 01/01/2027).
   // A supermeta da categoria usa o % da loja. Sem supermeta lançada, a folha sai só com a meta.
   const CANETA = { azul: "#0b4da2", verde: "#1f7a3d", vermelha: "#c8102e" }, superDe = (loja, mes) => +S.config["supermeta-" + mes + "-" + loja]?.pct || 0;
-  async function pdfFolhas(loja, dep, mes, ck) {
-    const l = folhasDe(loja, dep, mes).filter(x => !ck || x.ck === ck), cor = dep ? DEP_COR[dep] : corLoja(loja), faixas = [[LJN(loja), corLoja(loja)], ...(dep ? [[depName(dep, dep), cor]] : [])], sp = superDe(loja, mes), t = "Meta de " + MESL(mes), st = l.some(x => soma(Object.values(x.dias)) > 0) ? "No fim do dia, escreva à caneta quanto vendeu, na cor do resultado." : `Quanto ${dep ? "esta categoria" : "a loja"} precisa vender no mês.`;
+  async function pdfFolhas(loja, dep, mes) {
+    const l = folhasDe(loja, dep, mes), cor = dep ? DEP_COR[dep] : corLoja(loja), faixas = [[LJN(loja), corLoja(loja)], ...(dep ? [[depName(dep, dep), cor]] : [])], sp = superDe(loja, mes), t = "Meta de " + MESL(mes), st = l.some(x => soma(Object.values(x.dias)) > 0) ? "No fim do dia, escreva à caneta quanto vendeu, na cor do resultado." : `Quanto ${dep ? "esta categoria" : "a loja"} precisa vender no mês.`;
     const p = await pdfNovo(t, st), M = p.L + p.W / 2, H = p.W / faixas.length, cabeTxt = (x, s, w0) => { p.d.setFont("helvetica", "bold"); p.d.setFontSize(s); const w = p.d.getTextWidth(x); return w > w0 ? s * w0 / w : s };
     l.forEach((x, i) => {
       if (i) p.folha(t, st);
@@ -429,15 +438,12 @@ window.metaUI = ({ B, S, esc, render, toast, dlg, put, uid, meId, isDir, depKey,
         p.txt("Meta " + N(c.v), a + w - 4, b + 12, { s: 8, b: 1, c: CANETA.verde, a: "right" }); if (sp) p.txt("Super " + N(c.v * (1 + sp / 100)), a + w - 4, b + 23, { s: 8, b: 1, c: CANETA.azul, a: "right" });
       } p.y += nl * h;
     });
-    return p.fim(["metas", mes, loja.toLowerCase(), dep || "total", ck.replace(/ /g, "-")].filter(Boolean).join("-"), t);
+    return p.fim(["metas", mes, loja.toLowerCase(), dep || "geral"].join("-"), t);
   }
+  // No departamento saem todas as categorias num PDF só, uma folha para cada (diretoria, 02/01/2027).
   function formFolhas(loja, dep, mes, b) {
-    const l = folhasDe(loja, dep, mes); if (!l.length) { toast("Ainda não há meta por categoria em " + MESL(mes) + "."); return }
-    dlg.innerHTML = `<form class="f"><h3>Imprimir metas ${dep ? "do setor" : "da loja"}</h3><p class="sub">${esc(LJN(loja))} · ${esc(dep ? depName(dep, dep) : "Total da loja")} · ${esc(MESL(mes))}. Sai uma folha A4${dep ? " por categoria" : ""}, para preencher à caneta.</p>${superDe(loja, mes) ? "" : `<p class="sub">A ${esc(LJN(loja))} ainda não tem supermeta neste mês, então a folha sai só com a meta.</p>`}
-    <label ${dep ? "" : "hidden"}>Categoria<select name="cat"><option value="">Todas (${l.length} ${l.length > 1 ? "folhas" : "folha"})</option>${l.map(x => `<option value="${esc(x.ck)}">${esc(x.nome)}</option>`).join("")}</select></label>
-    <div class="fa"><span></span><div class="r"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Montar PDF</button></div></div></form>`;
-    dlg.showModal(); const f = dlg.querySelector("form"); f.querySelector("[data-x]").onclick = () => dlg.close();
-    f.addEventListener("submit", e => { e.preventDefault(); const ck = f.cat.value; dlg.close(); pdfAbre(() => pdfFolhas(loja, dep, mes, ck), b) });
+    if (!folhasDe(loja, dep, mes).length) { toast("Ainda não há meta por categoria em " + MESL(mes) + "."); return }
+    comSuper([loja], mes, () => pdfAbre(() => pdfFolhas(loja, dep, mes), b));
   }
 
   /* ---------- arquivo de vendas ---------- */
